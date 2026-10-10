@@ -903,6 +903,10 @@ class EMC_TRAJ_STAT:public EMC_TRAJ_STAT_MSG {
 
     EmcPose position;		// current commanded position
     EmcPose actualPosition;	// current actual position, from forward kins
+    double tool_frame[3 * 3];	// 3x3 rotation matrix, row major: its
+				// columns are the tool X, Y, Z in the work
+				// frame
+    bool tool_frame_ok;		// the kinematics reports its frames
     double velocity;		// system velocity, for subsequent motions
     double acceleration;	// system acceleration, for subsequent
     // motions

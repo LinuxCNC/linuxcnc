@@ -3,3 +3,4 @@ LINEAR and V ANGULAR (and wrapped).  Under G20 an A word is inches and a V
 word degrees; F is measured along A when A is the linear axis that moves,
 and along V in degrees per minute when V moves alone, the max velocity
 slider caps the same length; V wraps.
+trivkins runs with kinstype=both and must report no tool frame in status.

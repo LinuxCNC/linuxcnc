@@ -150,6 +150,12 @@ int kinematicsTypeFlags(int ktype)
     return -1;
 }
 
+// whether the joints are the axes, whatever kinstype= reports
+int kinematicsIsIdentity(void)
+{
+    return inited && ops()->identity;
+}
+
 // and so no machine frame type either: the carriage is the joints, where
 // they are the slides, and otherwise there is no machine frame to read
 int kinematicsMachineFrame(const double *joint, EmcPose *pos)
@@ -182,6 +188,7 @@ EXPORT_SYMBOL(kinematicsSetTool);
 EXPORT_SYMBOL(kinematicsSwitchable);
 EXPORT_SYMBOL(kinematicsSwitch);
 EXPORT_SYMBOL(kinematicsTypeFlags);
+EXPORT_SYMBOL(kinematicsIsIdentity);
 EXPORT_SYMBOL(kinematicsMachineFrame);
 EXPORT_SYMBOL(kinsSingleInit);
 EXPORT_SYMBOL(kinsSingleDescribe);

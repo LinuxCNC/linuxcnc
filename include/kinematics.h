@@ -143,6 +143,11 @@ extern KINEMATICS_TYPE kinematicsType(void);
 ** kinematics); G12.1 refuses a type that returns -1 */
 extern int kinematicsTypeFlags(int ktype);
 
+/* whether the joints are the axes on a module with one type, whatever
+** kinematicsType() reports (trivkins kinstype=both); optional, motion
+** references it weakly */
+extern int kinematicsIsIdentity(void);
+
 /* The joints placed in the machine frame: the forward of the type
 ** flagged KINSTYPE_MACHINE, whatever type is in force, so that a limit
 ** on the frame can be read for a move under any type.  pos carries the
@@ -206,6 +211,20 @@ extern int kinematicsToolFrame(const double *joint,
 extern int kinematicsWorkFrame(const double *joint,
                                PmRotationMatrix *rot,
                                const KINEMATICS_FORWARD_FLAGS *fflags);
+
+/* The same frames of a switchkins type other than the one in force, ktype
+   being the number G12.1 takes: under a type that turns neither frame, a
+   display still shows the tool against the part as the primary type has
+   them.  Exported by modules built on switchkins.c alone. */
+extern int kinematicsToolFrameOf(int ktype,
+                                 const double *joint,
+                                 PmRotationMatrix *rot,
+                                 const KINEMATICS_FORWARD_FLAGS *fflags);
+
+extern int kinematicsWorkFrameOf(int ktype,
+                                 const double *joint,
+                                 PmRotationMatrix *rot,
+                                 const KINEMATICS_FORWARD_FLAGS *fflags);
 
 
 /* The inverse of kinematicsToolFrame(): which joint values point the tool

@@ -3,6 +3,7 @@
 # task, canon and motion.
 
 import linuxcnc
+import linuxcnc_util
 import sys
 import time
 
@@ -75,6 +76,7 @@ def near(what, got, want, tol):
 wait_ready()
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 c.mode(linuxcnc.MODE_MDI)
 c.wait_complete()
 
@@ -130,6 +132,11 @@ mdi("G0 V350")
 mdi("G0 V10")
 s.poll()
 near("V wrapped", s.position[V], 370.0, 1e-6)
+
+# trivkins knows nothing about where the tool points, kinstype=both included:
+# a display goes by GEOMETRY
+if s.tool_frame is not None:
+    fail("trivkins reports a tool frame: %s" % (s.tool_frame,))
 
 c.state(linuxcnc.STATE_ESTOP)
 print("PASS")
