@@ -254,7 +254,10 @@ void *GET_EXTERNAL_KINEMATICS(const struct KinematicsUserOps **ops, const char *
 }
 int GET_EXTERNAL_HAL_VALUE(const char *name, double *value) { return -ENOENT; }
 int GET_EXTERNAL_G68_FRAME(double origin[3], double rotation[9]) { return -1; }
-void SET_G68_FRAME(double x, double y, double z, const double rotation[9], int active) {}
+void SET_G68_FRAME(double x, double y, double z, const double rotation[9], int active,
+                   const double defined_origin[3], const double defined_rotation[9],
+                   const double kins_shift[3], const double kins_rotation[9]) {}
+int GET_EXTERNAL_G68_KINS_FRAME(double shift[3], double rotation[9]) { return -1; }
 void HOME_CYCLE(void) {}
 void HOME_CYCLE_JOINT(int joint) {}
 void JOINT_TRAVERSE(int lineno, const double *joints, int have_joints,
