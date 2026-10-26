@@ -17,6 +17,7 @@
 ** Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 */
 
+#include "config.h" // defines _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/types.h>
@@ -26,7 +27,6 @@
 #include <sys/stat.h> // fstat(2)
 #include <string.h>
 #include <errno.h>
-#include "config.h"
 #include <rtapi_mutex.h>
 #include "tooldata.hh"
 
@@ -91,9 +91,20 @@ void tool_mmap_set_fname(const char* fname) {
     snprintf(filename,sizeof(filename),"%s",fname);
 }
 
+static char* tooldata_secure_getenv(const char* name) {
+#if defined(HAVE_SECURE_GETENV)
+    return secure_getenv(name);
+#elif defined(HAVE_ISSETUGID)
+    return issetugid() ? nullptr : getenv(name);
+#else
+    (void)name;
+    return nullptr;
+#endif
+}
+
 static char* tool_mmap_fname(void) {
     if (*filename) {return filename;}
-    char* hdir = secure_getenv("HOME");
+    char* hdir = tooldata_secure_getenv("HOME");
     if (!hdir) { hdir = (char *) EMC2_TMP_DIR; }
     snprintf(filename,sizeof(filename),"%s/%s",hdir,TOOL_MMAP_FILENAME);
     return(filename);
