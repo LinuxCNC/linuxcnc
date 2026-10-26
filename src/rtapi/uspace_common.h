@@ -372,12 +372,22 @@ static int rtapi_clock_nanosleep(clockid_t clock_id, int flags,
     return TEMP_FAILURE_RETRY(clock_nanosleep(clock_id, flags, prequest, remain));
 #else
     if(flags == 0)
-        return nanosleep(prequest, remain);
-    if(flags != TIMER_ABSTIME)
     {
+        return nanosleep(prequest, remain);
+    }
+    else if(
+#if defined(TIMER_ABSTIME) && !defined(__APPLE__)
+        flags != TIMER_ABSTIME
+#else
+        1
+#endif
+    )
+    {
+        (void)clock_id;
         errno = EINVAL;
         return -1;
     }
+#if defined(TIMER_ABSTIME) && !defined(__APPLE__)
     struct timespec now;
     if(!pnow)
     {
@@ -398,5 +408,6 @@ static int rtapi_clock_nanosleep(clockid_t clock_id, int flags,
     struct timespec request;
     timespecsub(prequest, pnow, &request);
     return nanosleep(&request, remain);
+#endif
 #endif
 }
