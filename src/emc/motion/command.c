@@ -277,7 +277,9 @@ void apply_spindle_limits(spindle_status_t *s){
    head tilts or a tool is loaded.  Where the module names its machine
    frame type, the endpoint's joints go through that type's forward and
    the box is read there, whatever type is in force; a module that names
-   none keeps the box on the world of the type in force, as before.
+   none keeps the box on the world of the type in force, as before.  A
+   parallel machine's struts moved as joints, under a type that does not
+   follow the platform, have no box: their joint limits apply.
    Returns non-zero when the endpoint is inside the box, and reports each
    letter outside it. */
 STATIC int box_ok(const double *joint_pos, const EmcPose *pos, int id, const char *move_type)
@@ -292,10 +294,13 @@ STATIC int box_ok(const double *joint_pos, const EmcPose *pos, int id, const cha
         rtapi_print_msg(RTAPI_MSG_ERR, "BUG: %s(): invalid number of axes defined", __func__);
         return 1;
     }
-    if (kinematicsMachineFrame && kinematicsMachineFrame(joint_pos, &frame) == -2) {
+    switch (kinematicsMachineFrame ? kinematicsMachineFrame(joint_pos, &frame) : -1) {
+    case -2:
         reportError(_("%s move on line %d cannot be placed in the machine frame"),
                     move_type, id);
         return 0;
+    case 1:
+        return 1;
     }
     targets[0] = frame.tran.x;
     targets[1] = frame.tran.y;
