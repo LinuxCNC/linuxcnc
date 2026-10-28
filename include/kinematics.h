@@ -149,8 +149,10 @@ extern int kinematicsTypeFlags(int ktype);
 ** caller's estimate in for an iterative forward.  A module with one type
 ** whose joints are its slides answers the joints through its map.
 ** Returns 0, -1 where the module has no machine frame (a consumer then
-** falls back on the world of the type in force), or -2 where the forward
-** fails. */
+** falls back on the world of the type in force), -2 where the forward
+** fails, or 1 where the joints are a parallel machine's struts moved as
+** joints, under a type that does not track its platform: no frame limit
+** applies then. */
 extern int kinematicsMachineFrame(const double *joint, struct EmcPose *pos);
 
 /* The forward of any type the module provides, ktype being the number
