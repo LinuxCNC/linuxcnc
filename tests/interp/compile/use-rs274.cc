@@ -266,6 +266,9 @@ void JOINT_TRAVERSE(int lineno, const double *joints, int have_joints,
 void JOINT_FEED(int lineno, const double *joints, int have_joints,
                 double x, double y, double z, double a, double b, double c,
                 double u, double v, double w, double seconds) {}
+void KINS_TYPE_TRAVERSE(int lineno, int ktype, const EmcPose &start, const EmcPose &end,
+                        const double *joints, double x, double y, double z,
+                        double a, double b, double c, double u, double v, double w) {}
 void LOCK_SPEED_OVERRIDE(int spindle) {}
 void SELECT_KINS_TYPE(int switchkins_type) {}
 #pragma GCC diagnostic pop
