@@ -74,6 +74,7 @@ void SET_G92_OFFSET(double x, double y, double z,
                     double a, double b, double c,
                     double u, double v, double w) {}
 void SET_XY_ROTATION(double t) {}
+void SET_YZ_ZX_ROTATION(double yz, double zx) {}
 void CANON_UPDATE_END_POINT(double x, double y, double z,
                             double a, double b, double c,
                             double u, double v, double w) {}
