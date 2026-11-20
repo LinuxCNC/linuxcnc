@@ -53,7 +53,7 @@ set ::HR(comps,motion)       [list motion axis joint spindle]
 # (kinematics are invoked by motion module (motmod))
 set ::HR(comps,kinematics)   [list tripodkins scarakins rotatekins maxkins \
                                    genserkins genhexkins \
-                                   xyzbc-trt-kins xyzac-trt-kins \
+                                   xyzbc-trt-kins xyzac-trt-kins xyzbh-kins \
                                    rosekins 5axiskins pumakins \
                                    rotarydeltakins lineardeltakins \
                              ]

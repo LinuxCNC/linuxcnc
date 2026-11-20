@@ -42,6 +42,8 @@ kins, genhexkins, genserkins, maxkins, pentakins, pumakins, rotatekins, scarakin
 
 *loadrt xyzbc-trt-kins*
 
+*loadrt xyzbh-kins*
+
 *loadrt 5axiskins*
 
 == DESCRIPTION
@@ -393,6 +395,39 @@ switchkins documentation for more info)
 and trivkins kinematic types. The joint mapping can be altered with the
 coordinates parameter in the same way as supported by trivkins. (See
 switchkins documentation for more info)
+
+=== xyzbh-kins - 4 Axis mill with a tilting head
+
+XYZB -- a mill whose spindle tilts about an axis parallel to Y (B) and
+has no rotary table, for example a travelling column or knee mill with
+a swivel head (4 Joints 0:x,1:y,2:z,3:b). Switchable between the tool
+center point kinematics (type 0, the tool tip stays put while B moves)
+and identity (type 1); type 2 is userkins. With the module string
+parameter *sparm=identityfirst* types 0 and 1 are swapped, so the
+machine starts in identity. The joint mapping can be altered with the
+coordinates parameter in the same way as supported by trivkins;
+coordinates XYZB are required. (See switchkins documentation for more
+info)
+
+With L = pivot-length + tool-length and s = b-direction, the tool tip
+relative to the joint position (the tip at B=0) is
+x = jx + s L sin(b), y = jy, z = jz + L (1 - cos(b)).
+
+A simulation config is in configs/sim/axis/vismach/xyzb-tilting-head.
+
+*xyzbh-kins.pivot-length*::
+  Distance from the B pivot axis to the spindle nose (tool holder gauge
+  line) at B=0. Default 150.
+
+*xyzbh-kins.tool-length*::
+  Tool length. Motion hands the module the offset in effect (G43, G49),
+  so the pin needs no connection; it is read only until motion has sent
+  anything.
+
+*xyzbh-kins.b-direction*::
+  1 (default): a positive B moves the tool tip towards +X, the same sense
+  as 5axiskins, which is the opposite of the conventional axis
+  direction. -1: the conventional direction.
 
 === 5axiskins - 5 Axis bridge mill
 
