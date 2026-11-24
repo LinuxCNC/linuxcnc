@@ -37,6 +37,15 @@ jobs:
       with:
         submodules: false
         fetch-depth: 1
+    - name: Week for apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+    - name: Cache apt archives
+      uses: actions/cache@v6
+      with:
+        path: ~/apt-archives
+        key: apt-ubuntu-24.04-${{ steps.week.outputs.week }}-${{ hashFiles('debian/control*.in', '.github/scripts/install-deps.sh') }}
+        restore-keys: apt-ubuntu-24.04-
     - name: Install dependencies
       run: |
         set -x
@@ -71,6 +80,15 @@ jobs:
       with:
         submodules: false
         fetch-depth: 1
+    - name: Week for apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+    - name: Cache apt archives
+      uses: actions/cache@v6
+      with:
+        path: ~/apt-archives
+        key: apt-ubuntu-24.04-${{ steps.week.outputs.week }}-${{ hashFiles('debian/control*.in', '.github/scripts/install-deps.sh') }}
+        restore-keys: apt-ubuntu-24.04-
     - name: Install dependencies
       run: |
         set -x
@@ -99,6 +117,15 @@ jobs:
       with:
         submodules: false
         fetch-depth: 1
+    - name: Week for apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+    - name: Cache apt archives
+      uses: actions/cache@v6
+      with:
+        path: ~/apt-archives
+        key: apt-ubuntu-24.04-${{ steps.week.outputs.week }}-${{ hashFiles('debian/control*.in', '.github/scripts/install-deps.sh') }}
+        restore-keys: apt-ubuntu-24.04-
     - name: Install dependencies
       run: |
         set -x
@@ -158,6 +185,15 @@ jobs:
       with:
         submodules: false
         fetch-depth: 1
+    - name: Week for apt cache key
+      id: week
+      run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+    - name: Cache apt archives
+      uses: actions/cache@v6
+      with:
+        path: ~/apt-archives
+        key: apt-ubuntu-24.04-${{ steps.week.outputs.week }}-${{ hashFiles('debian/control*.in', '.github/scripts/install-deps.sh') }}
+        restore-keys: apt-ubuntu-24.04-
     - name: Install dependencies
       run: |
         set -x
