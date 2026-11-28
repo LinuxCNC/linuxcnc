@@ -123,7 +123,10 @@ fi
 for IRQ in $IRQS; do
 	PID=$(pgrep -f "irq/$IRQ-$NIC" || true)
 	if [ -z "$PID" ]; then
-		echo "No process found for IRQ $IRQ, this is no issue if you use a kernel without PREEMPT_RT patch"
+	    PID=$(pgrep -f "irq/$IRQ-" || true) # Workaround for Raspberry Pi which has the process name irq/105-eth%d (probably a bug)
+	fi
+	if [ -z "$PID" ]; then
+		echo "No process found for IRQ $IRQ, this is no issue if you use a kernel without PREEMPT_RT patch or a driver which uses ksoftirqd"
 	else
 		echo "Setting pid $PID irq $IRQ process $(cat "/proc/$PID/comm") to use realtime priority $RT_PRIO_IRQ and mask $MASK"
 		chrt -p "$RT_PRIO_IRQ" "$PID"
