@@ -131,6 +131,7 @@ else
         notsupported) smtstate=none ;;
         off|forceoff) smtstate=off ;;
         on)           smtstate=on ;;
+        -1)           smtstate=none ;; # Raspberry Pi returns -1
         *)            echo "Error, could not determine SMT state, assuming on"; smtstate=on ;;
     esac
 fi
