@@ -536,7 +536,7 @@ typedef struct {
 
     // this keeps track of the output_type that we've told the FPGA, so we
     // know if we need to update it
-    rtapi_s32 written_output_type;
+    rtapi_sint written_output_type;
 
     // this keeps track of the offset_mode that we've set , so we
     // know if we need to update it
@@ -575,8 +575,8 @@ typedef struct {
 
     // these keep track of the most recent hal->param.p{d,w}m_frequency
     // that we've told the FPGA about, so we know if we need to update it
-    rtapi_u32 written_pwm_frequency;
-    rtapi_u32 written_pdm_frequency;
+    rtapi_uint written_pwm_frequency;
+    rtapi_uint written_pdm_frequency;
 
     // number of bits of resolution of the PWM signal (PDM is fixed at 12 bits)
     int pwm_bits;
@@ -1040,8 +1040,8 @@ typedef struct {
     // module-global HAL objects...
 
     hm2_xy2mod_module_global_t *hal;
-    rtapi_s32 written_dpll_rtimer_num;
-    rtapi_s32 written_dpll_wtimer_num;
+    rtapi_sint written_dpll_rtimer_num;
+    rtapi_sint written_dpll_wtimer_num;
 
 
     rtapi_u32 accx_addr;
@@ -1134,7 +1134,7 @@ typedef struct {
 
     // these keep track of the most recent hal->param.p{d,w}m_frequency
     // that we've told the FPGA about, so we know if we need to update it
-    rtapi_u32 written_pwm_frequency;
+    rtapi_uint written_pwm_frequency;
 
     rtapi_u32 pwm_value_addr; // All three phases share a register (10 bits each)
     rtapi_u32 *pwm_value_reg; // Pointer to a memory block that holds the set.
@@ -1483,7 +1483,7 @@ typedef struct {
 
     } hal;
 
-    rtapi_u32 written_timeout_ns;
+    rtapi_uint written_timeout_ns;
 
     int enable;  // gets set to 0 at load time, gets set to 1 at first pet_watchdog
     int written_enable;
