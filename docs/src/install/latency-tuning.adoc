@@ -287,6 +287,7 @@ persistent way. Even if `realtime-config-ethernet` does not work for your hardwa
 * Intel Network Cards that use the e1000e driver have a high network latency of about 200us
 * Intel Network Cards that use the igb driver work well with a latency of <100us
 * Realtek Network Cards that use the r8169 driver can be cumbersome. Installing r8168-dkms or r8125-dkms can improve it.
+* Raspberry Pi 5: According to https://forums.raspberrypi.com/viewtopic.php?t=382231, there is probably a memory bus issue resulting bad latency.
 
 == Identifying issues
 
@@ -294,6 +295,7 @@ By watching `latency-histogram` while performing certain tasks, hardware issues 
 
 * Start `glx-gears`: If the distribution gets wider, it is a GPU issue.
 * Run `stress-ng --cpu $(nproc)` If the distribution gets wider, it is a CPU issue.
+* Run `stress-ng --vm $(nproc)` If the distribution gets wider, it is a Memory issue.
 * Run `stress-ng --cpu $(nproc)` before starting `latency-histogram` and stop `stress-ng` while it is running. If the distribution gets
 wider without load, it might be a frequency scaling or sleep state issue. If the CPU clocks down or activates sleep states, latency gets worse.
 * Play some music. It might be a sound card issue.
