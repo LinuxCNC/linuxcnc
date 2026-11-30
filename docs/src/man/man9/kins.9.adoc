@@ -182,11 +182,17 @@ documentation for more info)
 **genhexkins.platform-n.**_N_**.z**::
   Parameters describing unit vectors of __N__th joint's axis. Used to
   calculate strut length correction for cardanic joints and non-captive
-  actuators.
+  actuators. Default 0: with a screw lead, set both axes of every strut. A
+  strut with an axis left at 0 gets no correction, and genhexkins says so
+  once.
 
 **genhexkins.screw-lead**::
   Lead of strut actuator screw, positive for the right-handed thread.
-  Default is 0 (strut length correction disabled).
+  Default is 0 (strut length correction disabled). The correction is the
+  lead times the twist of a strut's platform joint axis from its base joint
+  axis, about the strut, in turns. It holds while each strut's twist stays
+  within a quarter turn; past that it folds back, and runs against the
+  twist.
 
 **genhexkins.correction.**_N_::
   Current values of strut length correction for non-captive actuators

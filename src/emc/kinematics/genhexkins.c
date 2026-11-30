@@ -63,7 +63,10 @@
                               in platform CS.
   genhexkins.screw-lead - lead of strut actuator screw, positive for
                           right-hand thread. Default is 0 (strut length
-                          correction disabled).
+                          correction disabled).  The correction holds
+                          while each strut's twist stays within a quarter
+                          turn.  The axes default to 0: with a lead, set
+                          both of each strut's, or it gets no correction.
   genhexkins.correction.N - pins showing current values of strut length
                             correction.
 
@@ -149,46 +152,36 @@ enum {
     P_COUNT
 };
 
-#define STRUT_ROWS(i, bx, by, bz, px, py, pz, bnx, bny, bnz, pnx, pny, pnz) \
+// the joint axes have no default: they are the machine's, and a screw lead
+// needs them set
+#define STRUT_ROWS(i, bx, by, bz, px, py, pz) \
     { "base." #i ".x",       KINS_PARAM_REAL, KINS_IN,  0, {.r=bx} }, \
     { "base." #i ".y",       KINS_PARAM_REAL, KINS_IN,  0, {.r=by} }, \
     { "base." #i ".z",       KINS_PARAM_REAL, KINS_IN,  0, {.r=bz} }, \
     { "platform." #i ".x",   KINS_PARAM_REAL, KINS_IN,  0, {.r=px} }, \
     { "platform." #i ".y",   KINS_PARAM_REAL, KINS_IN,  0, {.r=py} }, \
     { "platform." #i ".z",   KINS_PARAM_REAL, KINS_IN,  0, {.r=pz} }, \
-    { "base-n." #i ".x",     KINS_PARAM_REAL, KINS_IN,  0, {.r=bnx} }, \
-    { "base-n." #i ".y",     KINS_PARAM_REAL, KINS_IN,  0, {.r=bny} }, \
-    { "base-n." #i ".z",     KINS_PARAM_REAL, KINS_IN,  0, {.r=bnz} }, \
-    { "platform-n." #i ".x", KINS_PARAM_REAL, KINS_IN,  0, {.r=pnx} }, \
-    { "platform-n." #i ".y", KINS_PARAM_REAL, KINS_IN,  0, {.r=pny} }, \
-    { "platform-n." #i ".z", KINS_PARAM_REAL, KINS_IN,  0, {.r=pnz} }, \
+    { "base-n." #i ".x",     KINS_PARAM_REAL, KINS_IN,  0, {.r=0.0} }, \
+    { "base-n." #i ".y",     KINS_PARAM_REAL, KINS_IN,  0, {.r=0.0} }, \
+    { "base-n." #i ".z",     KINS_PARAM_REAL, KINS_IN,  0, {.r=0.0} }, \
+    { "platform-n." #i ".x", KINS_PARAM_REAL, KINS_IN,  0, {.r=0.0} }, \
+    { "platform-n." #i ".y", KINS_PARAM_REAL, KINS_IN,  0, {.r=0.0} }, \
+    { "platform-n." #i ".z", KINS_PARAM_REAL, KINS_IN,  0, {.r=0.0} }, \
     { "correction." #i,      KINS_PARAM_REAL, KINS_OUT, 0, {.r=0.0} }
 
 static const kins_param_desc genhex_params[P_COUNT] = {
     STRUT_ROWS(0, DEFAULT_BASE_0_X, DEFAULT_BASE_0_Y, DEFAULT_BASE_0_Z,
-                  DEFAULT_PLATFORM_0_X, DEFAULT_PLATFORM_0_Y, DEFAULT_PLATFORM_0_Z,
-                  DEFAULT_BASE_0_NX, DEFAULT_BASE_0_NY, DEFAULT_BASE_0_NZ,
-                  DEFAULT_PLATFORM_0_NX, DEFAULT_PLATFORM_0_NY, DEFAULT_PLATFORM_0_NZ),
+                  DEFAULT_PLATFORM_0_X, DEFAULT_PLATFORM_0_Y, DEFAULT_PLATFORM_0_Z),
     STRUT_ROWS(1, DEFAULT_BASE_1_X, DEFAULT_BASE_1_Y, DEFAULT_BASE_1_Z,
-                  DEFAULT_PLATFORM_1_X, DEFAULT_PLATFORM_1_Y, DEFAULT_PLATFORM_1_Z,
-                  DEFAULT_BASE_1_NX, DEFAULT_BASE_1_NY, DEFAULT_BASE_1_NZ,
-                  DEFAULT_PLATFORM_1_NX, DEFAULT_PLATFORM_1_NY, DEFAULT_PLATFORM_1_NZ),
+                  DEFAULT_PLATFORM_1_X, DEFAULT_PLATFORM_1_Y, DEFAULT_PLATFORM_1_Z),
     STRUT_ROWS(2, DEFAULT_BASE_2_X, DEFAULT_BASE_2_Y, DEFAULT_BASE_2_Z,
-                  DEFAULT_PLATFORM_2_X, DEFAULT_PLATFORM_2_Y, DEFAULT_PLATFORM_2_Z,
-                  DEFAULT_BASE_2_NX, DEFAULT_BASE_2_NY, DEFAULT_BASE_2_NZ,
-                  DEFAULT_PLATFORM_2_NX, DEFAULT_PLATFORM_2_NY, DEFAULT_PLATFORM_2_NZ),
+                  DEFAULT_PLATFORM_2_X, DEFAULT_PLATFORM_2_Y, DEFAULT_PLATFORM_2_Z),
     STRUT_ROWS(3, DEFAULT_BASE_3_X, DEFAULT_BASE_3_Y, DEFAULT_BASE_3_Z,
-                  DEFAULT_PLATFORM_3_X, DEFAULT_PLATFORM_3_Y, DEFAULT_PLATFORM_3_Z,
-                  DEFAULT_BASE_3_NX, DEFAULT_BASE_3_NY, DEFAULT_BASE_3_NZ,
-                  DEFAULT_PLATFORM_3_NX, DEFAULT_PLATFORM_3_NY, DEFAULT_PLATFORM_3_NZ),
+                  DEFAULT_PLATFORM_3_X, DEFAULT_PLATFORM_3_Y, DEFAULT_PLATFORM_3_Z),
     STRUT_ROWS(4, DEFAULT_BASE_4_X, DEFAULT_BASE_4_Y, DEFAULT_BASE_4_Z,
-                  DEFAULT_PLATFORM_4_X, DEFAULT_PLATFORM_4_Y, DEFAULT_PLATFORM_4_Z,
-                  DEFAULT_BASE_4_NX, DEFAULT_BASE_4_NY, DEFAULT_BASE_4_NZ,
-                  DEFAULT_PLATFORM_4_NX, DEFAULT_PLATFORM_4_NY, DEFAULT_PLATFORM_4_NZ),
+                  DEFAULT_PLATFORM_4_X, DEFAULT_PLATFORM_4_Y, DEFAULT_PLATFORM_4_Z),
     STRUT_ROWS(5, DEFAULT_BASE_5_X, DEFAULT_BASE_5_Y, DEFAULT_BASE_5_Z,
-                  DEFAULT_PLATFORM_5_X, DEFAULT_PLATFORM_5_Y, DEFAULT_PLATFORM_5_Z,
-                  DEFAULT_BASE_5_NX, DEFAULT_BASE_5_NY, DEFAULT_BASE_5_NZ,
-                  DEFAULT_PLATFORM_5_NX, DEFAULT_PLATFORM_5_NY, DEFAULT_PLATFORM_5_NZ),
+                  DEFAULT_PLATFORM_5_X, DEFAULT_PLATFORM_5_Y, DEFAULT_PLATFORM_5_Z),
     [P_LAST_ITER]      = { "last-iterations",       KINS_PARAM_UINT, KINS_OUT, 0, {.u=0} },
     [P_MAX_ITER]       = { "max-iterations",        KINS_PARAM_UINT, KINS_OUT, 0, {.u=0} },
     [P_MAX_ERROR]      = { "max-error",             KINS_PARAM_REAL, KINS_IN,  0, {.r=500.0} },
@@ -211,6 +204,7 @@ static const kins_param_desc genhex_params[P_COUNT] = {
 // the most iterations a converged solution has taken this session, kept
 // in the caller's scratch so each caller reports its own
 #define MAX_ITER_SEEN(s) ((s)->aux[0])
+#define AXES_WARNED(s)   ((s)->aux[1])
 
 /******************************* MatInvert() ***************************/
 
@@ -348,6 +342,26 @@ static void geometry_of(const kins_params *p, genhex_geometry *g) {
     g->screw_lead = p->geometry[P_SCREW_LEAD];
 } // geometry_of()
 
+/* A strut with a joint axis left at 0 gets no correction; with a lead set,
+   say so once per caller. */
+static void warn_unset_axes(const genhex_geometry *g, kins_scratch *s)
+{
+  int i;
+
+  if (g->screw_lead == 0.0 || AXES_WARNED(s)) { return; }
+  for (i = 0; i < NUM_STRUTS; i++) {
+    if ((g->nb1[i].x == 0.0 && g->nb1[i].y == 0.0 && g->nb1[i].z == 0.0) ||
+        (g->na0[i].x == 0.0 && g->na0[i].y == 0.0 && g->na0[i].z == 0.0)) {
+      rtapi_print_msg(RTAPI_MSG_ERR,
+          "genhexkins: screw-lead is set, but strut %d has a joint axis at 0, "
+          "so its length is not corrected; set genhexkins.base-n.%d and "
+          "genhexkins.platform-n.%d\n", i, i, i);
+      AXES_WARNED(s) = 1;
+      return;
+    }
+  }
+}
+
 /* Strut i's joint axes across the strut u: nb2 = nb1 x u at the base, and
    na2 = na1 x u at the platform, with na1 = R na0.  The twist of na2 from
    nb2 about u has s as its sine and c as its cosine, times both lengths. */
@@ -457,6 +471,7 @@ static int genhex_forward(const kins_params *p, kins_scratch *s,
   unsigned iteration = 0;
 
   geometry_of(p, &g);
+  warn_unset_axes(&g, s);
 
   /* abort on obvious problems, like joints <= 0 */
   /* FIXME-- should check against triangle inequality, so that joints
@@ -651,6 +666,7 @@ static int genhex_inverse(const kins_params *p, kins_scratch *s,
   double InvKinStrutLength, corr;
 
   geometry_of(p, &g);
+  warn_unset_axes(&g, s);
 
   /* define Rotation Matrix */
   rpy.r = pos->a * PM_PI / 180.0;
