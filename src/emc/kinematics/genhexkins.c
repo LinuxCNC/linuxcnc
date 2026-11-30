@@ -63,7 +63,10 @@
                               in platform CS.
   genhexkins.screw-lead - lead of strut actuator screw, positive for
                           right-hand thread. Default is 0 (strut length
-                          correction disabled).
+                          correction disabled).  The correction holds
+                          while each strut's twist stays within a quarter
+                          turn.  The axes default to 0: with a lead, set
+                          both of each strut's, or it gets no correction.
   genhexkins.correction.N - pins showing current values of strut length
                             correction.
 
@@ -211,6 +214,7 @@ static const kins_param_desc genhex_params[P_COUNT] = {
 // the most iterations a converged solution has taken this session, kept
 // in the caller's scratch so each caller reports its own
 #define MAX_ITER_SEEN(s) ((s)->aux[0])
+#define AXES_WARNED(s)   ((s)->aux[1])
 
 /******************************* MatInvert() ***************************/
 
@@ -348,6 +352,26 @@ static void geometry_of(const kins_params *p, genhex_geometry *g) {
     g->screw_lead = p->geometry[P_SCREW_LEAD];
 } // geometry_of()
 
+/* A strut with a joint axis left at 0 gets no correction; with a lead set,
+   say so once per caller. */
+static void warn_unset_axes(const genhex_geometry *g, kins_scratch *s)
+{
+  int i;
+
+  if (g->screw_lead == 0.0 || AXES_WARNED(s)) { return; }
+  for (i = 0; i < NUM_STRUTS; i++) {
+    if ((g->nb1[i].x == 0.0 && g->nb1[i].y == 0.0 && g->nb1[i].z == 0.0) ||
+        (g->na0[i].x == 0.0 && g->na0[i].y == 0.0 && g->na0[i].z == 0.0)) {
+      rtapi_print_msg(RTAPI_MSG_ERR,
+          "genhexkins: screw-lead is set, but strut %d has a joint axis at 0, "
+          "so its length is not corrected; set genhexkins.base-n.%d and "
+          "genhexkins.platform-n.%d\n", i, i, i);
+      AXES_WARNED(s) = 1;
+      return;
+    }
+  }
+}
+
 /* Strut i's joint axes across the strut u: nb2 = nb1 x u at the base, and
    na2 = na1 x u at the platform, with na1 = R na0.  The twist of na2 from
    nb2 about u has s as its sine and c as its cosine, times both lengths. */
@@ -457,6 +481,7 @@ static int genhex_forward(const kins_params *p, kins_scratch *s,
   unsigned iteration = 0;
 
   geometry_of(p, &g);
+  warn_unset_axes(&g, s);
 
   /* abort on obvious problems, like joints <= 0 */
   /* FIXME-- should check against triangle inequality, so that joints
@@ -651,6 +676,7 @@ static int genhex_inverse(const kins_params *p, kins_scratch *s,
   double InvKinStrutLength, corr;
 
   geometry_of(p, &g);
+  warn_unset_axes(&g, s);
 
   /* define Rotation Matrix */
   rpy.r = pos->a * PM_PI / 180.0;
