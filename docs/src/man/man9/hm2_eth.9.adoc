@@ -140,7 +140,7 @@ hm2___<BoardType>__.__<BoardNum>__.packet-error-decrement (sint, ro)::
   The amount deducted from `packet-error-level` in a cycle without
   detected read or write errors, without going below zero.
 hm2___<BoardType>__.__<BoardNum>__.packet-error-increment (sint, rw)::
-  The amount added to `packet-error-level` in a cycle without detected
+  The amount added to `packet-error-level` in a cycle with detected
   read or write errors, without going above `packet-error-limit`.
 hm2___<BoardType>__.__<BoardNum>__.packet-error-limit (sint, rw)::
   The level at which a detected read or write error is treated as a
