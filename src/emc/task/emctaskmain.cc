@@ -580,6 +580,14 @@ interpret_again:
 			if (readRetval > INTERP_MIN_ERROR) {
 			    // Bad line: read no further, let the good lines
 			    // already queued run, then abort (readahead_waiting).
+			    // So do the moves canon holds back. In a run from
+			    // line all of them are of skipped lines: drop them.
+			    if (programStartLine != 0) {
+				emcCanonDropHeld();
+				interp_list.clear();
+			    } else {
+				FINISH();
+			    }
 			    interp_error_pending = true;
 			    emcStatus->task.interpState =
 				EMC_TASK_INTERP::WAITING;
@@ -602,7 +610,7 @@ interpret_again:
 			    emcTaskPlanCommand((char *) &emcStatus->task.
 					       command);
 			    // and execute it
-			    int queued_before = interp_list.len();
+			    emcCanonLineStart();
 			    execRetval = emcTaskPlanExecute(NULL);
 			    // line number may need update after
 			    // returns from subprograms in external
@@ -612,7 +620,7 @@ interpret_again:
 				// Same as a read error: drop whatever the bad
 				// line itself queued, keep the good lines before
 				// it, and abort once they have run.
-				interp_list.truncate(queued_before);
+				emcCanonLineFailed();
 				interp_error_pending = true;
 				emcStatus->task.interpState =
 				    EMC_TASK_INTERP::WAITING;
@@ -789,6 +797,13 @@ void readahead_waiting(void)
 	    // finished
 	{
 	    if (interp_error_pending) {
+		// Not traj.queue alone: a copy read before the controller
+		// ran after the last move was sent still shows an empty
+		// queue. And a dwell or an input wait shows in execState.
+		if (emcStatus->motion.status != RCS_STATUS::DONE ||
+		    emcStatus->task.execState != EMC_TASK_EXEC::DONE) {
+		    return;
+		}
 		// The lines before an interpreter error have run. Stop the
 		// program the way an abort does (spindles, IO), so it does not
 		// sit at the bad line with the spindle still on.
