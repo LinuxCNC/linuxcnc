@@ -38,7 +38,7 @@ which the servo-thread communicates with.
 To determine the CPU LinuxCNC runs on, start any LinuxCNC app that uses realtime
 (`latency-histogram` for example) in the console and it will show it in the log output.
 
-1. Configure network card by editing `/etc/network/interfaces`. Example:
+1. Configure the network card by editing `/etc/network/interfaces`. Example:
 
 * Replace `eth0` with the interface used for LinuxCNC
 
@@ -54,7 +54,7 @@ auto eth0
 ----
 
 2. If you use NetworkManager: `sudo systemctl restart NetworkManager`
-to reload the config. Otherwise, NetworkManager will interfere with the static config.
+   to reload the config. Otherwise, NetworkManager will interfere with the static config.
 3. Activate interface: `sudo ifup eth0`
 4. Test network latency: <<sec:latency-ping>>
 5. If good, continue. If bad, try <<sec:network-tuning>> or use a different network card.
@@ -106,16 +106,17 @@ Example for CPU3 isolated: `GRUB_CMDLINE_LINUX_DEFAULT="isolcpus=managed_irq,dom
 ** `sudo update-grub` updates the grub configuration, reboot
 * Test latency
 * Trial and error until it works. Ideally, only one parameter at a time is changed. Some settings can make
-latency worse and if you set multiple at once, it might well be that you miss the ideal parameter due to an other one makes everything worse.
+  latency worse and if you set multiple at once, it might well be that you miss the ideal parameter because
+  another one makes everything worse.
 
 [[sec:latency-scripts]]
 == Automated scripts
 
-These scripts should allow to achieve good realtime performance by setting general parameters. However, due to
+These scripts should achieve good realtime performance by setting general parameters. However, due to
 the sheer amount of existing hardware, manual adjustment might be needed.
 
 realtime-config-kernel::
-This scripts creates a kernel command line and adds sysctl settings that should achieve good latency for most x86
+This script creates a kernel command line and adds sysctl settings that should achieve good latency for most x86
 PC's and possibly also other architectures. It is interactive and asks for settings where multiple choices are possible.
 The following settings are performed:
 
@@ -196,7 +197,7 @@ Hyper-Threading has a big influence on latency if not handled correctly.
 
 If Hyper-Threading is enabled and the isolated core has a sibling that is not
 isolated, latency will be similar to no core isolation. So the SMT sibling has
-to be isolated to.
+to be isolated too.
 
 This is handled by the `realtime-config-kernel` script. Ideally, SMT is simply
 disabled. If you prefer to leave SMT enabled due to performance reasons, the SMT
@@ -226,7 +227,10 @@ Set in `/etc/default/grub` by adding to `GRUB_CMDLINE_LINUX_DEFAULT` and running
 * `nohz_full`: Disable clock tick on these CPUs.
 * `intel_idle.max_cstate=1`: Sets the maximum C-state to 1 for intel CPUs
 * `processor.max_cstate=1`: Sets the maximum C-state to 1 for other CPUs using ACPI
-* `intel_pstate=disable`: Disables intel power states (frequency scaling)
+* `intel_pstate=disable`: Do not enable intel_pstate as the default scaling driver for the supported processors.
+  Uses acpi-cpufreq instead.
+* `amd_pstate=disable`: Do not enable amd_pstate as the default scaling driver for the supported processors.
+  Uses acpi-cpufreq instead.
 * `cpufreq.off=1`: Disables any frequency scaling
 * `cpufreq.default_governor=performance`: Sets the frequency scaling governor to performance
 * `nosoftlockup`: Disable the soft-lockup detector.
@@ -244,14 +248,14 @@ Details here: <https://www.kernel.org/doc/html/latest/scheduler/sched-rt-group.h
 +
 Set using `sudo sysctl -w` or as a persistent setting in `/etc/sysctl.d/50-linuxcnc-rt.conf`
 +
-* `sysctl.kernel.sched_rt_runtime_us=-1`: Set to -1 to remove the limit
+* `kernel.sched_rt_runtime_us=-1`: Set to -1 to remove the limit
     on how much time realtime tasks may use.
 * `kernel.timer_migration=0`: Prevents timers from being migrated between cores, which creates jitter
 
 [[sec:network-tuning]]
 == Network tuning
 
-Most network card's default settings are optimized for throughput, not latency. Below some parameters to investigate.
+Most network cards default settings are optimized for throughput, not latency. Below some parameters to investigate.
 Read the `ethtool` manpage for details.
 
 * Any coalesce parameters should be set to zero. `sudo ethtool -c eth0`
@@ -262,7 +266,7 @@ Read the `ethtool` manpage for details.
 
 * Hardware offloading can be an issue: `sudo ethtool -k eth0`
 
-* Package drops and CRC errors due to bad cabling or hardware issues can be investigated with: `sudo ethtool -S eth0`
+* Packet drops and CRC errors due to bad cabling or hardware issues can be investigated with: `sudo ethtool -S eth0`
 
 * For driver issues, the following command helps determining which driver is used: `sudo ethtool -i eth0`
 
@@ -276,28 +280,28 @@ while pinging the remote device to see if the interrupt count is increasing on t
 PREEMPT_RT uses a kernel task for some network card drivers. Use `ps -Af | grep irq` to show all kernel interrupt tasks. If you
 see an interrupt task for your network card, use `taskset` and `chrt` to assign it to the isolated core and set to realtime priority.
 
-All the above settings are volatile and interrupt numbers can change from boot to boot. A script is needed set them in a
+All the above settings are volatile and interrupt numbers can change from boot to boot. A script is needed to set them in a
 persistent way. Even if `realtime-config-ethernet` does not work for your hardware, it might be a good starting point.
 
 == Known good and bad hardware
 
-* Dedicated NVidia GPU's are only usable with the Nouveau driver. The nvidia-driver Debian package will not build for PREEMPT_RT. Latency spikes of 100-200us are common.
+* Dedicated NVIDIA GPU's are only usable with the Nouveau driver. The nvidia-driver Debian package will not build for PREEMPT_RT. Latency spikes of 100-200us are common.
 * Integrated GPU's use the PC's main memory and therefore block the CPU from memory access. Wider latency distributions of 50-100us are common.
 * Dedicated AMD GPU's work quite well.
 * Intel Network Cards that use the e1000e driver have a high network latency of about 200us
 * Intel Network Cards that use the igb driver work well with a latency of <100us
 * Realtek Network Cards that use the r8169 driver can be cumbersome. Installing r8168-dkms or r8125-dkms can improve it.
-* Raspberry Pi 5: According to https://forums.raspberrypi.com/viewtopic.php?t=382231, there is probably a memory bus issue resulting bad latency.
+* Raspberry Pi 5: According to https://forums.raspberrypi.com/viewtopic.php?t=382231, there is probably a memory bus issue resulting in bad latency. This is well visible when running `stress-ng --vm 2` and might or might not be an issue, depending on the setup.
 
 == Identifying issues
 
 By watching `latency-histogram` while performing certain tasks, hardware issues can be identified.
 
-* Start `glx-gears`: If the distribution gets wider, it is a GPU issue.
+* Start `glxgears`: If the distribution gets wider, it is a GPU issue.
 * Run `stress-ng --cpu $(nproc)` If the distribution gets wider, it is a CPU issue.
 * Run `stress-ng --vm $(nproc)` If the distribution gets wider, it is a Memory issue.
 * Run `stress-ng --cpu $(nproc)` before starting `latency-histogram` and stop `stress-ng` while it is running. If the distribution gets
-wider without load, it might be a frequency scaling or sleep state issue. If the CPU clocks down or activates sleep states, latency gets worse.
+  wider without load, it might be a frequency scaling or sleep state issue. If the CPU clocks down or activates sleep states, latency gets worse.
 * Play some music. It might be a sound card issue.
 
 If you expect a GPU issue, which can even be triggered by just running `latency-histogram` on the PC, stop the desktop environment and
@@ -305,9 +309,9 @@ try running it over SSH from another PC.
 
 There are also command line tools to measure latency independently:
 
-PREEMT_RT: `sudo cyclictest --mlockall -a ISOLATED_CPU --priority=97 -N --interval=1000`
+PREEMPT_RT: `sudo cyclictest --mlockall -a ISOLATED_CPU --priority=97 -N --interval=1000`
 
-PREEMT_RT network testing: `sudo taskset 8 chrt 90 ping -i .001 -q 192.168.1.121`
+PREEMPT_RT network testing: `sudo taskset 8 chrt 90 ping -i .001 -q 192.168.1.121`
 
 Xenomai4 EVL: `sudo latmus -c ISOLATED_CPU`
 
