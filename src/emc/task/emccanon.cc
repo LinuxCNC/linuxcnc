@@ -1425,7 +1425,7 @@ static void flush_segments(void) {
 
     linearMoveMsg->type = EMC_MOTION_TYPE_FEED;
     linearMoveMsg->indexer_jnum = -1;
-    if ((vel && acc) || canon.spindle[canon.spindle_num].synched) {
+    if ((vel && acc) || canon.synched) {
         interp_list.set_line_number(line_no);
         tag_and_send(std::move(linearMoveMsg), pos.tag);
     }
@@ -1882,13 +1882,13 @@ void START_SPEED_FEED_SYNCH(int spindle, double feed_per_revolution, bool veloci
     spindleSyncMsg->velocity_mode = velocity_mode;
     spindleSyncMsg->angular_offset_degrees = angle_degrees;
     interp_list.append(std::move(spindleSyncMsg));
-    canon.spindle[spindle].synched = 1;
+    canon.synched = 1;
 }
 
 void STOP_SPEED_FEED_SYNCH()
 {
     START_SPEED_FEED_SYNCH(0, 0, false);
-    canon.spindle[canon.spindle_num].synched = 0;
+    canon.synched = 0;
 }
 
 /* Machining Functions */
@@ -3984,8 +3984,8 @@ void INIT_CANON()
     SET_NAIVECAM_TOLERANCE(0);
     for (int s = 0; s < EMCMOT_MAX_SPINDLES; s++) {
         canon.spindle[s].speed = 0.0;
-        canon.spindle[s].synched = 0;
     }
+    canon.synched = 0;
     canon.optional_program_stop = ON; //set enabled by default (previous EMC behaviour)
     canon.block_delete = ON; //set enabled by default (previous EMC behaviour)
     canon.cartesian_move = 0;
