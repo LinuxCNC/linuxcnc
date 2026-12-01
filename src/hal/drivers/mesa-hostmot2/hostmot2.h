@@ -281,10 +281,10 @@ typedef struct {
     struct {
 
         struct {
-            hal_sint_t rawcounts;       // raw encoder counts (truncated view of 64-bit internal)
-            hal_sint_t rawlatch;        // raw encoder of latch (truncated view)
-            hal_sint_t count;           // (rawcounts - zero_offset), truncated view
-            hal_sint_t count_latch;     // (rawlatch - zero_offset), truncated view
+            hal_sint_t rawcounts;       // raw encoder counts
+            hal_sint_t rawlatch;        // raw encoder of latch
+            hal_sint_t count;           // (rawcounts - zero_offset)
+            hal_sint_t count_latch;     // (rawlatch - zero_offset)
             hal_real_t position;
             hal_real_t position_latch;
             hal_real_t position_interpolated;
@@ -316,9 +316,8 @@ typedef struct {
 
     } hal;
 
-    rtapi_s32 zero_offset;     // *hal.pin.counts == (*hal.pin.rawcounts - zero_offset)
     // 64-bit internals prevent float position wrap on high-count encoders.
-    // Not exposed as HAL pins; s32 pins above are truncated views.
+    // Exposed as (now always 64-bit) HAL pins.
     rtapi_s64 rawcounts_64;
     rtapi_s64 rawlatch_64;
     rtapi_s64 count_64;
@@ -327,7 +326,7 @@ typedef struct {
 
     rtapi_u16 prev_reg_count;  // from this and the current count in the register we compute a change-in-counts, which we add to rawcounts
 
-    rtapi_s32 prev_dS_counts;  // last time the function ran, it saw this many counts from the time before *that*
+    rtapi_sint prev_dS_counts;  // last time the function ran, it saw this many counts from the time before *that*
 
     rtapi_u32 prev_control;
 
@@ -336,7 +335,7 @@ typedef struct {
 
 
     // these two are the datapoint last time we moved (only valid if state == HM2_ENCODER_MOVING)
-    rtapi_s32 prev_event_rawcounts;
+    rtapi_sint prev_event_rawcounts;
     rtapi_u16 prev_event_reg_timestamp;
 
     rtapi_s32 tsc_num_rollovers;
@@ -370,9 +369,9 @@ typedef struct {
 
     // module-global HAL objects...
     hm2_encoder_module_global_t *hal;
-    rtapi_u32 written_sample_frequency;
+    rtapi_uint written_sample_frequency;
     int has_skew;
-    rtapi_u32 written_skew;
+    rtapi_uint written_skew;
     rtapi_u32 written_hires_timestamp;
     rtapi_u32 desired_dpll_timer_reg, written_dpll_timer_reg;
 
