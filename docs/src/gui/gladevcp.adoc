@@ -2770,9 +2770,6 @@ I defined a `hal_spinbutton` widget in Glade, and set a default `value` property
 - Make sure you have the development version of LinuxCNC installed.
   You don't need the axisrc file any more, this was mentioned in the old GladeVCP wiki page.
 - Run GladeVCP or AXIS from a terminal window.
-  If you get Python errors, check whether there's still a `/usr/lib/python2.6/dist-packages/hal.so` file lying around besides the newer `/usr/lib/python2.6/dist-packages/_hal.so` (note the underscore);
-  if yes, remove the `hal.so` file. It has been superseded by hal.py in the same directory and  confuses the import mechanism.
-- If you're using run-in-place, do a 'make clean' to remove any accidentally left over hal.so file, then 'make'.
 - If you're using 'HAL_table' or 'HAL_HBox' widgets, be aware they have an HAL pin associated with it which is off by default.
   This pin controls whether these container's children are active or not.
 
