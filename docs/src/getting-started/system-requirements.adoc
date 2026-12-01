@@ -95,7 +95,7 @@ Prebuilt experimental kernels can be found here: https://github.com/hdiethelm/xe
 
 Xenomai4 is supported, but you will have to find or build the kernel
 and compile LinuxCNC from source to utilise it. It has support for
-Mesa ethernet-connected hardware with out of band realtime ethernet.
+Mesa ethernet-connected hardware with out-of-band realtime ethernet.
 
 Prebuilt experimental kernels can be found here: https://github.com/hdiethelm/xenomai4-linuxcnc
 
