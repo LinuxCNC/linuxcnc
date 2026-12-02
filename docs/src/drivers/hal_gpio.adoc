@@ -85,7 +85,7 @@ The version of libgpiod-dev installed can be determined by the command `gpioinfo
 
 == Parameters
 
-* hal_gpio.reset_ns - HAL_RW - "setp" this parameter to control the pulse length of pins added to the "reset" list. The value will be limited between 0 and thread-period / 4.
+* hal_gpio.reset_ns - HAL_RW - Pulse length in ns of the pins in the "reset" list, set with `setp`. Capped at a quarter of the thread period.
 
 
 == Functions
