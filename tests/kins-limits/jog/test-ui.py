@@ -3,6 +3,7 @@
 # own limits: see README.
 import hal
 import linuxcnc
+import linuxcnc_util
 import os
 import sys
 import time
@@ -124,8 +125,7 @@ def tip_held(what):
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 c.wait_complete(30)
-c.home(-1)
-c.wait_complete(60)
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 c.mode(linuxcnc.MODE_MDI)
 c.wait_complete(30)
 drain()

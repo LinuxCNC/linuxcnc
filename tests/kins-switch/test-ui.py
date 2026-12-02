@@ -4,6 +4,7 @@
 # where the interpreter reads far ahead of the machine.
 import hal
 import linuxcnc
+import linuxcnc_util
 import os
 import sys
 import time
@@ -88,8 +89,7 @@ def mdi(cmd):
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 done(30)
-c.home(-1)
-done(60)
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 # start in identity every run, the abort's G13.1 may or may not have run yet
 c.mode(linuxcnc.MODE_MDI)
 done(30)
