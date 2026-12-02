@@ -12,7 +12,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: emc-developers@lists.sourceforge.net\n"
 "POT-Creation-Date: 2026-01-29 16:34+0000\n"
-"PO-Revision-Date: 2026-11-26 15:55+0000\n"
+"PO-Revision-Date: 2026-12-01 22:51+0000\n"
 "Last-Translator: Américo Monteiro <a-"
 "monteiro@users.noreply.hosted.weblate.org>\n"
 "Language-Team: none\n"
@@ -21,7 +21,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n > 1;\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2026.12.1.dev0\n"
 
 #.  vim: set syntax=asciidoc:
 #. type: Attribute :lang:
@@ -37732,7 +37732,7 @@ msgstr ""
 "firmware tem pinagem diferente,e a pinagem depende de quantos dos "
 "codificadores, geradores de pwm e passo disponíveis são usados. Para obter "
 "uma lista da pinagem para a sua configuração, após carregar o LinuxCNC "
-"escreva na janela terminal."
+"escreva na janela terminal:"
 
 #. type: delimited block -
 #: src/drivers/hostmot2.adoc:161
@@ -37887,7 +37887,7 @@ msgid ""
 msgstr ""
 "A pinagem predefinida está descrita num ficheiro .PIN (texto legível por "
 "humanos).  Quando você instala um pacote de firmware os ficheiros .PIN são "
-"instalados com ele."
+"instalados com ele"
 
 #. type: delimited block -
 #: src/drivers/hostmot2.adoc:236
@@ -37996,6 +37996,13 @@ msgid ""
 "and free up one port (and save a 7I47).  So in this way we can save two "
 "ports (48 bits) for GPIO."
 msgstr ""
+"Ou, no 5I22 (quatro portos), SVST8_24 ('Servo 8, Stepper 24') seria para ter "
+"8 servos ou menos (7I33 x2 outra vez), e 24 geradores de passo ou menos "
+"(7I47 x2). Isto iria usar até todos os quatro portos.  Se você só precisar "
+"de 4 servos pode dizer 'num_encoders=4' e 'num_pwmgens=4' e recuperar 1 "
+"porto (e poupar um 7I33).  E se apenas precisar de 12 geradores de passo "
+"pode dizer 'num_stepgens=12' e libertar um porto (e poupar um 7I47).  Assim "
+"desta maneira podemos salvar dois portos (48 bits) para GPIO."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:283
@@ -38005,6 +38012,10 @@ msgid ""
 "not yet made it into the LinuxCNC official firmware packages, so check there "
 "too."
 msgstr ""
+"Aqui estão as tabelas dos firmwares disponíveis nos pacotes oficiais.  Podem "
+"existir firmwares adicionais disponíveis no sítio web Mesanet.com que ainda "
+"não chegaram aos pacotes de firmware oficiais do LinuxCNC, então verifique "
+"lá também."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:287
@@ -38060,6 +38071,9 @@ msgid ""
 "5I22 (4-port PCI) Default Configurations (The 5I22 comes in 1M and 1.5M gate "
 "versions.  So far, all firmware is available in all gate sizes.)"
 msgstr ""
+"5I22 (4 portos PCI) Configurações Predefinidas (O 5I22 vem em versões de "
+"porta 1M e 1.5M.  Até agora , todo o firmware está disponível em todos os "
+"tamanhos de porta.)"
 
 #. type: Table
 #: src/drivers/hostmot2.adoc:301 src/drivers/hostmot2.adoc:312
@@ -38106,6 +38120,7 @@ msgstr "SVST8_24"
 #: src/drivers/hostmot2.adoc:309
 msgid "5I23 (3-port PCI) Default Configurations (The 5I23 has 400k gates.)"
 msgstr ""
+"5I23 (3 portos PCI) Configurações Predefinidas (O 5I23 tem portas 400k.)"
 
 #. type: Table
 #: src/drivers/hostmot2.adoc:313 src/drivers/hostmot2.adoc:330
@@ -38209,21 +38224,25 @@ msgstr "0 (6 BLDC)"
 #: src/drivers/hostmot2.adoc:326
 msgid "5I20 (3-port PCI) Default Configurations (The 5I20 has 200k gates.)"
 msgstr ""
+"5I20 (3 portos PCI) Configurações Predefinidas (O 5I20 tem portas 200k.)"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:340
 msgid "4I68 (3-port PC/104) Default Configurations (The 4I68 has 400k gates.)"
 msgstr ""
+"4I68 (3 portos PC/104) Configurações Predefinidas (O 4I68 tem portas 400k.)"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:354
 msgid "4I65 (3-port PC/104) Default Configurations (The 4I65 has 200k gates.)"
 msgstr ""
+"4I65 (3 portos PC/104) Configurações Predefinidas (O 4I65 tem portas 200k.)"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:364
 msgid "7I43 (2-port parallel) 400k gate versions, Default Configurations"
 msgstr ""
+"7I43 (2 portos paralelos) versões de porta 400k, Configurações Predefinidas"
 
 #. type: Table
 #: src/drivers/hostmot2.adoc:368 src/drivers/hostmot2.adoc:380
@@ -38259,6 +38278,7 @@ msgstr "SVST4_12"
 #: src/drivers/hostmot2.adoc:376
 msgid "7I43 (2-port parallel) 200k gate versions, Default Configurations"
 msgstr ""
+"7I43 (2 portos paralelos) versões de porta 200k, Configurações Predefinidas"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:392
@@ -38269,6 +38289,12 @@ msgid ""
 "hm2 firmwares can be created for special applications and you may see some "
 "custom hm2 firmwares in the directories with the default ones."
 msgstr ""
+"Mesmo apesar de várias placas terem ficheiro .BIT de mesmo nome, você não "
+"pode usar um ficheiro .BIT que não é para essa placa. Placas diferentes têm "
+"frequências de ritmo diferentes, assim certifique que carrega o ficheiro "
+".BIT apropriado para a sua placa. Os firmwares hm2 personalizados podem ser "
+"criados para aplicações especiais e pode ver alguns firmwares hm2 "
+"personalizados nos diretórios juntamente com os predefinidos."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:397
@@ -38278,6 +38304,10 @@ msgid ""
 "encoder) by setting the count lower. Any I/O pins belonging to disabled "
 "module instances become GPIOs."
 msgstr ""
+"Quando você carrega o controlador da placa (hm2_pci ou hm2_7i43), pode dizer-"
+"lhe para desativar instâncias dos três módulos primários (pwmgen, stepgen, e "
+"codificador) ao definir a contagem baixa: Quaisquer pinos I/O que pertencem "
+"às instâncias de módulos desativados tornam-se GPIOs."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:406
@@ -38289,6 +38319,13 @@ msgid ""
 "active module instance are constrained by the requirements of the owning "
 "module, and have a restricted HAL interface."
 msgstr ""
+"Os pinos I/O de Objetivo Geral na placa que não são usados por uma instância "
+"de módulo são exportados para o HAL como pinos GPIO 'completos'. Os pinos "
+"GPIO completos podem ser configurados em tempo de execução para serem "
+"entradas, saídas, ou drenos abertos, e terem uma interface HAL que expõe "
+"esta flexibilidade. Os pinos I/O que são propriedade de uma instância de "
+"módulo ativa são limitados pelos requerimentos do módulo possuidor, e têm "
+"uma interface HAL restrita."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:411
@@ -38298,6 +38335,10 @@ msgid ""
 "connector is written to the syslog when the driver loads, and it's "
 "documented in Mesa's manual for the Anything I/O boards."
 msgstr ""
+"GPIOs têm nome como 'hm2_<TipoPlaca>.<NúmeroPlaca>.gpio.<IONum>.' IONum é um "
+"número de três dígitos. O mapeamento do IONum para a ficha e o pino-nessa-"
+"ficha é escrito no syslog quando o controlador é carregado, e está "
+"documentado no manual do Mesa para as placas Anything I/O."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:415
@@ -38306,11 +38347,14 @@ msgid ""
 "Outputs described in the Canonical Device Interface (part of the HAL General "
 "Reference document)."
 msgstr ""
+"A representação GPIO hm2 é modelada após as Entradas Digitais e Saídas "
+"Digitais descritas em Interface de Dispositivo Canónico (parte do documento "
+"de Referência Geral do HAL)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:417
 msgid "GPIO pins default to input."
-msgstr ""
+msgstr "Pinos GPIO predefinidos para entrada."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:423
@@ -38318,6 +38362,9 @@ msgid ""
 "'in' - (Bit, Out) Normal state of the hardware input pin.  Both full GPIO "
 "pins and I/O pins used as inputs by active module instances have this pin."
 msgstr ""
+"'in' - (Bit, Saída) Estado normal do pino de hardware de entrada.  Ambos os "
+"pinos GPIO completos e os pinos I/O usados como entradas por instâncias de "
+"módulo ativo têm este pino."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:427
@@ -38326,6 +38373,9 @@ msgid ""
 "GPIO pins and I/O pins used as inputs by active module instances have this "
 "pin."
 msgstr ""
+"'in_not' - (Bit, Saída) Estado invertido do pino de hardware de entrada.  "
+"Ambos os pinos GPIO completos e os pinos I/O usados como entradas por "
+"instâncias de módulo ativo têm este pino."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:431
@@ -38333,6 +38383,8 @@ msgid ""
 "'out' - (Bit, In) Value to be written (possibly inverted) to the hardware "
 "output pin.  Only full GPIO pins have this pin."
 msgstr ""
+"'out' - (Bit, Entrada) Valor a ser escrito (possivelmente invertido) no pino "
+"de hardware de saída.  Apenas os pinos GPIO completos têm este pino."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:441
@@ -38344,6 +38396,12 @@ msgid ""
 "parameter. To invert an active module pin you have to invert the GPIO pin "
 "not the module pin."
 msgstr ""
+"'invert_output' - (Bit, Leitura/Escrita) Este parâmetro apenas tem efeito se "
+"o parâmetro 'is_output' for verdadeiro.  Se este parâmetro for verdadeiro, o "
+"valor de saída do GPIO vai ser o inverso do valor no pino HAL 'out'. Apenas "
+"pinos GPIO completos e pinos I/O usados como saídas por instâncias de módulo "
+"ativo têm este parâmetro. Para inverter um pino de módulo ativo você tem de "
+"inverter o pino GPIO e não o pino do módulo."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:455
@@ -38360,6 +38418,18 @@ msgid ""
 "available on the 'in' and 'in_not' pins. Only full GPIO pins and I/O pins "
 "used as outputs by active module instances have this parameter."
 msgstr ""
+"'is_opendrain' - (Bit, Leitura/Escrita) Este parâmetro apenas tem efeito se "
+"o parâmetro 'is_output' for verdadeiro.  Se este parâmetro for falso, o GPIO "
+"comporta-se como um pino de saída normal: o pino I/O na ficha é levado ao "
+"valor especificado pelo pino HAL 'out' (possivelmente invertido, e o valor "
+"dos pinos HAL 'in' e 'in_not' é indefinido. Se este parâmetro for "
+"verdadeiro, o GPIO comporta-se como um pino de dreno aberto. Ligar 0 ao pino "
+"HAL 'out' leva o pino I/O a nível baixo, ligar 1 ao pino HAL 'out' põe o "
+"pino I/O num estado de alta-impedância. Neste estado de alta impedância o "
+"pino I/O flutua (puxado ligeiramente para cima), e os outros dispositivos "
+"podem controlar o valor; o valor resultante no pino I/O fica disponível nos "
+"pinos 'in' e 'in_not'. Apenas pinos GPIO completos e pinos I/O usados como "
+"saídas por instâncias de módulo ativo têm este parâmetro."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:463
@@ -38371,6 +38441,13 @@ msgid ""
 "parameter is set to 1, the GPIO is an output; its behavior then depends on "
 "the 'is_opendrain' parameter. Only full GPIO pins have this parameter."
 msgstr ""
+"'is_output' - (Bit, Leitura/Escrita) Se definido para 0, o GPIO é uma "
+"entrada.  O pino I/O é posto em estado de alta-impedância (ligeiramente "
+"puxado para cima), para ser controlado por outros dispositivos. O valor "
+"lógico no pino I/O fica disponível nos pinos HAL 'in' e 'in_not'. Escritas "
+"para o pino HAL 'out' não têm efeito. Se este parâmetro for definido para 1, "
+"o GPIO é uma saída; o seu comportamento então depende do parâmetro "
+"'is_opendrain'. Apenas pinos GPIO completos têm este parâmetro."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:470
@@ -38379,6 +38456,10 @@ msgid ""
 "'Instance' is a two-digit number that corresponds to the HostMot2 stepgen "
 "instance number.  There are 'num_stepgens' instances, starting with 00."
 msgstr ""
+"Os Geradores de Passo (StepGens) têm nomes como 'hm2_<TipoPlaca>"
+".<NúmeroPlaca>.stepgen.<Instance>'.  'Instance' é um número de dois dígitos "
+"que corresponde ao número de instância do stepgen HostMot2.  Existem "
+"'num_stepgens' instâncias, a começar por 00."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:475
@@ -38388,6 +38469,10 @@ msgid ""
 "the firmware supports multi-phase stepper outputs, but the driver doesn't. "
 "Interested volunteers are solicited.]"
 msgstr ""
+"Cada stepgen aloca 2-6 pinos I/O (selecionados na hora de compilação do "
+"firmware), mas atualmente usa dois: Saídas Passo e Direção.  "
+"footnote:[Presentemente, o firmware suporta saídas de passo multi-fase, mas "
+"o controlador não. Solicitam-se voluntários interessados.]"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:481
@@ -38398,11 +38483,17 @@ msgid ""
 "GPIO pin that is being used by StepGen. To find the GPIO pin being used for "
 "the StepGen output run 'dmesg' as shown above."
 msgstr ""
+"A representação do StepGen é modelada no componente de software stepgen. A "
+"predefinição do StepGen é saída de passo ativa alta (alta durante tempo de "
+"passo, baixa durante o espaço entre passo). Para inverter um pino de saída "
+"do StepGen você inverte o pino GPIO correspondente que está a ser usado pelo "
+"StepGen. Para encontrar o pino GPIO a ser usado para a saída do StepGen, "
+"corra 'dmesg' como mostrado em cima."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:483
 msgid "Each StepGen instance has the following pins and parameters:"
-msgstr ""
+msgstr "Cada instância do StepGen tem os seguintes pinos e parâmetros:"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:489
@@ -38410,11 +38501,16 @@ msgid ""
 "'control-type' - (Bit, In) Switches between position control mode (0)  and "
 "velocity control mode (1).  Defaults to position control (0)."
 msgstr ""
+"'control-type' - (Bit, Entrada) Comuta entre modo de controle de posição (0) "
+"e modo de controle de velocidade (1).  Predefinido para controle de posição "
+"(0)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:491
 msgid "'counts' - (s32, Out) Feedback position in counts (number of steps)."
 msgstr ""
+"'counts' - (s32, Saída) Retorno de resposta de posição em contagens (número "
+"de passos)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:494
@@ -38422,6 +38518,8 @@ msgid ""
 "'enable' - (Bit, In) Enables output steps. When false, no steps are "
 "generated."
 msgstr ""
+"'enable' - (Bit, Entrada) Ativa passos de saída. Quando falso, não são "
+"gerados passos."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:497
@@ -38429,6 +38527,8 @@ msgid ""
 "'position-cmd' - (Float, In) Target position of stepper motion, in user-"
 "defined position units."
 msgstr ""
+"'position-cmd' - (Float, Entrada) Posição alvo do movimento passo a passo, "
+"em unidades de posição definidas pelo utilizador."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:500
@@ -38436,6 +38536,8 @@ msgid ""
 "'position-fb' - (Float, Out) Feedback position in user-defined position "
 "units (counts / position_scale)."
 msgstr ""
+"'position-fb' - (Float, Saída) Retorno de resposta de posição em unidades de "
+"posição definidas pelo utilizador (contagens / escala-de-posição)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:505
@@ -38444,6 +38546,10 @@ msgid ""
 "defined position units per second.  This pin is only used when the stepgen "
 "is in velocity control mode (control-type=1)."
 msgstr ""
+"'velocity-cmd' - (Float, Entrada) Velocidade alvo do movimento passo a "
+"passo, em unidades de posição definidas pelo utilizador por segundo.  Este "
+"pino só é usado quando o stepgen está em modo de controle de velocidade "
+"(control-type=1)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:508
@@ -38451,6 +38557,8 @@ msgid ""
 "'velocity-fb' - (Float, Out) Feedback velocity in user-defined position "
 "units per second."
 msgstr ""
+"'velocity-fb' - (Float, Saída) Retorno de resposta de velocidade em unidades "
+"de posição definidas pelo utilizador por segundo."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:513
@@ -38458,6 +38566,8 @@ msgid ""
 "'dirhold' - (u32, RW) Minimum duration of stable Direction signal after a "
 "step ends, in nanoseconds."
 msgstr ""
+"'dirhold' - (u32, Leitura/Escrita) Duração mínima do sinal de Direção "
+"estável após um passo terminar, em nanossegundos."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:516
@@ -38465,6 +38575,8 @@ msgid ""
 "'dirsetup' - (u32, RW) Minimum duration of stable Direction signal before a "
 "step begins, in nanoseconds."
 msgstr ""
+"'dirsetup' - (u32, Leitura/Escrita) Duração mínima do sinal de Direção "
+"estável antes de um passo começar, em nanossegundos."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:520
@@ -38472,6 +38584,9 @@ msgid ""
 "'maxaccel' - (Float, RW) Maximum acceleration, in position units per second "
 "per second.  If set to 0, the driver will not limit its acceleration."
 msgstr ""
+"'maxaccel' - (Float, Leitura/Escrita) Aceleração máxima, em unidades de "
+"posição por segundo.  Se definido para 0, o controlador não vai limitar a "
+"sua aceleração."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:524
@@ -38480,6 +38595,10 @@ msgid ""
 "to 0, the driver will choose the maximum velocity based on the values of "
 "steplen and stepspace (at the time that maxvel was set to 0)."
 msgstr ""
+"'maxvel' - (Float, Leitura/Escrita) Velocidade máxima, e unidades de posição "
+"por segundo.  Se definido para 0, o controlador vai escolher a velocidade "
+"máxima com base nos valores de steplen e stepspace (na altura em que maxvel "
+"for definido para 0)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:527
@@ -38487,6 +38606,8 @@ msgid ""
 "'position-scale' - (Float, RW) Converts from counts to position units.  "
 "position = counts / position_scale"
 msgstr ""
+"'position-scale' - (Float, Leitura/Escrita) Converte de contagens para "
+"unidades de posição.  posição = contagens / escala-de-posição"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:533
@@ -38496,11 +38617,18 @@ msgid ""
 "Quadrature mode (step_type=2), the stepgen outputs one complete Gray cycle "
 "(00 \\-> 01 \\-> 11 \\-> 10 \\-> 00) for each 'step' it takes."
 msgstr ""
+"'step_type' - (u32, Leitura/Escrita) Formato de saída, como o step_type "
+"modparam para o componente de software stegen(9).  0 = Passo/Direção, 1 = "
+"Cima/Baixo, 2 = Quadratura. Em modo de Quadratura (step_type=2), o stepgen "
+"gera na saída um ciclo Cinzento completo (00 \\-> 01 \\-> 11 \\-> 10 \\-> "
+"00) para cada 'passo' que dá."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:535
 msgid "'steplen' - (u32, RW) Duration of the step signal, in nanoseconds."
 msgstr ""
+"'steplen' - (u32, Leitura/Escrita) Duração do sinal do passo, em "
+"nanossegundos."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:538
@@ -38508,6 +38636,8 @@ msgid ""
 "'stepspace' - (u32, RW) Minimum interval between step signals, in "
 "nanoseconds."
 msgstr ""
+"'stepspace' - (u32, Leitura/Escrita) Intervalo mínimo entre sinais de passo, "
+"em nanossegundos."
 
 #. type: Title ===
 #: src/drivers/hostmot2.adoc:539 src/drivers/hostmot2.adoc:621
@@ -38522,6 +38652,9 @@ msgid ""
 "To find which I/O pin belongs to which step and direction output run 'dmesg' "
 "as described above."
 msgstr ""
+"Os pinos Passo e Direção de cada StepGen têm dois parâmetros adicionais. "
+"Para encontrar quais pinos I/O pertencem a cada saída de passo e direção "
+"corra 'dmesg' como descrito em cima."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:549
@@ -38530,6 +38663,9 @@ msgid ""
 "'is_output' parameter is true.  If this parameter is true, the output value "
 "of the GPIO will be the inverse of the value on the 'out' HAL pin."
 msgstr ""
+"'invert_output' - (Bit, Leitura/Escrita) Este parâmetro apenas tem efeito se "
+"o parâmetro 'is_output' for verdadeiro.  Se este parâmetro for verdadeiro, o "
+"valor de saída do GPIO vai ser o inverso do valor do pino HAL 'out'."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:561
@@ -38545,6 +38681,17 @@ msgid ""
 "GPIO pins and I/O pins used as outputs by active module instances have this "
 "parameter."
 msgstr ""
+"'is_opendrain' - (Bit, Leitura/Escrita) Se este parâmetro for falso, o GPIO "
+"comporta-se como um pino de saída normal: o pino I/O na ficha é levado ao "
+"valor especificado pelo pino HAL 'out' (possivelmente invertido). Se este "
+"parâmetro for verdadeiro, o GPIO comporta-se como um pino de dreno aberto. "
+"Escrever 0 no pino HAL 'out' leva o pino I/O a nível baixo, e escrever 1 no "
+"pino HAL 'out' põe o pino I/O num estado de alta impedância. Neste estado de "
+"alta impedância o pino I/O flutua (ligeiramente puxado para cima), e os "
+"outros dispositivos podem controlar o valor; o valor resultante do pino I/O "
+"fica disponível nos pinos 'in' e 'in_not'. Apenas pinos GPIO completos e "
+"pinos I/O usados como saídas por instâncias de módulo ativo têm este "
+"parâmetro."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:568
@@ -38553,6 +38700,10 @@ msgid ""
 "'Instance' is a two-digit number that corresponds to the HostMot2 pwmgen "
 "instance number. There are 'num_pwmgens' instances, starting with 00."
 msgstr ""
+"Os PWMgens têm nomes como 'hm2_<TipoPlaca><NúmeroPlaca>.pwmgen.Instance>'. "
+"'Instance' é um número de dois dígitos que corresponde ao número de "
+"instância do pwmgen HostMot2. Existem 'num_pwmgens' instâncias, a começar "
+"por 00."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:573
@@ -38562,6 +38713,10 @@ msgid ""
 "being used by PWMGen. To find the GPIO pin being used for the PWMGen output "
 "run 'dmesg' as shown above."
 msgstr ""
+"Em HM2, cada pwmgen usa três pinos I/O de saída: Not-Enable, Out0, e Out1. "
+"Para inverter um pino de saída do PWMGen você inverte o pino GPIO "
+"correspondente que é usado pelo PWMGen. Para encontrar o pino GPIO que é "
+"usado para a saída do PWMGen corra 'dmesg' como mostrado em cima."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:576
@@ -38569,6 +38724,8 @@ msgid ""
 "The function of the Out0 and Out1 I/O pins varies with output-type parameter "
 "(see below)."
 msgstr ""
+"A função dos pinos I/O Out0 e Out1 varia com o parâmetro output-type (veja "
+"em baixo)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:579
@@ -38576,6 +38733,8 @@ msgid ""
 "The hm2 pwmgen representation is similar to the software pwmgen component. "
 "Each pwmgen instance has the following pins and parameters:"
 msgstr ""
+"A representação hm2 pwmgen é semelhante ao componente de software pwmgen. "
+"Cada instância do pwmgen tem os seguintes pinos e parâmetros:"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:586
@@ -38584,12 +38743,18 @@ msgid ""
 "and output its pulses.  If 'enable' is false, pwmgen will set its Not-Enable "
 "pin true and not output any signals."
 msgstr ""
+"'enable' - (Bit, Entrada) Se verdadeiro, o pwmgen vai definir o seu pino Not-"
+"Enable para falso e enviar para a saída os seu impulsos.  Se 'enable' for "
+"falso, o pwmgen vai definir o seu pino Not-Enable para verdadeiro e não vai "
+"dar saída de nenhuns sinais."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:589
 msgid ""
 "'value' - (Float, In) The current pwmgen command value, in arbitrary units."
 msgstr ""
+"'value' - (Float, Entrada) O valor do comando pwmgen atual, em unidades "
+"arbitrárias."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:596
@@ -38601,6 +38766,13 @@ msgid ""
 "on Out0 and Down on Out1), 3 (PDM mode, PDM on Out0 and Dir on Out1), and 4 "
 "(Direction on Out0 and PWM on Out1, 'for locked antiphase')."
 msgstr ""
+"'output-type' - (s32, Leitura/Escrita) Isto emula o argumento de tempo de "
+"carga output_type para o componente de software pwmgen.  Este parâmetro pode "
+"ser mudado em tempo de execução, mas na maioria das vezes vai provavelmente "
+"querer defini-lo no arranque e depois deixa-lo assim.  Os valores aceites "
+"são 1 (PWM em Out0 e Direção em Out1), 2 (Cima em Out0 e Baixo em Out1), 3 "
+"(modo PDM, PDM em Out0 e Direção em Out1), e 4 (Direção em Out0 e PWM em "
+"Out1, 'para anti-fase trancada')."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:598
@@ -38609,6 +38781,10 @@ msgid ""
 "to duty cycle: dc = value / scale.  Duty cycle has an effective range of "
 "-1.0 to +1.0 inclusive, anything outside that range gets clipped."
 msgstr ""
+"'scale' - (Float, Leitura/Escrita) Factor de escala para converter 'valor' "
+"de unidades arbitrárias em ciclo de trabalho (dc): dc = valor / escala.  O "
+"ciclo de trabalho tem um alcance efetivo de -1.0 até +1.0 inclusive, "
+"qualquer coisa fora deste alcance é clipado (aparado)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:610
@@ -38628,6 +38804,21 @@ msgid ""
 "user attempts to set the frequency too high, then it will be clipped to the "
 "max supported frequency of the board."
 msgstr ""
+"'pdm_frequency' - (u32, Leitura/Escrita) Isto especifica a frequência PDM, "
+"em Hz, de todas as instâncias de pwmgen que correm em modo PDM (modo 3).  "
+"Isto é a 'frequência de impulso de slot'; a frequência na qual o gerador pdm "
+"na placa Anything I/O escolhe se emite um impulso ou um espaço.  Cada "
+"impulso (e espaço) na cadeia de impulsos PDM tem uma duração de 1/segundos "
+"da frequência pdm.  Por exemplo, definir pdm_frequency para 2*10^6^ Hz (2 "
+"MHz) e o ciclo de trabalho para 50% resulta numa onda quadrada de 1 MHz, "
+"idêntica a um sinal PWM de 1 MHz com 50% de ciclo de trabalho.  O alcance "
+"efetivo deste parâmetro vai desde cerca de 1525 Hz até logo abaixo de 100 "
+"MHz.  Note que a frequência máxima é determinada pela frequência ClockHigh "
+"da placa Anything I/O; o 5I20 e 7I43 ambos têm um ritmo de 100 MHz, "
+"resultando numa frequência PDM máxima de 100 MHz.  Outras placas podem ter "
+"ritmos de clock diferentes o que resulta em frequências PDM máximas "
+"diferentes.  Se o utilizador tentar definir a frequência demasiado alta, "
+"então vai ser cortada à frequência máxima suportada pela placa."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:620
@@ -38643,6 +38834,17 @@ msgid ""
 "supported frequency of the board.  Frequencies below about 5 Hz are not "
 "terribly accurate, but above 5 Hz they are pretty close."
 msgstr ""
+"'pwm_frequency' - (u32, Leitura/Escrita) Isto especifica a frequência PWM, "
+"em Hz, de todas as instâncias de pwmgen a correr em modos PWM (modos 1 e 2)"
+".  Isto é a frequência da onda de ciclo-de-trabalho-variável.  O seu alcance "
+"efetivo vai de 1 Hz até 93 kHz.  Note que a frequência máxima é determinada "
+"pela frequência ClockHigh da placa Anything I/O; o 5i20 e 7i43 ambos têm um "
+"ritmo de 100 MHz, o que resulta numa frequência PWM máxima de 193 kHz.  "
+"Outras placas podem ter ritmos de clock diferentes, o que resulta em "
+"frequências PWM máximas diferentes.  Se o utilizador tentar definir uma "
+"frequência muito alta, então vai ser cortada na frequência máxima suportada "
+"da placa.  Frequências abaixo de cerca de 5 Hz não são extremamente "
+"precisas, mas acima de 5 Hz ficam bastante perto."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:625
@@ -38650,6 +38852,9 @@ msgid ""
 "The output pins of each PWMGen have two additional parameters. To find which "
 "I/O pin belongs to which output run `dmesg` as described above."
 msgstr ""
+"Os pinos de saída de cada PWMGen têm dois parâmetros adicionais. Para "
+"encontrar quais pinos I/O pertencem a cada saída corra `dmesg` como descrito "
+"em cima."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:628
@@ -38658,6 +38863,9 @@ msgid ""
 "`is_output` parameter is true.  If this parameter is true, the output value "
 "of the GPIO will be the inverse of the value on the `out` HAL pin."
 msgstr ""
+"`invert_output` - (Bit, Leitura/Escrita) Este parâmetro apenas tem efeito se "
+"o parâmetro `is_output` for verdadeiro.  Se este parâmetro for verdadeiro, o "
+"valor de saída do GPIO vai ser o inverso do valor do pino HAL `out`."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:635
@@ -38673,6 +38881,17 @@ msgid ""
 "GPIO pins and I/O pins used as outputs by active module instances have this "
 "parameter."
 msgstr ""
+"`is_opendrain` - (Bit, Leitura/Escrita) Se este parâmetro for falso, o GPIO "
+"comporta-se como um pino de saída normal: O pino I/O na ficha é levado ao "
+"valor especificado pelo pino HAL `out` (possivelmente invertido). Se este "
+"parâmetro for verdadeiro, o GPIO comporta-se como um pino de dreno aberto. "
+"Escrever 0 no pino HAL `out` leva o pino I/O a nível baixo, e escrever 1 no "
+"pino HAL `out` põe o pino I/O num estado de alta impedância. Neste estado de "
+"alta impedância o pino I/O flutua (ligeiramente puxado para cima), e os "
+"outros dispositivos podem controlar o valor; o valor resultante do pino I/O "
+"fica disponível nos pinos `in` e `in_not`. Apenas pinos GPIO completos e "
+"pinos I/O usados como saídas por instâncias de módulo ativo têm este "
+"parâmetro."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:642
@@ -38681,6 +38900,10 @@ msgid ""
 "`Instance` is a two-digit number that corresponds to the HostMot2 encoder "
 "instance number.  There are _num_encoders_ instances, starting with 00."
 msgstr ""
+"Os codificadores têm nomes como `hm2_<TipoPlaca><NúmeroPlaca>"
+".encoder.<Instance>`. `Instance` é um número de dois dígitos que corresponde "
+"ao número de instância do codificador HostMot2.  Existem _num_encoders_ "
+"instâncias, a começar por 00."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:646
@@ -38689,6 +38912,10 @@ msgid ""
 "firmware was compiled.  Three-pin encoders use A, B, and Index (sometimes "
 "also known as Z).  Four-pin encoders use A, B, Index, and Index-mask."
 msgstr ""
+"Cada codificador usa três ou quatro pinos I/O de entrada, dependendo de como "
+"o firmware foi compilado.  Os codificadores de três pinos usam A, B, e Index "
+"(por vezes também conhecido por Z).  Codificadores de quatro pinos usam A, "
+"B, Index, e Index-mask."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:650
@@ -38698,11 +38925,17 @@ msgid ""
 "the software encoder component.  Each encoder instance has the following "
 "pins and parameters:"
 msgstr ""
+"A representação do codificador hm2 é semelhante àquela descrita pela "
+"Interface de Dispositivo Canónico (no documento Referência Geral do HAL), e "
+"ao componente de software codificador.  Cada instância de codificador tem os "
+"seguintes pinos e parâmetros:"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:654
 msgid "`count` - (s32, Out) Number of encoder counts since the previous reset."
 msgstr ""
+"`count` - (s32, Saída) Número de contagens de codificador desde o reiniciar "
+"anterior."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:657
@@ -38712,12 +38945,18 @@ msgid ""
 "pulse.  At the same time, index-enable is reset to zero to indicate that the "
 "pulse has occurred."
 msgstr ""
+"`index-enable` - (Bit, Entrada/Saída) Quando este pino é definido para "
+"Verdadeiro, a contagem (e por isso também a posição) é reiniciada para zero "
+"no próximo impulso de Index (Fase-Z).  Ao mesmo tempo, o index-enable é "
+"reiniciado para zero para indicar que o impulso ocorreu."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:658
 msgid ""
 "`position` - (Float, Out) Encoder position in position units (count / scale)."
 msgstr ""
+"`position` - (Float, Saída) Posição de codificador em unidades de posição "
+"(contagem / escala)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:659
@@ -38725,6 +38964,8 @@ msgid ""
 "`rawcounts` - (s32, Out) Total number of encoder counts since the start, not "
 "adjusted for index or reset."
 msgstr ""
+"`rawcounts` - (s32, Saída) Número total de contagens de codificador desde o "
+"arranque, não ajustado pelo index ou reset."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:662
@@ -38734,6 +38975,10 @@ msgid ""
 "driver does not reset this pin to FALSE after resetting the count to 0, that "
 "is the user's job."
 msgstr ""
+"`reset` - (Bit, Entrada) Quando este pino é Verdadeiro, os pinos de contagem "
+"e posição são definidos para 0.  O valor do pino de velocidade não é afetado "
+"por isto.  O controlador não reinicia este pino para FALSO após reiniciar a "
+"contagem a 0, isso é trabalho do utilizador."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:663
@@ -38741,6 +38986,8 @@ msgid ""
 "`velocity` - (Float, Out) Estimated encoder velocity in position units per "
 "second."
 msgstr ""
+"`velocity` - (Float, Saída) Velocidade de codificador estimada em unidades "
+"de posição por segundo."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:669
@@ -38750,6 +38997,10 @@ msgid ""
 "frequency to velocity converter with a single input on Phase A when set to "
 "true."
 msgstr ""
+"`counter-mode` - (Bit, Leitura/Escrita) Definido para Falso (a predefinição) "
+"para Quadratura.  Definido para Verdadeiro para Cima/Baixo ou para entrada "
+"única em Fase A.  Pode ser usado para uma frequência para conversor de "
+"velocidade com uma entrada única em Fase A quando definido para verdadeiro."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:675
@@ -38761,6 +39012,13 @@ msgid ""
 "sample clock runs at 33 MHz on the PCI Anything I/O cards and 50 MHz on the "
 "7I43."
 msgstr ""
+"`filter` - (Bit, Leitura/Escrita) Se definido para Verdadeiro (a "
+"predefinição), o contador de quadratura precisa de 15 impulsos do clock para "
+"registar uma alteração em qualquer das três linhas de entrada (qualquer "
+"impulso mais curto que isto é rejeitado como ruído).  Se definido para "
+"Falso, o contador de quadratura precisa de apenas 3 impulsos de clock para "
+"registar uma alteração.  O ritmo de clock de amostragem do codificador corre "
+"a 33 MHz nas placas PCI Anything I/O e a 50 MHz no 7I43."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:679
@@ -38769,6 +39027,10 @@ msgid ""
 "input pin triggers the Index event (if index-enable is True).  If set to "
 "False, the falling edge triggers."
 msgstr ""
+"`index-invert` - (Bit, Leitura/Escrita) Se definido para Verdadeiro, o "
+"flanco ascendente do pino de entrada Index despoleta o evento Index (se "
+"index-enable for Verdadeiro).  Se definido para Falso, é o flanco "
+"descendente que despoleta."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:683
@@ -38777,6 +39039,9 @@ msgid ""
 "effect if the Index-Mask input pin is True (or False, depending on the "
 "`index-mask-invert` pin below)."
 msgstr ""
+"`index-mask` - (Bit, Leitura/Escrita) Se definido para Verdadeiro, o pino de "
+"entrada Index apenas tem um efeito se o pino de entrada Index-Mask for "
+"Verdadeiro (ou Falso, dependendo do pino `index-mask-invert` em baixo)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:687
@@ -38784,6 +39049,9 @@ msgid ""
 "`index-mask-invert` - (Bit, RW) If set to True, Index-Mask must be False for "
 "Index to have an effect.  If set to False, the `Index-Mask` pin must be True."
 msgstr ""
+"`index-mask-invert` - (Bit, Leitura/Escrita) Se definido para Verdadeiro, "
+"Index-Mask tem de ser Falso para que Index tenha efeito.  Se definido para "
+"Falso, o pino `Index-Mask` tem de ser Verdadeiro."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:693
@@ -38794,6 +39062,12 @@ msgid ""
 "encoder would have 100 counts per revolution as it only uses the rising edge "
 "of A and direction is B."
 msgstr ""
+"`scale` - (Float, Leitura/Escrita) Converte de unidades de 'contagem' para "
+"unidades de 'posição'.  Um codificador de quadratura vai normalmente ter 4 "
+"contagens por impulso assim um codificador de 100 PPR será de 400 contagens "
+"por rotação.  Em `.modo-de-contagem` um codificador de 100 PPR iria ter 100 "
+"contagens por rotação pois apenas usa o flanco ascendente de A e a direção é "
+"B."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:703
@@ -38806,6 +39080,14 @@ msgid ""
 "guessed.  This parameter specifies how long to wait for the next pulse, "
 "before reporting the encoder stopped.  This parameter is in seconds."
 msgstr ""
+"`vel-timeout` - (Float, Leitura/Escrita) Quando o codificador se move mais "
+"lento que um impulso por cada vez que o controlador lê a contagem a partir "
+"do FPGA (na função hm2_read() ), a velocidade é difícil de calcular.  O "
+"controlador pode esperar várias iterações pela chegada do próximo impulso, e "
+"durante esse tempo reportar a faixa superior da velocidade do codificador, a "
+"qual pode ser de precisão adivinhada.  Este parâmetro especifica quanto "
+"tempo esperar pelo próximo impulso, antes de reportar o codificador parado.  "
+"Este parâmetro funciona em segundos."
 
 #. type: Title ==
 #: src/drivers/hostmot2.adoc:704
@@ -38820,6 +39102,9 @@ msgid ""
 "with.  So the `firmware=xxx.BIT` is not part of the hm2_pci configuration "
 "string when using a 5I25."
 msgstr ""
+"O firmware 5I25 vem pré-carregado com a placa filha que é comprada.  Assim o "
+"`firmware=xxx.BIT` não faz parte da string de configuração hm2_pci quando se "
+"usa um 5I25."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:716
@@ -38827,6 +39112,8 @@ msgid ""
 "Example configurations of the 5I25/7I76 and 5I25/7I77 cards are included in "
 "the <<sub:configuration-selector,Configuration Selector>>."
 msgstr ""
+"Configurações exemplo das placas 5I25/7I76 e 5I25/7I77 estão incluídas no "
+"<<sub:configuration-selector,Seletor de Configuração>>."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:719
@@ -38834,6 +39121,8 @@ msgid ""
 "If you like to roll your own configuration the following examples show how "
 "to load the drivers in the HAL file."
 msgstr ""
+"Se desejar desenvolver a sua própria configuração, os seguintes exemplos "
+"mostram como carregar os controladores no ficheiro do HAL."
 
 #. type: Block title
 #: src/drivers/hostmot2.adoc:720
@@ -38848,6 +39137,8 @@ msgid ""
 "# load the generic driver\n"
 "loadrt hostmot2\n"
 msgstr ""
+"# carregar o controlador genérico\n"
+"loadrt hostmot2\n"
 
 #. type: delimited block -
 #: src/drivers/hostmot2.adoc:728
@@ -38890,12 +39181,17 @@ msgid ""
 "in the section called SOFTWARE PROCESS DATA MODES) or see the manual page of "
 "link:../man/man9/sserial.9.html[SSERIAL(9)]."
 msgstr ""
+"A string de configuração `sserial_port_0=0XXX` define algumas opções para a "
+"placa filha série smart. Estas opções são específicas para cada placa filha. "
+"Veja o manual Mesa para mais informação sobre a utilização exata "
+"(tipicamente na secção chamada MODOS DE DADOS DE PROCESSAMENTO DE SOFTWARE) "
+"ou veja o manual link:../man/man9/sserial.9.html[SSERIAL(9)]."
 
 #. type: Title ===
 #: src/drivers/hostmot2.adoc:748
 #, no-wrap
 msgid "7I77 Limits"
-msgstr ""
+msgstr "Limites do 7I77"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:752
@@ -38903,6 +39199,8 @@ msgid ""
 "The minlimit and maxlimit are bounds on the pin value (in this case the "
 "analog out value) fullscalemax is the scale factor."
 msgstr ""
+"O minlimit e o maxlimit são limites no valor do pino (neste caso o valor de "
+"saída analógico), fullscalemax é o factor de escala."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:754
@@ -38910,12 +39208,16 @@ msgid ""
 "These are by default set to the analog in or analog range (most likely in "
 "Volts)."
 msgstr ""
+"Estes são por predefinição definidos para entrada analógica ou gama "
+"analógica (muito provavelmente em Volts)."
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:756
 msgid ""
 "So for example on the 7I77 +-10 V analog outputs, the default values are:"
 msgstr ""
+"Assim por exemplo nas saídas analógicas de +-10 V do 7I77, os valores "
+"predefinidos são:"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:760
@@ -38935,6 +39237,8 @@ msgid ""
 "If you wanted to say scale the analog out of a channel to IPS for a velocity "
 "mode servo (say 24 IPS max) you could set the limits like this:"
 msgstr ""
+"Se você quiser escalar a saída analógica de um canal para IPS para um servo "
+"de modo de velocidade (digamos 24 IPS máximo) pode definir os limites assim:"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:767
@@ -38954,6 +39258,8 @@ msgid ""
 "If you wanted to scale the analog out of a channel to RPM for a 0 to 6000 "
 "RPM spindle with 0-10 V control you could set the limits like this:"
 msgstr ""
+"Se você quiser escalar a saída analógica de um canal para RPM para um fuso "
+"de 0 a 6000 RPM com controle de 0-10 V pode definir os limites assim:"
 
 #. type: Plain text
 #: src/drivers/hostmot2.adoc:775
@@ -38988,12 +39294,22 @@ msgid ""
 "parameters that your configuration gave you, open the Show HAL Configuration "
 "window from the Machine menu, or do `dmesg` as outlined above."
 msgstr ""
+"Vários exemplos de configuração para hardware Mesa estão incluídos no "
+"LinuxCNC.  As configurações estão localizadas nas secções hm2-servo e hm2-"
+"stepper do <<sub:configuration-selector,Seletor de Configuração>>.  "
+"Tipicamente você vai precisar da placa instalada para a configuração que "
+"escolher carregar.  Os exemplos são um bom lugar para começar e vão-lhe "
+"poupar tempo.  Basta escolher o exemplo apropriado do Seletor de "
+"Configuração do LinuxCNC e salvar uma cópia no seu computador para que possa "
+"edita-la.  Para ver os pinos e parâmetros exatos que a sua configuração lhe "
+"deu, abra a janela Mostrar Configuração do HAL a partir do menu Máquina, ou "
+"faça `dmesg` como destacado em cima."
 
 #. type: Title =
 #: src/drivers/hal_gpio.adoc:6
 #, no-wrap
 msgid "Generic driver for any GPIO supported by gpiod."
-msgstr ""
+msgstr "Controlador genérico para qualquer GPIO suportado pelo gpiod."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:9
@@ -39002,6 +39318,9 @@ msgid ""
 "Banana Pi, BeagleBone, Pine64 (et al.) and other single board computers, and "
 "potentially on other platforms."
 msgstr ""
+"Este controlador foi testado no Raspberry Pi, e deve também funcionar no "
+"Banana Pi, BeagleBone, Pine64 (e outros.) e outros computadores de placa "
+"única, e potencialmente em outras plataformas."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:13
@@ -39010,6 +39329,9 @@ msgid ""
 "port driver on x86 PCs. It can use the same step generators, encoder "
 "counters and similar components."
 msgstr ""
+"Este controlador permite o uso de pinos GPIO numa maneira análoga ao "
+"controlador de porto paralelo em PCs x86. Pode usar os mesmos geradores de "
+"passo, contadores codificadores e componentes semelhantes."
 
 #. type: delimited block -
 #: src/drivers/hal_gpio.adoc:21
@@ -39034,11 +39356,16 @@ msgid ""
 "\"loadrt\" line of the HAL given above should be the names given by the "
 "`gpioinfo` command."
 msgstr ""
+"Este controlador apoia-se na biblioteca libgpiod-dev e no pacote https://"
+"tracker.debian.org/pkg/libgpiod[gpiod], que contém um número de utilitários "
+"para configurar e consultar o GPIO.  Os nomes de pinos GPIO na linha "
+"\"loadrt\" do HAL dado em cima devem ser os nomes dados pelo comando "
+"`gpioinfo`."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:27
 msgid "Sample output (truncated):"
-msgstr ""
+msgstr "Saída de amostragem (cortada):"
 
 #. type: delimited block -
 #: src/drivers/hal_gpio.adoc:53
@@ -39103,6 +39430,11 @@ msgid ""
 "must be no spaces in the strings, neither between the comma-separated pins "
 "lists nor the \"=\" signs."
 msgstr ""
+"Uma lista de pinos de entrada e/ou saída deve ser especificada como mostrado "
+"no exemplo em cima.  O caractere \\ é usado para continuação de linha no "
+"HAL, e é usado para melhorar a legibilidade.  Os nomes dos pinos são "
+"sensíveis a maiúsculas/minúsculas e não pode haver espaços nas strings, nem "
+"entre as listas de pinos separados com vírgulas nem entre os sinais \"=\"."
 
 #. type: Labeled list
 #: src/drivers/hal_gpio.adoc:59
@@ -39122,6 +39454,8 @@ msgid ""
 "(valid for outputs only). Inverts the sense of the physical pin relative to "
 "the value in HAL."
 msgstr ""
+"(apenas valido para saídas). Inverte o sentido do pino físico relativamente "
+"ao valor no HAL."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:63
@@ -39138,6 +39472,18 @@ msgid ""
 "With 8 pins in the output list the pulse width can not reduce lower than "
 "5000&#8239;ns on an RPi4, for example."
 msgstr ""
+"(apenas válido para saídas). Se quaisquer pinos forem alocados à lista de "
+"\"reset\" então um parâmetro HAL *hal_gpio.reset_ns* vai ser criado. Isto "
+"não vai ter nenhum efeito a menos que a função *hal_gpio.reset* seja "
+"adicionada a uma linha de execução de tempo real. Isto deve ser colocado "
+"após a função *hal_gpio.write* e tem de estar na mesma linha de execução. O "
+"comportamento desta função é equivalente à mesma função no controlador "
+"*hal_parport*, e permite um impulso de passo a cada ciclo de execução. Se o "
+"tempo de *hal_gpio.reset_ns* for definido para mais longo que 1/4 do período "
+"da linha de execução a que foi adicionado, então o valor vai ser reduzido "
+"para 1/4 do período de execução. Existe um limite inferior de quanto tempo "
+"um impulso pode durar. Com 8 pinos na lista de saída a largura do impulso "
+"não pode reduzir abaixo de 5000&#8239;ns num RPi4, por exemplo."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:66
@@ -39148,6 +39494,11 @@ msgid ""
 "electrical parameters of the GPIO pins *if* this is supported by the "
 "hardware."
 msgstr ""
+"As seguintes funções são aceites em todas as versões, mas apenas são "
+"efetivas se uma versão de libgpiod_dev >= 1.6 estiver instalada.  Elas devem "
+"ser usadas da mesma maneira que os parâmetros descritos em cima, e vão "
+"alterar os parâmetros elétricos dos pinos GPIO *se* isto for suportado pelo "
+"hardware."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:68
@@ -39180,12 +39531,15 @@ msgid ""
 "The version of libgpiod-dev installed can be determined by the command "
 "`gpioinfo -v`"
 msgstr ""
+"A versão de libgpiod-dev instalada pode ser determinada pelo comando "
+"`gpioinfo -v`"
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:82
 msgid ""
 "hal_gpio.NAME-in - HAL_OUT The value of an input pin presented in to HAL"
 msgstr ""
+"hal_gpio.NAME-in - HAL_OUT O valor de um pino de entrada apresentado ao HAL"
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:83
@@ -39193,6 +39547,8 @@ msgid ""
 "hal_gpio.NAME-in-not - HAL_OUT An inverted version of the above, for "
 "convenience"
 msgstr ""
+"hal_gpio.NAME-in-not - HAL_OUT Uma versão invertida do de cima, para "
+"conveniência"
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:84
@@ -39200,14 +39556,24 @@ msgid ""
 "hal_gpio.NAME-out - HAL_IN use this pin to transfer a HAL bit value to a "
 "physical output"
 msgstr ""
+"hal_gpio.NAME-out - HAL_IN use este pino para transferir um valor de bit HAL "
+"para uma saída física"
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:89
+#, fuzzy
 msgid ""
 "hal_gpio.reset_ns - HAL_RW - \"setp\" this parameter to control the pulse "
 "length of pins added to the \"reset\" list. The value will be limited "
 "between 0 and thread-period / 4."
 msgstr ""
+"hal_gpio.reset_ns - HAL_RW - Defina este parâmetro para controlar o "
+"comprimento de impulso dos pinos adicionados à lista \"reset\". O valor vai "
+"ser limitado entre 0 e período-de-execução / 4.\n"
+"\n"
+"\n"
+"\n"
+"What is this \"setp\" ???"
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:94
@@ -39215,6 +39581,8 @@ msgid ""
 "'hal_gpio.read' - Add this to the base thread to update the HAL pin values "
 "to match the physical input values."
 msgstr ""
+"'hal_gpio.read' - Adicione isto à linha de execução base para atualizar os "
+"valores dos pinos HAL para corresponderem aos valores de entrada físicos."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:96
@@ -39222,6 +39590,8 @@ msgid ""
 "'hal_gpio.write' - Add this to the base thread to update the physical pins "
 "to match the HAL values."
 msgstr ""
+"'hal_gpio.write' - Adicione isto à linha de execução base para atualizar os "
+"pinos físicos para corresponderem aos valores HAL."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:98
@@ -39230,6 +39600,9 @@ msgid ""
 "list. This should be placed after the \"write\" function, and should be in "
 "the same thread."
 msgstr ""
+"'hal_gpio.reset' - Apenas exportado se existirem pinos definidos na lista "
+"reset. Isto deve ser colocado após a função de escrita \"write\", e deve "
+"estar na mesma linha de execução."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:100
@@ -39238,12 +39611,16 @@ msgid ""
 "encoder counters and the 'write' function will be later in the call list, "
 "after `stepgen.make-pulses`."
 msgstr ""
+"Tipicamente, a função de leitura 'read' vai ficar mais cedo na lista de "
+"chamadas, antes de quaisquer contadores codificadores e a função de escrita "
+"'write' vai ficar mais tarde na lista de chamadas, após `stepgen.make-"
+"pulses`."
 
 #. type: Title ==
 #: src/drivers/hal_gpio.adoc:102
 #, no-wrap
 msgid "Pin Identification"
-msgstr ""
+msgstr "Identificação de Pino"
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:105
@@ -39253,6 +39630,11 @@ msgid ""
 "pins will all be called \"unnamed\" (or similar) and this driver can not be "
 "used."
 msgstr ""
+"Use os nomes de pinos retornados pelo utilitário `gpioinfo`. Isto usa os "
+"dados da árvore-de-dispositivos. Se o Sistema Operativo instalado não "
+"possuir uma base de dados de árvore-de-dispositivos então os pinos vão ser "
+"chamados \"unnamed\" (ou semelhante a significar sem nome) e este "
+"controlador não pode ser usado."
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:107
@@ -39260,6 +39642,8 @@ msgid ""
 "A further update to this driver might allow access by index number, but this "
 "is not currently supported."
 msgstr ""
+"Uma atualização posterior a este controlador poderá permitir acesso pelo "
+"número de índice, mas isto atualmente não é suportado."
 
 #. type: Title ==
 #: src/drivers/hal_gpio.adoc:108
@@ -39274,11 +39658,15 @@ msgid ""
 "following recipe: (Should not be needed for Raspbian, and will need to be "
 "modified to match the actual GPIO chip name on non-Pi platforms)"
 msgstr ""
+"Se forem retornadas mensagens de \"acesso negado\" ao carregar o "
+"controlador, tente o seguinte: (Não deverá ser preciso para Raspbian, e vai "
+"precisar de ser modificado para corresponder ao nome de chip GPIO real em "
+"plataformas não-Pi)"
 
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:114
 msgid "Create a new group `gpio` with the command"
-msgstr ""
+msgstr "Crie um novo grupo `gpio` com o comando"
 
 #. type: delimited block -
 #: src/drivers/hal_gpio.adoc:117
@@ -39293,6 +39681,9 @@ msgid ""
 "gpio-access` in the `/etc/udev/rules.d/` directory with the following "
 "contents (this is copied from the Raspbian install)"
 msgstr ""
+"Depois para configurar as permissões para o grupo \"gpio\", crie um ficheiro "
+"chamado `90-gpio-access` no diretório `/etc/udev/rules.d/` com o seguinte "
+"conteúdo (isto é copiado da instalação do Raspbian)"
 
 #. type: delimited block -
 #: src/drivers/hal_gpio.adoc:132
@@ -39335,7 +39726,7 @@ msgstr ""
 #. type: Plain text
 #: src/drivers/hal_gpio.adoc:141
 msgid "Add the user who runs LinuxCNC to the `gpio` group with"
-msgstr ""
+msgstr "Adicione o utilizador que corre o LinuxCNC ao grupo `gpio` com"
 
 #. type: delimited block -
 #: src/drivers/hal_gpio.adoc:144
@@ -39376,6 +39767,9 @@ msgid ""
 "more Modbus devices.  So far, there are two options to communicate with a "
 "Modbus device:"
 msgstr ""
+"MB2HAL é um componente HAL não-tempo-real genérico para comunicar com um ou "
+"mais dispositivos Modbus.  Até à data, existiam duas opções para comunicar "
+"com um dispositivo Modbus:"
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:19
@@ -39383,6 +39777,8 @@ msgid ""
 "One option is to create a HAL component as a driver see https://"
 "wiki.linuxcnc.org/cgi-bin/wiki.pl?VFD_Modbus[VFD Modbus]."
 msgstr ""
+"Uma opção é criar um componente HAL como um controlador, veja https://"
+"wiki.linuxcnc.org/cgi-bin/wiki.pl?VFD_Modbus[VFD Modbus]."
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:20
@@ -39390,6 +39786,8 @@ msgid ""
 "Another option is to use Classic Ladder which has Modbus built in, see "
 "<<cha:classicladder,ClassicLadder>>."
 msgstr ""
+"Outra opção é usar o Classic Ladder que tem o Modbus embutido, veja "
+"<<cha:classicladder,ClassicLadder>>."
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:21
@@ -39397,6 +39795,8 @@ msgid ""
 "Now there is a third option that consists of a \"generic\" driver configured "
 "by text file, this is called MB2HAL."
 msgstr ""
+"Agora existe uma terceira opção que consiste de um controlador \"genérico\" "
+"configurado por ficheiro de texto, isto é chamado MB2HAL."
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:24
@@ -39408,12 +39808,16 @@ msgstr "Porquê o MB2HAL? Considere usar o MB2HAL se:"
 msgid ""
 "You have to write a new driver and you don't know anything about programming."
 msgstr ""
+"Você tiver de escrever um novo controlador e não souber nada sobre "
+"programação."
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:27
 msgid ""
 "You need to use Classic Ladder \"only\" to manage the Modbus connections."
 msgstr ""
+"Vai precisar de usar o Classic Ladder \"apenas\" para gerir as ligações do "
+"Modbus."
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:29
@@ -39421,6 +39825,9 @@ msgid ""
 "You have to discover and configure first time the Modbus transactions.  "
 "MB2HAL have debug levels to facilitate the low level protocol debug."
 msgstr ""
+"Você tem de descobrir e configurar a primeira vez as transações do Modbus.  "
+"O MB2HAL tem níveis de depuração para facilitar a depuração de protocolo de "
+"baixo nível."
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:31
@@ -39430,6 +39837,10 @@ msgid ""
 "monitoring two axis drivers using a Rs232 port, a VFD driver using another "
 "Rs232 port, and a remote I/O using TCP/IP."
 msgstr ""
+"Se tem mais do que um dispositivo para ligar. O MB2HAL é muito eficiente a "
+"gerir múltiplos dispositivos, transações e ligações.  Atualmente Eu estou a "
+"monitorizar dois controladores de eixo usando um porto Rs232, um controlador "
+"VFD usando outro porto Rs232, e um I/O remoto usando TCP/IP."
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:33
@@ -39437,6 +39848,8 @@ msgid ""
 "You want a protocol to connect your Arduino to HAL.  Look the included "
 "sample configuration file, sketch and library for Arduino Modbus."
 msgstr ""
+"Você quer um protocolo para ligar o seu Arduino ao HAL.  Veja o ficheiro de "
+"configuração exemplo incluído, esboço e biblioteca para o Arduino Modbus."
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:37
@@ -39457,7 +39870,7 @@ msgstr ""
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:42
 msgid "Load the modbus HAL non-realtime component"
-msgstr ""
+msgstr "Carregue o componente não-tempo-real de HAL do modbus"
 
 #. type: Plain text
 #: src/drivers/mb2hal.adoc:43
@@ -39545,6 +39958,12 @@ msgid ""
 "3 = debugging messages +\n"
 "4 = maximum debugging messages (only in transactions) +"
 msgstr ""
+"Nível de depuração de iniciação e análise de ficheiro INI. +\n"
+"0 = silencioso +\n"
+"1 = mensagens de erro (predefinição) +\n"
+"2 = mensagens de confirmação com OK +\n"
+"3 = mensagens de depuração +\n"
+"4 = máximo de mensagens de depuração (apenas em transações) +"
 
 #. type: SS
 #: src/drivers/mb2hal.adoc:61 man/man9/plasmac.9:38
@@ -39604,6 +40023,10 @@ msgid ""
 "Useful when using `DEBUG=3` (NOT `INIT_DEBUG=3`).\n"
 "It affects ALL transactions. Use \"0.0\" for normal activity."
 msgstr ""
+"Insere um atraso de \"segundos FLOAT\" entre transações\n"
+"de modo a não se ter muitos relatórios para facilitar a depuração.\n"
+"Útil quando se usa `DEBUG=3` (NÃO `INIT_DEBUG=3`).\n"
+"Afeta TODAS as transações. Use \"0.0\" para atividade normal."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:67
@@ -39641,6 +40064,11 @@ msgid ""
 "Warning: Any OPTIONAL parameter not specified are copied from the previous "
 "transaction."
 msgstr ""
+"É requerida uma secção de transação por cada transação, começando em "
+"`[TRANSACTION_00]` e contando em sequência a subir.  Se existir uma nova "
+"ligação (não transação), você tem de fornecer os parâmetros REQUERIDOS a 1ª "
+"vez.  Aviso: Qualquer parâmetro OPCIONAL não especificado é copiado da "
+"transação anterior."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:80
@@ -39655,6 +40083,10 @@ msgid ""
 "You must specify either a \"serial\" or \"tcp\" link for the first transaction.\n"
 "Later transactions will use the previous transaction link if not specified."
 msgstr ""
+"Você tem de especificar seja uma ligação \"série\" ou \"tcp\" para a "
+"primeira transação.\n"
+"As transações posteriores vão usar a ligação da transação anterior se não "
+"for especificada."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:82
@@ -39679,6 +40111,7 @@ msgstr "Se `LINK_TYPE=tcp`"
 #, no-wrap
 msgid "The Modbus slave device IP address. Ignored if `LINK_TYPE=serial`."
 msgstr ""
+"O endereço IP do dispositivo escravo Modbus. Ignorado se `LINK_TYPE=serial`."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:83
@@ -39691,6 +40124,8 @@ msgstr "TCP_PORT"
 #, no-wrap
 msgid "The Modbus slave device TCP port.  Defaults to 502.  Ignored if `LINK_TYPE=serial`."
 msgstr ""
+"O porto TCP do dispositivo escravo Modbus.  Predefinido para 502.  Ignorado "
+"se `LINK_TYPE=serial`."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:84
@@ -39734,7 +40169,7 @@ msgstr "SERIAL_BITS"
 #: src/drivers/mb2hal.adoc:87
 #, no-wrap
 msgid "Data bits.  One of 5, 6, 7, 8. Ignored if `LINK_TYPE=tcp`."
-msgstr ""
+msgstr "Bits de dados.  Um de 5, 6, 7, 8. Ignorado se `LINK_TYPE=tcp`."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:87
@@ -39747,6 +40182,8 @@ msgstr "SERIAL_PARITY"
 #, no-wrap
 msgid "Data parity.  One of: even, odd, none. Ignored if `LINK_TYPE=tcp`."
 msgstr ""
+"Paridade de dados.  Um de: even (par), odd (ímpar), nome (nenhum). Ignorado "
+"se `LINK_TYPE=tcp`."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:88
@@ -39758,7 +40195,7 @@ msgstr "SERIAL_STOP"
 #: src/drivers/mb2hal.adoc:89
 #, no-wrap
 msgid "Stop bits.  One of 1, 2. Ignored if `LINK_TYPE=tcp`."
-msgstr ""
+msgstr "Bits de paragem.  Um de 1, 2. Ignorado se `LINK_TYPE=tcp`."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:89
@@ -39771,6 +40208,8 @@ msgstr "SERIAL_DELAY_MS"
 #, no-wrap
 msgid "Serial port delay between transactions of this section only.  In ms. Defaults to 0. Ignored if `LINK_TYPE=tcp`."
 msgstr ""
+"Atraso porto série entre transações apenas desta secção.  Em milissegundos. "
+"Predefinido para 0. Ignorado se `LINK_TYPE=tcp`."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:90
@@ -39782,7 +40221,7 @@ msgstr "MB_SLAVE_ID"
 #: src/drivers/mb2hal.adoc:91
 #, no-wrap
 msgid "Modbus slave number."
-msgstr ""
+msgstr "Número de escravo do Modbus."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:91
@@ -39794,7 +40233,7 @@ msgstr "FIRST_ELEMENT"
 #: src/drivers/mb2hal.adoc:92
 #, no-wrap
 msgid "The first element address."
-msgstr "O endereço do primeiro elemento."
+msgstr "O primeiro elemento endereça."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:92
@@ -39806,7 +40245,7 @@ msgstr "NELEMENTS"
 #: src/drivers/mb2hal.adoc:92
 #, no-wrap
 msgid "Unless `PIN_NAMES` is specified"
-msgstr ""
+msgstr "A menos que `PIN_NAMES` seja especificado"
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:94
@@ -39815,6 +40254,9 @@ msgid ""
 "The number of elements.\n"
 "It is an error to specify both `NELEMENTS` and `PIN_NAMES`. The pin names will be sequential numbers, e.g. `mb2hal.plcin.01`."
 msgstr ""
+"O número de elementos.\n"
+"É um erro especificar ambos `NELEMENTS` e `PIN_NAMES`. Os nomes de pinos vão "
+"ser números sequenciais, ex. `mb2hal.plcin.01`."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:94
@@ -39841,6 +40283,10 @@ msgid ""
 "A list of element names.  These names will be used for the pin names, e.g.  mb2hal.plcin.cycle_start. +\n"
 "*NOTE:* There must be no white space characters in the list. Example: `PIN_NAMES=cycle_start,stop,feed_hold`"
 msgstr ""
+"Uma lista de nomes de elementos.  Estes nomes vão ser usados para os nomes "
+"dos pinos, ex. mb2hal.plcin.cycle_start. +\n"
+"*NOTA:* Não pode haver caracteres de espaço em branco na lista. Exemplo: "
+"`PIN_NAMES=cycle_start,stop,feed_hold`"
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:96
@@ -39863,6 +40309,17 @@ msgid ""
 "• fnct_15_write_multiple_coils +\n"
 "• fnct_16_write_multiple_registers +"
 msgstr ""
+"Código de função de transação do Modbus (veja link:https://modbus.org/"
+"specs.php[especificações]):\n"
+"\n"
+"• fnct_01_read_coils +\n"
+"• fnct_02_read_discrete_inputs +\n"
+"• fnct_03_read_holding_registers +\n"
+"• fnct_04_read_input_registers      +\n"
+"• fnct_05_write_single_coil +\n"
+"• fnct_06_write_single_register +\n"
+"• fnct_15_write_multiple_coils +\n"
+"• fnct_16_write_multiple_registers +"
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:107
@@ -39877,6 +40334,9 @@ msgid ""
 "Response timeout for this transaction. In ms. Defaults to 500 ms.\n"
 "This is how much to wait for 1st byte before raise an error."
 msgstr ""
+"Tempo limite de resposta para esta transação. Em ms. Predefinido para 500 "
+"milissegundos.\n"
+"Isto é quanto esperar pelo 1º byte antes de despoletar um erro."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:110
@@ -39891,6 +40351,9 @@ msgid ""
 "Byte timeout for this transaction.\n"
 "In ms. Defaults to 500 ms. This is how much to wait from byte to byte before raise an error."
 msgstr ""
+"Tempo limite de byte para esta transação.\n"
+"Em ms. Predefinido para 500 milissegundos. Isto é quanto esperar de byte "
+"para byte antes de despoletar um erro."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:112
@@ -39906,6 +40369,11 @@ msgid ""
 "could become `mb2hal.plcin.01`. The name must not exceed 28 characters.\n"
 "*NOTE:* when using names be careful that you don't end up with two transactions using the same name."
 msgstr ""
+"Em vez de fornecer um número de transação use um nome. Exemplo: "
+"`mb2hal.00.01`\n"
+"pode tornar-se `mb2hal.plcin.01`. O nome não pode exceder 28 caracteres.\n"
+"*NOTA:* quando usar nomes tenha cuidado de não ter duas transações a usarem "
+"o mesmo nome."
 
 #. type: Table
 #: src/drivers/mb2hal.adoc:115
@@ -39934,6 +40402,8 @@ msgstr "DEBUG"
 #, no-wrap
 msgid "Debug level for this transaction only.  See `INIT_DEBUG` parameter above."
 msgstr ""
+"Nível de depuração apenas para esta transação.  Veja o parâmetro "
+"`INIT_DEBUG` e cima."
 
 #. type: Title ===
 #: src/drivers/mb2hal.adoc:121

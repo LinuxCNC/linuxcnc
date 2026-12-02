@@ -16,7 +16,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: emc-developers@lists.sourceforge.net\n"
 "POT-Creation-Date: 2026-01-29 16:34+0000\n"
-"PO-Revision-Date: 2026-11-26 15:54+0000\n"
+"PO-Revision-Date: 2026-12-01 22:51+0000\n"
 "Last-Translator: Salvador Peña <sal@users.noreply.hosted.weblate.org>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: es\n"
@@ -24,7 +24,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2026.12.1.dev0\n"
 
 #.  vim: set syntax=asciidoc:
 #. type: Attribute :lang:
@@ -60428,13 +60428,11 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:399
-#, fuzzy
 msgid "'L-' - specifies the wait mode type."
 msgstr "'L-' - especifica el tipo de modo de espera."
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:401
-#, fuzzy
 msgid ""
 "'Mode 0: IMMEDIATE' - no waiting, returns immediately.  The current value of "
 "the input is stored in parameter #5399"
@@ -60444,7 +60442,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:402
-#, fuzzy
 msgid "'Mode 1: RISE' - waits for the selected input to perform a rise event."
 msgstr ""
 "'Modo 1: RISE' - espera a que la entrada seleccionada realize un evento de "
@@ -60452,7 +60449,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:403
-#, fuzzy
 msgid "'Mode 2: FALL' - waits for the selected input to perform a fall event."
 msgstr ""
 "'Modo 2: FALL' - espera a que la entrada seleccionada realize un evento de "
@@ -60460,21 +60456,18 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:404
-#, fuzzy
 msgid "'Mode 3: HIGH' - waits for the selected input to go to the HIGH state."
 msgstr ""
 "'Modo 3: HIGH' - espera a que la entrada seleccionada pase al estado ALTO."
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:405
-#, fuzzy
 msgid "'Mode 4: LOW' - waits for the selected input to go to the LOW state."
 msgstr ""
 "'Modo 4: LOW' - espera a que la entrada seleccionada pase al estado BAJO."
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:409
-#, fuzzy
 msgid ""
 "'Q-' - specifies the timeout in seconds for waiting. If the timeout is "
 "exceeded, the wait is interrupt, and the variable #5399 will be holding the "
@@ -60488,35 +60481,34 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:410
-#, fuzzy
 msgid "Mode 0 is the only one permitted for an analog input."
 msgstr "El modo 0 es el único permitido para una entrada analógica."
 
 #. type: Block title
 #: src/gcode/m-code.adoc:411
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M66 Example Lines"
-msgstr "Líneas de ejemplo M66"
+msgstr "Líneas de ejemplo de M66"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:416
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M66 P0 L3 Q5 (wait up to 5 seconds for digital input 0 to turn on)\n"
-msgstr "M66 P0 L3 Q5 (espere hasta 5 segundos para que se active la entrada digital 0)\n"
+msgstr ""
+"M66 P0 L3 Q5 (espere hasta 5 segundos para que se active la entrada digital "
+"0)\n"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:420
-#, fuzzy
 msgid ""
 "M66 wait on an input stops further execution of the program, until the "
 "selected event (or the programmed timeout) occurs."
 msgstr ""
-"M66 detiene la ejecución posterior del programa, hasta que se produce el "
-"evento seleccionado (o el tiempo de espera programado)."
+"M66 al esperar una entrada detiene la ejecución posterior del programa, "
+"hasta que ocurra el evento seleccionado (o el tiempo de espera programado)."
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:425
-#, fuzzy
 msgid ""
 "It is an error to program M66 with both a P-word and an E-word (thus "
 "selecting both an analog and a digital input). In LinuxCNC these inputs are "
@@ -60542,53 +60534,49 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:433
-#, fuzzy
 msgid ""
 "M66 will not function unless the appropriate motion.digital-in-_nn_ pins or "
 "motion.analog-in-_nn_ pins are connected in your HAL file to an input."
 msgstr ""
-"M66 no funcionará a menos que los pines motion.digital-in-nn o motion.analog-"
-"in-nn estén conectados en su archivo hal a una entrada."
+"M66 no funcionará a menos que los pines motion.digital-in-_nn_ o "
+"motion.analog-in-_nn_ estén conectados a una entrada en su archivo HAL."
 
 #. type: Block title
 #: src/gcode/m-code.adoc:434
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Example HAL Connection"
 msgstr "Ejemplo de conexión HAL"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:437
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "net signal-name motion.digital-in-00 <= parport.0.pin10-in\n"
 msgstr "net signal-name motion.digital-in-00 <= parport.0.pin10-in\n"
 
 #. type: Title ==
 #: src/gcode/m-code.adoc:440
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M67 Analog Output, Synchronized"
-msgstr "Control manual"
+msgstr "M67 Salida analógica sincronizada"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:443
-#, fuzzy
 msgid "M67 Analog Output"
-msgstr "Control manual"
+msgstr "M67 Salida analógica"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:443
-#, fuzzy
 msgid "Synchronized"
-msgstr "Movimiento sincronizado del husillo"
+msgstr "Movimiento sincronizado"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:446
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M67 E- Q-\n"
 msgstr "M67 E- Q-\n"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:449
-#, fuzzy
 msgid "'M67' - set an analog output synchronized with motion."
 msgstr "'M67' - establece una salida analógica sincronizada con el movimiento."
 
@@ -60603,13 +60591,11 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:451 src/gcode/m-code.adoc:478
-#, fuzzy
 msgid "'Q-' - is the value to set (set to 0 to turn off)."
 msgstr "'Q-' - es el valor a configurar (establecer a 0 para desactivar)."
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:457
-#, fuzzy
 msgid ""
 "The actual change of the specified outputs will happen at the beginning of "
 "the next motion command. If there is no subsequent motion command, the "
@@ -60624,35 +60610,32 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:465
-#, fuzzy
 msgid ""
 "M67 will not function unless the appropriate motion.analog-out-_nn_ pins are "
 "connected in your HAL file to outputs."
 msgstr ""
-"M67 no funcionará a menos que los pines motion.analog-out-nn apropiados sean "
-"conectado en su archivo hal a las salidas."
+"M67 no funcionará a menos que los pines motion.analog-out-_nn_ apropiados "
+"estén conectados a salidas en tu archivo HAL."
 
 #. type: Title ==
 #: src/gcode/m-code.adoc:467
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M68 Analog Output, Immediate"
-msgstr "ajustar el pin de salida analógica al valor"
+msgstr "M68 Salida analógica inmediata"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:470
-#, fuzzy
 msgid "M68 Analog Output"
-msgstr "Control manual"
+msgstr "M68 Salida analógica"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:473
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M68 E- Q-\n"
 msgstr "M68 E- Q-\n"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:476
-#, fuzzy
 msgid "'M68' - set an analog output immediately."
 msgstr "'M68' - establece una salida analógica de inmediato."
 
@@ -60667,35 +60650,32 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:482
-#, fuzzy
 msgid ""
 "M68 output happen immediately as they are received by the motion controller. "
 "They are not synchronized with movement, and they will break blending. M68 "
 "functions the same as M64-65."
 msgstr ""
-"La salida M68 ocurre inmediatamente cuando son recibidos por el controlador. "
-"No están sincronizados con el movimiento, y harán romper la mezcla. M68 "
-"funciona igual que M64-65."
+"La salida M68 ocurre inmediatamente cuando es recibida por el controlador de "
+"movimiento. No están sincronizadas con el movimiento, y romperán la mezcla. "
+"M68 funciona igual que M64-65."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:490
-#, fuzzy
 msgid ""
 "M68 will not function unless the appropriate motion.analog-out-_nn_ pins are "
 "connected in your HAL file to outputs."
 msgstr ""
-"M68 no funcionará a menos que los pines motion.analog-out-nn apropiados sean "
-"conectado en su archivo hal a las salidas."
+"M68 no funcionará a menos que los pines motion.analog-out-_nn_ apropiados "
+"estén conectados a salidas en su archivo HAL."
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:492 src/gcode/m-code.adoc:498
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M70 Save Modal State"
-msgstr "Restauración selectiva del estado modal"
+msgstr "M70 Guardar estado modal"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:498
-#, fuzzy
 msgid ""
 "To explicitly save the modal state at the current call level, program 'M70'. "
 "Once modal state has been saved with 'M70', it can be restored to exactly "
@@ -60717,128 +60697,108 @@ msgstr ""
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:504 src/gcode/m-code.adoc:508
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M70 Saved state"
-msgstr "Restauración selectiva del estado modal"
+msgstr "M70 Estado guardado"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:508
-#, fuzzy
 msgid "The state saved consists of:"
 msgstr "El estado guardado consiste en:"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:510
-#, fuzzy
 msgid "current G20/G21 settings (imperial/metric)"
 msgstr "configuración actual de G20/G21 (imperial/métrica)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:511
-#, fuzzy
 msgid "selected plane (G17/G18/G19 G17.1,G18.1,G19.1)"
 msgstr "plano seleccionado (G17/G18/G19 G17.1, G18.1, G19.1)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:512
-#, fuzzy
 msgid "status of cutter compensation (G40,G41,G42,G41.1,G42,1)"
 msgstr "estado de la compensación del cortador (G40, G41, G42, G41.1, G42,1)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:513
-#, fuzzy
 msgid "distance mode - relative/absolute (G90/G91)"
 msgstr "modo distancia - relativo/absoluto (G90/G91)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:514
-#, fuzzy
 msgid "feed mode (G93/G94,G95)"
 msgstr "modo de alimentación (G93/G94, G95)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:515
-#, fuzzy
 msgid "current coordinate system (G54-G59.3)"
 msgstr "sistema de coordenadas actual (G54-G59.3)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:516
-#, fuzzy
 msgid "tool length compensation status (G43,G43.1,G49)"
-msgstr "estado de offset de longitud de herramienta (G43, G43.1, G49)"
+msgstr "estado de compensación de longitud de herramienta (G43, G43.1, G49)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:517
-#, fuzzy
 msgid "retract mode (G98,G99)"
 msgstr "modo de retracción (G98, G99)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:518
-#, fuzzy
 msgid "spindle mode (G96-css or G97-RPM)"
 msgstr "modo de husillo (G96-css o G97-RPM)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:519
-#, fuzzy
 msgid "arc distance mode (G90.1, G91.1)"
 msgstr "modo de distancia de arco (G90.1, G91.1)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:520
-#, fuzzy
 msgid "lathe radius/diameter mode (G7,G8)"
 msgstr "modo de radio/diámetro de torno (G7, G8)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:521
-#, fuzzy
 msgid "path control mode (G61, G61.1, G64)"
 msgstr "modo de control de ruta (G61, G61.1, G64)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:522
-#, fuzzy
 msgid "current feed and speed ('F' and 'S' values)"
 msgstr "avance y velocidad actuales (valores 'F' y 'S')"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:523
-#, fuzzy
 msgid "spindle status (M3,M4,M5) - on/off and direction"
 msgstr "estado del husillo (M3, M4, M5) - encendido/apagado y dirección"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:524
-#, fuzzy
 msgid "mist (M7) and flood (M8) status"
 msgstr "estado de niebla (M7) e inundación (M8)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:525
-#, fuzzy
 msgid "speed override (M51) and feed override (M50) settings"
 msgstr ""
 "configuración de ajuste de velocidad (M51) y ajuste de alimentación (M50)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:526
-#, fuzzy
 msgid "adaptive feed setting (M52)"
 msgstr "ajuste de alimentación adaptativa (M52)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:527
-#, fuzzy
 msgid "feed hold setting (M53)"
 msgstr "ajuste de retención de alimentación (M53)"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:529
-#, fuzzy
 msgid "Note that in particular, the motion mode (G1 etc) is NOT restored."
 msgstr ""
 "Tenga en cuenta que, en particular, el modo de movimiento (G1, etc.) NO se "
@@ -60846,13 +60806,11 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:531
-#, fuzzy
 msgid "'current call level' means either:"
 msgstr "'nivel de llamada actual' significa:"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:536
-#, fuzzy
 msgid ""
 "executing in the main program. There is a single storage location for state "
 "at the main program level; if several 'M70' instructions are executed in "
@@ -60866,7 +60824,6 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:540
-#, fuzzy
 msgid ""
 "executing within a G-code subroutine. The state saved with 'M70' within a "
 "subroutine behaves exactly like a local named parameter - it can be referred "
@@ -60875,12 +60832,11 @@ msgid ""
 msgstr ""
 "ejecutando dentro de una subrutina de código G. El estado guardado con 'M70' "
 "dentro de una subrutina se comporta exactamente como un parámetro con nombre "
-"local: solo se puede hacer referencia a esta invocación de subrutina con un "
-"'M72' y cuando la subrutina sale, el parámetro desaparece."
+"local: solo puede ser referenciada dentro de esta invocación de subrutina "
+"con un 'M72' y cuando la subrutina sale, el parámetro desaparece."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:542
-#, fuzzy
 msgid "A recursive invocation of a subroutine introduces a new call level."
 msgstr ""
 "Una invocación recursiva de una subrutina introduce un nuevo nivel de "
@@ -60888,13 +60844,12 @@ msgstr ""
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:544 src/gcode/m-code.adoc:549
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M71 Invalidate Stored Modal State"
-msgstr "Restauración selectiva del estado modal"
+msgstr "M71 Invalidar estado modal guardado"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:549
-#, fuzzy
 msgid ""
 "Modal state saved with an 'M70' or by an 'M73' at the current call level is "
 "invalidated (cannot be restored from anymore)."
@@ -60904,37 +60859,35 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:551
-#, fuzzy
 msgid "A subsequent 'M72' at the same call level will fail."
 msgstr "Un 'M72' posterior en el mismo nivel de llamada fallará."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:554
-#, fuzzy
 msgid ""
 "If executed in a subroutine which protects modal state by an 'M73', a "
 "subsequent return or endsub will *not* restore modal state."
 msgstr ""
 "Si se ejecuta en una subrutina que protege el estado modal mediante un "
-"'M73', return o endsub *no* restaurará el estado modal."
+"'M73', un return o endsub posterior *no* restaurará el estado modal."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:557
-#, fuzzy
 msgid ""
 "The usefulness of this feature is dubious. It should not be relied upon as "
 "it might go away."
-msgstr "La utilidad de esta función es dudosa. No se debe confiar en ella."
+msgstr ""
+"La utilidad de esta función es dudosa. No se debería depender de ella, ya "
+"que podría desaparecer."
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:559 src/gcode/m-code.adoc:564
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M72 Restore Modal State"
-msgstr "Restauración selectiva del estado modal"
+msgstr "M72 Restaurar estado modal"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:564
-#, fuzzy
 msgid ""
 "<<mcode:m70-saved-state,Modal state saved with an 'M70'>> code can be "
 "restored by executing an 'M72'."
@@ -60944,7 +60897,6 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:570
-#, fuzzy
 msgid ""
 "The handling of G20/G21 is specially treated as feeds are interpreted "
 "differently depending on G20/G21: if length units (mm/in) are about to be "
@@ -60961,16 +60913,14 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:573
-#, fuzzy
 msgid ""
 "It is an error to execute an 'M72' with no previous 'M70' save operation at "
 "that level."
 msgstr ""
-"Es un error ejecutar un 'M72' sin guardar con 'M70' previo a ese nivel."
+"Es un error ejecutar un 'M72' sin guardar previamente con 'M70' a ese nivel."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:578
-#, fuzzy
 msgid ""
 "The following example demonstrates saving and explicitly restoring modal "
 "state around a subroutine call using 'M70' and 'M72'. Note that the "
@@ -60980,7 +60930,7 @@ msgstr ""
 "El siguiente ejemplo demuestra como guardar y restaurar explícitamente el "
 "estado modal alrededor de una llamada de subrutina usando 'M70' y 'M72'. "
 "Tenga en cuenta que la subrutina 'imperialsub' no es \"consciente\" de las "
-"características de M7x y puede ser usado sin modificar:"
+"características de M7x y puede ser usada sin modificar:"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:584 src/gcode/m-code.adoc:637
@@ -60996,7 +60946,7 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:593
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "O<imperialsub> sub\n"
 "g20 (imperial)\n"
@@ -61018,7 +60968,7 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:599
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "; main program\n"
 "g21 (metric)\n"
@@ -61034,7 +60984,7 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:602
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "(debug, in main, state now:)\n"
 "o<showstate> call\n"
@@ -61044,7 +60994,7 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:606
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "M70 (save caller state in at global level)\n"
 "O<imperialsub> call\n"
@@ -61056,25 +61006,24 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:610
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "(debug, back in main, state now:)\n"
 "o<showstate> call\n"
 "m2\n"
 msgstr ""
-"(debug, back in main, state now:)\n"
+"(debug, de vuelta a main, estado actual:)\n"
 "o<showstate> call\n"
 "m2\n"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:613 src/gcode/m-code.adoc:618
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M73 Save and Autorestore Modal State"
-msgstr "Restauración selectiva del estado modal"
+msgstr "M73 Guardar y restauración automática del estado modal"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:618
-#, fuzzy
 msgid ""
 "To save modal state within a subroutine, and restore state on subroutine "
 "'endsub' or any 'return' path, program 'M73'."
@@ -61084,7 +61033,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:621
-#, fuzzy
 msgid ""
 "Aborting a running program in a subroutine which has an 'M73' operation will "
 "*not* restore state ."
@@ -61094,7 +61042,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:624
-#, fuzzy
 msgid ""
 "Also, the normal end ('M2') of a main program which contains an 'M73' will "
 "*not* restore state."
@@ -61104,7 +61051,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:631
-#, fuzzy
 msgid ""
 "The suggested use is at the beginning of a O-word subroutine as in the "
 "following example. Using 'M73' this way enables designing subroutines which "
@@ -61121,7 +61067,7 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:646
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "O<imperialsub> sub\n"
 "M73 (save caller state in current call context, restore on return or endsub)\n"
@@ -61133,17 +61079,18 @@ msgid ""
 "o<showstate> call\n"
 msgstr ""
 "O<imperialsub> sub\n"
-"M73 (guardar el estado de la llamada en el contexto de llamada actual, restaurar en return o endsub)\n"
+"M73 (guardar el estado de la llamada en el contexto de llamada actual, "
+"restaurar en return o endsub)\n"
 "g20 (imperial)\n"
 "g91 (modo relativo)\n"
 "F5 (alimentación baja)\n"
 "S300 (bajas rpm)\n"
-"(depuración, en subrutina, estado ahora :)\n"
+"(depuración, en subrutina, estado actual :)\n"
 "o<showstate> call\n"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:650
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "; note - no M72 is needed here - the following endsub or an\n"
 "; explicit 'return' will restore caller state\n"
@@ -61155,7 +61102,7 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:662
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "; main program\n"
 "g21 (metric)\n"
@@ -61174,45 +61121,43 @@ msgstr ""
 "g90 (absoluto)\n"
 "f200 (velocidad rápida)\n"
 "S2500 (rpm altas)\n"
-"(depuración, en estado principal, ahora:)\n"
+"(depuración, en main, estado actual:)\n"
 "o<showstate> call\n"
 "o<imperialsub> call\n"
-"(depuración, de nuevo en main, estado ahora:)\n"
+"(depuración, de vuelta en main, estado actual:)\n"
 "o<showstate> call\n"
 "m2\n"
 
 #. type: Title ==
 #: src/gcode/m-code.adoc:665
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M98 and M99"
 msgstr "M98 y M99"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:670
-#, fuzzy
 msgid ""
 "The interpreter supports Fanuc-style main- and sub-programs with the 'M98' "
 "and 'M99' M-codes.  See <<ocode:fanuc-style-programs,Fanuc-Style Programs>>."
 msgstr ""
 "El intérprete admite programas principales y subprogramas de estilo Fanuc "
-"con códigos 'M98' y 'M99'. Ver <<ocode:fanuc-style-programs, Programas "
+"con códigos 'M98' y 'M99'.  Ver <<ocode:fanuc-style-programs, Programas "
 "estilo Fanuc>>."
 
 #. type: Title ===
 #: src/gcode/m-code.adoc:671
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Selectively Restoring Modal State"
 msgstr "Restauración selectiva del estado modal"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:675
-#, fuzzy
 msgid ""
 "Executing an 'M72' or returning from a subroutine which contains an 'M73' "
 "will restore <<mcode:m70-saved-state,*all* modal state saved>>."
 msgstr ""
 "Ejecutar un 'M72' o regresar de una subrutina que contiene un 'M73' "
-"restaurará <<mcode:m70-saved-state, *todo* estado modal guardado>>."
+"restaurará <<mcode:m70-saved-state,*todo* estado modal guardado>>."
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:682
@@ -61233,7 +61178,7 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:700
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "O<measure> sub   (measure reference tool)\n"
 ";\n"
@@ -61253,7 +61198,8 @@ msgid ""
 msgstr ""
 "O<measure> sub (medida de herramienta de referencia)\n"
 ";\n"
-"#<absolute>=#<_absolute> (recuerda en la variable local si se configuró G90)\n"
+"#<absolute>=#<_absolute> (recuerda en la variable local si se configuró G90)"
+"\n"
 ";\n"
 "g30 (interruptor)\n"
 "g38.2 z0 f15 (medida)\n"
