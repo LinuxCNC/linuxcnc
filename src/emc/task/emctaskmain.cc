@@ -1476,12 +1476,16 @@ static int emcTaskPlan(void)
                 // interp_list, and waitFlag isn't set, then this new
                 // incoming MDI command can just be issued directly.
                 // Otherwise we need to queue it and deal with it
-                // later.
+                // later.  A kinematics switch task still waits on ends
+                // in a resynch: a line read before it is read under the
+                // old kinematics.  The switch of an abort routine sets
+                // no waitFlag, so ask for it here.
                 if (
                     (mdi_execute_queue.len() == 0)
                     && (interp_list.len() == 0)
                     && (emcTaskCommand == NULL)
-		    && (emcTaskPlanIsWait() == 0)
+                    && (emcTaskPlanIsWait() == 0)
+                    && (emcStatus->task.execState != EMC_TASK_EXEC::WAITING_FOR_KINS_SWITCH)
                 ) {
                     retval = emcTaskIssueCommand(emcCommand);
                 } else {
