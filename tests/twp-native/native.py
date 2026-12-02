@@ -3,6 +3,7 @@
 
 
 import linuxcnc
+import linuxcnc_util
 import hal
 import sys
 import os
@@ -29,8 +30,7 @@ e = linuxcnc.error_channel()
 
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
-c.home(-1)
-c.wait_complete()
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 c.mode(linuxcnc.MODE_MDI)
 
 errors = 0
@@ -67,6 +67,17 @@ def done(timeout=60):
             return
         time.sleep(0.002)
     error("timed out waiting for task")
+
+# poll status until cond() holds
+def until(cond, what, timeout=60):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        s.poll()
+        if cond():
+            return True
+        time.sleep(0.002)
+    error("timed out waiting for " + what)
+    return False
 
 # the move has ended when task has nothing left to run and motion is at
 # rest; in position with an empty queue alone is also true before task has

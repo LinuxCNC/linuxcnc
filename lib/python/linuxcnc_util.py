@@ -102,6 +102,49 @@ class LinuxCNC:
         raise LinuxCNC_Exception("timeout waiting for homing to complete:\nstatus.homed:" + str(self.status.homed) + "\nstatus.position:" + str(self.status.position))
 
 
+    def wait_for_machine_on(self, timeout=10.0):
+        """Returns once the machine is on, raises LinuxCNC_Exception if
+        it did not turn on before the timeout.  state(STATE_ON) is done
+        once task has passed it on, the machine is on some cycles later,
+        and motion refuses to home until it is."""
+
+        start_time = time.time()
+        while True:
+            self.status.poll()
+            if self.status.task_state == linuxcnc.STATE_ON:
+                return
+            if (time.time() - start_time) > timeout:
+                raise LinuxCNC_Exception("timeout waiting for the machine to turn on: task_state %d" % self.status.task_state)
+            time.sleep(0.01)
+
+
+    def home_all(self, timeout=30.0):
+        """Arguments:
+
+            'timeout' is a float, the number of seconds to wait for the
+            machine to turn on and then for the joints to home.
+
+        Homes every joint with home(-1) once the machine is on.  A
+        command is done once task has passed it on: the machine is on
+        and the joints are homed some cycles later, and task refuses
+        homing and MDI until they are.
+
+        Returns once every joint is homed, raises LinuxCNC_Exception if
+        the machine did not turn on or a joint did not home before the
+        timeout."""
+
+        self.wait_for_machine_on(timeout)
+        self.command.home(-1)
+        start_time = time.time()
+        while True:
+            self.status.poll()
+            if all(self.status.homed[:self.status.joints]):
+                return
+            if (time.time() - start_time) > timeout:
+                raise LinuxCNC_Exception("timeout waiting for homing to complete:\nstatus.homed:" + str(self.status.homed) + "\nstatus.position:" + str(self.status.position))
+            time.sleep(0.01)
+
+
     def home_joints(self, joints, timeout=10.0):
         """Arguments:
 
@@ -118,6 +161,7 @@ class LinuxCNC:
         Returns once all the joints are homed, raises
         LinuxCNC_Exception if one did not home before the timeout."""
 
+        self.wait_for_machine_on(timeout)
         for joint in joints:
             self.command.home(joint)
             start_time = time.time()
