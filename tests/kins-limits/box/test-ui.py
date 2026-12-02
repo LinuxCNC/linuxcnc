@@ -2,6 +2,7 @@
 # The [AXIS_L] box is the machine frame envelope, the carriage and not the
 # tool tip: see README.
 import linuxcnc
+import linuxcnc_util
 import sys
 import time
 
@@ -84,9 +85,7 @@ def refused(cmd, needle):
 
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
-c.wait_complete(30)
-c.home(-1)
-c.wait_complete(60)
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 c.mode(linuxcnc.MODE_MDI)
 c.wait_complete(30)
 drain()

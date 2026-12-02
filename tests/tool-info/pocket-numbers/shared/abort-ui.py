@@ -9,6 +9,7 @@ import sys
 import time
 
 import linuxcnc
+import linuxcnc_util
 
 c = linuxcnc.command()
 s = linuxcnc.stat()
@@ -59,8 +60,7 @@ wait_for(lambda: s.task_state == linuxcnc.STATE_ESTOP and s.cycle_time > 0
 print("=== begin")
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
-c.home(-1)
-c.wait_complete()
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 c.mode(linuxcnc.MODE_MDI)
 c.wait_complete()
 drain()

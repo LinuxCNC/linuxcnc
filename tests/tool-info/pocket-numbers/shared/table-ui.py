@@ -8,6 +8,7 @@ import sys
 import time
 
 import linuxcnc
+import linuxcnc_util
 
 c = linuxcnc.command()
 s = linuxcnc.stat()
@@ -53,8 +54,7 @@ drain()
 table()
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
-c.home(-1)
-c.wait_complete()
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 
 print("tool_offset(1, z=7, x=0.25)")
 c.tool_offset(1, 7.0, 0.25, 0.0, 0.0, 0.0, 0)

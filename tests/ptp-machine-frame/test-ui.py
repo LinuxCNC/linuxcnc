@@ -3,6 +3,7 @@
 # frame: see README.
 
 import linuxcnc
+import linuxcnc_util
 import hal
 import gcode
 import preview_helpers
@@ -22,8 +23,7 @@ e = linuxcnc.error_channel()
 
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
-c.home(-1)
-c.wait_complete()
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 c.mode(linuxcnc.MODE_MDI)
 
 errors = 0

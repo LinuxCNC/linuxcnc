@@ -2,6 +2,7 @@
 # G53.1 P1 and P2 on the xyzac-trt sim: see README.
 
 import linuxcnc
+import linuxcnc_util
 import sys
 import os
 import time
@@ -16,8 +17,7 @@ e = linuxcnc.error_channel()
 
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
-c.home(-1)
-c.wait_complete()
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 c.mode(linuxcnc.MODE_MDI)
 
 errors = 0

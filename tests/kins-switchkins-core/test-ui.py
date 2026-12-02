@@ -3,6 +3,7 @@
 # as type 0 and an X offset of 5 as type 1, and switchkins_core does the rest.
 import hal
 import linuxcnc
+import linuxcnc_util
 import sys
 import time
 
@@ -60,8 +61,7 @@ def check(what, got, want):
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 c.wait_complete(30)
-c.home(-1)
-c.wait_complete(60)
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 c.mode(linuxcnc.MODE_MDI)
 c.wait_complete(30)
 drain()

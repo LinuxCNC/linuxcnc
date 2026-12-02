@@ -313,11 +313,11 @@ for cmd in ("G92 X1", "G52 A1", "G10 L2 P1 X1"):
         error("%s was accepted while a plane is active" % cmd)
     else:
         print("refused as expected:", m[1])
+    # the abort's cancel goes through task's queue: status has it some
+    # cycles after the error
+    until(lambda: not s.g68_active, "the abort after %s to cancel the plane" % cmd, 30)
     c.mode(linuxcnc.MODE_MDI)
     done()
-    s.poll()
-    if s.g68_active:
-        error("the abort after %s left the plane active" % cmd)
 mdi("G69")
 
 # --- stopping a program that has a plane ---------------------------------
