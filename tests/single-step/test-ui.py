@@ -53,6 +53,14 @@ epsilon = 0.000001
 def mod_5_is_0(x):
     return abs((x+epsilon) % 5) < 2*epsilon
 
+# Where the last move of test.ngc ends.  The program then runs to its end
+# without another step.  A step sent from here can reach Task after it has
+# gone idle, and a step on an idle program starts it again from the top.
+END_X = 35
+END_Y = 30
+def at_program_end(x, y):
+    return abs(x - END_X) < epsilon and abs(y - END_Y) < epsilon
+
 
 def wait_complete_step():
 
@@ -98,7 +106,7 @@ while True:
         break
 
     (x, y) = (h["Xpos"], h["Ypos"])
-    if mod_5_is_0(x) and mod_5_is_0(y):
+    if mod_5_is_0(x) and mod_5_is_0(y) and not at_program_end(x, y):
         # Both axes on goal; command the next step and wait for it to finish.
         sys.stderr.write("Taking step from X%.2f Y%.2f\n" % (x, y))
         c.auto(linuxcnc.AUTO_STEP)
