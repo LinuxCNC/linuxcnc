@@ -187,7 +187,6 @@ for bad, why in (("G28.2 P-2", "the volatile-unhome sentinel"),
 # unrelated complaint about extra joints.
 drain_errors()
 c.mode(linuxcnc.MODE_MANUAL)
-time.sleep(0.2)
 c.unhome(3)
 time.sleep(0.5)
 poll()
@@ -200,9 +199,6 @@ if "extrajoint" in " ".join(msgs):
 if list(s.homed[:3]) != [1, 1, 1]:
     fail("an immediate unhome of unconfigured joint 3 disturbed a real joint: {}".format(list(s.homed[:3])))
 print("PASS: immediate unhome of an unconfigured joint reported {!r}".format(msgs[0][:90]))
-
-c.mode(linuxcnc.MODE_MDI)
-time.sleep(0.2)
 
 # The rejection must not have cost anything: ordinary work continues.
 c.mode(linuxcnc.MODE_MDI)
