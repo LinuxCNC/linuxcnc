@@ -14,7 +14,6 @@
 #    along with this program; if not, write to the Free Software
 #    Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-import copy
 import sys, rs274.OpenGLTk, signal, hal
 import tkinter
 
@@ -22,30 +21,237 @@ from OpenGL.GL import *
 from OpenGL.GLU import *
 from math import *
 import glnav
+import inspect
+import operator
+import linuxcnc
+import threading
+
+_registered_stats = []
+_stats_fresh = False
+
+_EXPR_MATH = {
+    "sin": sin, "cos": cos, "tan": tan,
+    "asin": asin, "acos": acos, "atan": atan, "atan2": atan2,
+    "hypot": hypot, "sqrt": sqrt, "pi": pi, "tau": tau, "e": e,
+    "abs": abs, "min": min, "max": max, "round": round,
+    "floor": floor, "ceil": ceil, "fmod": fmod,
+    "pow": pow, "exp": exp, "log": log, "log10": log10,
+    "radians": radians, "degrees": degrees,
+}
+
+def _register_stat(st):
+    """Registers a linuxcnc.stat instance for once-per-frame polling."""
+    if isinstance(st, linuxcnc.stat) and st not in _registered_stats:
+        _registered_stats.append(st)
+
+def _check_stats_ready():
+    """Verifies at startup that all registered linuxcnc.stat instances can poll."""
+    # Objects used in parts or Hud are already registered during scene construction
+    # (including local builder scopes and imported sub-assemblies). Scan main()'s
+    # caller globals as well to catch instances used only in function=... callbacks.
+    if not _registered_stats:
+        try:
+            caller_globals = sys._getframe(2).f_globals
+            for val in caller_globals.values():
+                if isinstance(val, linuxcnc.stat):
+                    _register_stat(val)
+        except ValueError:
+            pass
+
+    for st in _registered_stats:
+        try:
+            st.poll()
+        except linuxcnc.error as exc:
+            sys.stderr.write(
+                "Vismach Error: Cannot poll linuxcnc.stat (%s). "
+                "Is LinuxCNC running?\n" % exc
+            )
+            raise SystemExit(1)
+
+def poll_all_stats():
+    """Polls all registered linuxcnc.stat instances once per update/redraw cycle."""
+    global _stats_fresh
+    if _stats_fresh:
+        return
+    for st in _registered_stats:
+        try:
+            st.poll()
+        except linuxcnc.error:
+            pass
+    _stats_fresh = True
+
+def _is_valid_prefix_obj(obj):
+    return isinstance(obj, (hal.component, linuxcnc.stat, dict)) or obj is hal
+
+def _capture_caller_prefixes():
+    """Snapshots valid prefix objects (hal.component, linuxcnc.stat, hal, dict) from caller scope."""
+    prefixes = {"hal": hal}
+    frame = inspect.currentframe()
+    try:
+        caller = frame.f_back
+        while caller is not None and caller.f_globals.get("__name__") == __name__:
+            caller = caller.f_back
+        if caller is not None:
+            for scope in (caller.f_globals, caller.f_locals):
+                for k, v in scope.items():
+                    if not k.startswith("_") and _is_valid_prefix_obj(v):
+                        prefixes[k] = v
+                        if isinstance(v, linuxcnc.stat):
+                            _register_stat(v)
+    finally:
+        del frame
+    return prefixes
+
+def _split_comp(args):
+    """Detects an optional leading prefix (hal.component, linuxcnc.stat, hal, dict) in *args."""
+    if args and _is_valid_prefix_obj(args[0]):
+        if isinstance(args[0], linuxcnc.stat):
+            _register_stat(args[0])
+        return args[0], args[1:]
+    return None, args
+
+def _make_hal_pin_getter(pin_name):
+    last_val = 0.0
+    ever_read = False
+    warned = False
+    def _get():
+        nonlocal last_val, ever_read, warned
+        try:
+            last_val = hal.get_value(pin_name)
+            ever_read = True
+        except RuntimeError:
+            if not ever_read and not warned:
+                warned = True
+                sys.stderr.write("Vismach warning: HAL pin %r not found\n" % pin_name)
+        return last_val
+    return _get
+
+def _make_attr_getter(obj, attr_path):
+    """Creates a fast getter for 'attr' or 'attr[idx]' on a prefix object."""
+    if isinstance(obj, hal.component):
+        def _get_comp_pin(c=obj, p=attr_path):
+            try:
+                return c[p]
+            except KeyError as exc:
+                raise KeyError("Pin %r not found in HAL component" % p) from exc
+        return _get_comp_pin
+    if obj is hal:
+        return _make_hal_pin_getter(attr_path)
+    if isinstance(obj, dict):
+        if "[" not in attr_path:
+            return lambda d=obj, k=attr_path: d[k]
+        head, tail = attr_path.split("[", 1)
+        code = compile("_d[%r][%s" % (head, tail), "<vismach-dict>", "eval")
+        return lambda c=code, d=obj: eval(c, {"__builtins__": None}, {"_d": d})
+    if isinstance(obj, linuxcnc.stat):
+        _register_stat(obj)
+    if "[" not in attr_path:
+        getter = operator.attrgetter(attr_path)
+        return lambda o=obj, g=getter: g(o)
+    code = compile("_o." + attr_path, "<vismach-stat>", "eval")
+    return lambda c=code, o=obj: eval(c, {"__builtins__": None}, {"_o": o})
+
+def _resolve_token(token, explicit_prefix, prefix_cache):
+    """Resolves a single 'prefix.attr' or bare 'attr' token into a zero-arg getter."""
+    if explicit_prefix is not None:
+        if "." in token:
+            head, rest = token.split(".", 1)
+            if head in prefix_cache and prefix_cache[head] is explicit_prefix:
+                return _make_attr_getter(explicit_prefix, rest)
+            if head in prefix_cache:
+                return _make_attr_getter(prefix_cache[head], rest)
+        return _make_attr_getter(explicit_prefix, token)
+
+    if "." not in token:
+        raise ValueError("No prefix passed: expected 'prefix.attribute', got %r" % token)
+
+    head, rest = token.split(".", 1)
+    if head not in prefix_cache:
+        raise NameError("Prefix %r not found in caller scope" % head)
+    return _make_attr_getter(prefix_cache[head], rest)
+
+def _compile_arg(val, explicit_prefix, prefix_cache):
+    """
+    Compiles a static value, 'prefix.attr' string, or '{prefix.attr}' math/conditional
+    expression into a zero-arg callable with {"__builtins__": None}.
+    """
+    if not isinstance(val, str):
+        return lambda: val
+
+    s = val.strip()
+
+    if "{" in s or "}" in s:
+        getters = []
+        parts = []
+        i = 0
+        n = len(s)
+        while i < n:
+            open_idx = s.find("{", i)
+            if open_idx == -1:
+                parts.append(s[i:])
+                break
+            close_idx = s.find("}", open_idx + 1)
+            if close_idx == -1:
+                raise SyntaxError("Vismach Error: Unmatched '{' in expression %r" % val)
+            parts.append(s[i:open_idx])
+            token = s[open_idx + 1:close_idx].strip()
+            slot = "__v%d" % len(getters)
+            getters.append(_resolve_token(token, explicit_prefix, prefix_cache))
+            parts.append(slot)
+            i = close_idx + 1
+
+        py_expr = "".join(parts)
+        try:
+            code = compile(py_expr, "<vismach-expr>", "eval")
+        except SyntaxError as exc:
+            raise SyntaxError("Vismach Error: Cannot compile expression %r: %s" % (val, exc)) from exc
+
+        # Thread-local reusable env avoids both dict allocations and cross-thread races
+        tls = threading.local()
+        slots = [("__v%d" % idx, fn) for idx, fn in enumerate(getters)]
+
+        def _eval_expr():
+            env = getattr(tls, "env", None)
+            if env is None:
+                env = dict(_EXPR_MATH)
+                tls.env = env
+            for slot, fn in slots:
+                env[slot] = fn()
+            return eval(code, {"__builtins__": None}, env)
+
+        return _eval_expr
+
+    return _resolve_token(s, explicit_prefix, prefix_cache)
+
 
 class Collection(object):
     def __init__(self, parts):
         self.parts = parts
         self.vol = 0
 
-    def traverse(self):
+    def _build_steps(self):
+        steps = []
         for p in self.parts:
-            if hasattr(p, "apply"):
-                p.apply()
-            if hasattr(p, "capture"):
-                p.capture()
-            if hasattr(p, "draw"):
-                p.draw()
-            if hasattr(p, "traverse"):
-                p.traverse()
-            if hasattr(p, "unapply"):
-                p.unapply()
+            for name in ("apply", "capture", "draw", "traverse", "unapply"):
+                fn = getattr(p, name, None)
+                if fn is not None:
+                    steps.append(fn)
+        self._steps = steps
+        self._steps_parts = list(self.parts)
+        return steps
+
+    def traverse(self):
+        steps = getattr(self, "_steps", None)
+        if steps is None or self._steps_parts != self.parts:
+            steps = self._build_steps()
+        for fn in steps:
+            fn()
 
     def volume(self):
         if hasattr(self, "vol") and self.vol != 0:
             vol = self.vol
         else:
-            vol = sum(part.volume() for part in self.parts)
+            vol = sum(part.volume() for part in self.parts if hasattr(part, "volume"))
         #print "Collection.volume", vol
         return vol
 
@@ -56,16 +262,8 @@ class Collection(object):
         self.vol = vol;
 
 
-def _split_comp(args):
-    """Detects an optional leading hal.component instance in *args."""
-    if args and isinstance(args[0], hal.component):
-        return args[0], args[1:]
-    return None, args
-
-
 def _cross3(a, b):
     return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-
 
 def _polar3(v, stretch=1.0):
     raw_len = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
@@ -74,21 +272,48 @@ def _polar3(v, stretch=1.0):
     angle = -atan2(hypot(v[0], v[1]), v[2]) * 180.0 / pi
     return (length, angle, axis)
 
-
 class ArgsBase(object):
-    """Resolves static numbers or HAL pin strings against an optional hal.component."""
-    def __init__(self, comp, *args):
+    """Resolves static values, 'prefix.attr' paths, and '{prefix.attr}' expressions."""
+    def __init__(self, *args):
+        if args and (args[0] is None or _is_valid_prefix_obj(args[0])):
+            comp, rest = args[0], args[1:]
+            if isinstance(comp, linuxcnc.stat):
+                _register_stat(comp)
+        else:
+            comp, rest = _split_comp(args)
+
         self.comp = comp
-        self._args = args
+        self._args = rest
+        if not any(isinstance(v, str) for v in rest):
+            self._static_vals = list(rest)
+            self._resolvers = None
+        else:
+            self._static_vals = None
+            prefix_cache = _capture_caller_prefixes()
+            self._resolvers = [_compile_arg(v, comp, prefix_cache) for v in rest]
+
+    # redundant once we move to OpenGl 3.3
+    @property
+    def q(self):
+        quad = self.__dict__.get("_q")
+        if quad is None:
+            quad = gluNewQuadric()
+            self.__dict__["_q"] = quad
+        return quad
 
     def coords(self):
-        return [self.comp[v] if isinstance(v, str) else v for v in self._args]
+        if self._static_vals is not None:
+            return self._static_vals
+        return [fn() for fn in self._resolvers]
 
     def cross(self, a, b):
         return _cross3(a, b)
 
     def polar(self, v, stretch=1.0):
         return _polar3(v, stretch)
+
+# legacy used in: /rotarydelta.py:61:class HexPrismZ(CoordsBase)
+CoordsBase = ArgsBase
 
 
 class Translate(Collection, ArgsBase):
@@ -128,11 +353,13 @@ class VectorTranslate(Collection, ArgsBase):
         comp, rest = _split_comp(args)
         if len(rest) == 3:
             x, y, z = rest
-            sc = kwargs.get("scale", 1)
+            sc = kwargs.pop("scale", 1)
         elif len(rest) == 4:
             x, y, z, sc = rest
         else:
             raise TypeError("VectorTranslate expects (parts, [comp,] xvar, yvar, zvar[, scale])")
+        if kwargs:
+            raise TypeError("VectorTranslate got unexpected keyword argument(s): %s" % ", ".join(kwargs))
         ArgsBase.__init__(self, comp, x, y, z, sc)
 
     def apply(self):
@@ -294,69 +521,165 @@ class Show(Collection, ArgsBase):
 HalShow = Show
 
 
-class Track(Collection):
-    '''move and rotate an object to point from one capture()'d 
-        coordinate system to another.
-        we need "world" to convert coordinates from GL_MODELVIEW coordinates
-        to our coordinate system'''
-    def __init__(self, parts, position, target, world):
+def matmul(a, b):
+    """Multiplies two 4x4 transformation matrices."""
+    out = [[0.0] * 4 for _ in range(4)]
+    for i in range(4):
+        for j in range(4):
+            out[i][j] = (
+                a[i][0] * b[0][j]
+                + a[i][1] * b[1][j]
+                + a[i][2] * b[2][j]
+                + a[i][3] * b[3][j]
+            )
+    return out
+
+def invert(src):
+    '''' function to invert a transform matrix based on
+    http://steve.hollasch.net/cgindex/math/matrix/afforthinv.c with simplifications since
+    we don't do scaling.
+    This function inverts a 4x4 matrix that is affine and orthogonal. In other words,
+    the perspective components are [0 0 0 1], and the basis vectors are orthogonal to
+    each other. In addition, the matrix must not do scaling'''
+    r00, r01, r02 = src[0][0], src[0][1], src[0][2]
+    r10, r11, r12 = src[1][0], src[1][1], src[1][2]
+    r20, r21, r22 = src[2][0], src[2][1], src[2][2]
+    tx, ty, tz = src[3][0], src[3][1], src[3][2]
+    return [
+        [r00, r10, r20, 0.0],
+        [r01, r11, r21, 0.0],
+        [r02, r12, r22, 0.0],
+        [
+            -(tx * r00 + ty * r01 + tz * r02),
+            -(tx * r10 + ty * r11 + tz * r12),
+            -(tx * r20 + ty * r21 + tz * r22),
+            1.0,
+        ],
+    ]
+
+class Track(Collection, ArgsBase):
+    """move and rotate an object to point from one capture()'d coordinate system to another.
+    We need "world" to convert coordinates from GL_MODELVIEW coordinates to our coordinate system
+    Supports:
+      - Track(parts, position, target, world)
+      - Track(parts, prefix, position, target, world)
+    """
+    def __init__(self, parts, *args):
         self.parts = parts
-        self.target = target
-        self.position = position
-        self.world2view = world
+        comp, rest = _split_comp(args)
+        if len(rest) != 3:
+            raise TypeError("Track expects (parts, [prefix,] position, target, world)")
 
-    def angle_to(self,x,y,z):
-        '''returns polar coordinates in degrees to a point from the origin
-        a rotates around the x-axis; b rotates around the y axis; r is the distance'''
-        azimuth = atan2(y, x)*180/pi #longitude
-        elevation = atan2(z, sqrt(x**2 + y**2))*180/pi
-        radius = sqrt(x**2+y**2+z**2)
-        return((azimuth, elevation, radius))
+        position, target, world = rest
+        self.world = world
 
-    def map_coords(self,tx,ty,tz,transform):
-        # now we have to transform them to the world frame
-        wx = tx*transform[0][0]+ty*transform[1][0]+tz*transform[2][0]+transform[3][0]
-        wy = tx*transform[0][1]+ty*transform[1][1]+tz*transform[2][1]+transform[3][1]
-        wz = tx*transform[0][2]+ty*transform[1][2]+tz*transform[2][2]+transform[3][2]
-        return([wx,wy,wz])
+        expr_args = []
+        if isinstance(position, (list, tuple)):
+            if len(position) != 3:
+                raise ValueError("Track position list must have 3 coordinates")
+            self._pos_capture = None
+            self._pos_slice = (0, 3)
+            expr_args.extend(position)
+        else:
+            self._pos_capture = position
+            self._pos_slice = None
+
+        if isinstance(target, (list, tuple)):
+            if len(target) != 3:
+                raise ValueError("Track target list must have 3 coordinates")
+            self._tgt_capture = None
+            start = len(expr_args)
+            self._tgt_slice = (start, start + 3)
+            expr_args.extend(target)
+        else:
+            self._tgt_capture = target
+            self._tgt_slice = None
+
+        ArgsBase.__init__(self, comp, *expr_args)
+
+    def _resolve_endpoints(self, vals):
+        w_inv = invert(self.world.t)
+        if self._pos_capture is not None:
+            p = matmul(self._pos_capture.t, w_inv)
+            x1, y1, z1 = p[3][0], p[3][1], p[3][2]
+        else:
+            x1, y1, z1 = vals[self._pos_slice[0]:self._pos_slice[1]]
+
+        if self._tgt_capture is not None:
+            t = matmul(self._tgt_capture.t, w_inv)
+            x2, y2, z2 = t[3][0], t[3][1], t[3][2]
+        else:
+            x2, y2, z2 = vals[self._tgt_slice[0]:self._tgt_slice[1]]
+
+        return x1, y1, z1, x2, y2, z2
 
     def apply(self):
-        # make sure we have something to work with first
-        if len(self.world2view.t) < 4:
+        vals = self.coords()
+        x1, y1, z1, x2, y2, z2 = self._resolve_endpoints(vals)
+        dx, dy, dz = x2 - x1, y2 - y1, z2 - z1
+        length = sqrt(dx * dx + dy * dy + dz * dz)
+        if length < 1e-9:
             glPushMatrix()
+            glTranslatef(x1, y1, z1)
             return
-        view2world = invert(self.world2view.t)
-        px, py, pz = self.position.t[3][:3]
-        px, py, pz = self.map_coords(px,py,pz,view2world)
-        tx, ty, tz = self.target.t[3][:3]
-        tx, ty, tz = self.map_coords(tx,ty,tz,view2world)
-        dx = tx - px; dy = ty - py; dz = tz - pz;
-        (az,el,r) = self.angle_to(dx,dy,dz)
-        if(hasattr(HUD, "debug_track") and HUD.debug_track == 1):
-                HUD.strs = []
-                HUD.strs += ["current coords: %3.4f %3.4f %3.4f " % (px, py, pz)]
-                HUD.strs += ["target coords: %3.4f %3.4f %3.4f" %  (tx, ty, tz)]
-                HUD.strs += ["az,el,r: %3.4f %3.4f %3.4f" %  (az,el,r)]
+        axis = (1, 0, 0) if hypot(dx, dy) < 0.001 else self.cross((dx, dy, dz), (0, 0, 1))
+        angle = -atan2(hypot(dx, dy), dz) * 180.0 / pi
         glPushMatrix()
-        glTranslatef(px,py,pz)
-        glRotatef(az-90,0,0,1)
-        glRotatef(el-90,1,0,0)
+        glTranslatef(x1, y1, z1)
+        glRotatef(angle, *axis)
 
     def unapply(self):
-                glPopMatrix()
+        glPopMatrix()
 
 
-class CoordsBase(ArgsBase):
+def _is_parts_list(obj):
+    if isinstance(obj, Collection):
+        return True
+    if isinstance(obj, (list, tuple)):
+        if len(obj) == 0:
+            return True
+        if len(obj) not in (3, 4):
+            return True
+        return hasattr(obj[0], "traverse") or hasattr(obj[0], "draw")
+    return False
+
+class Color(Collection, ArgsBase):
+    """
+    Supports:
+      - Color(parts, color)
+      - Color(parts, prefix, color)
+      - Color(color, parts)  # legacy swapped order
+    """
     def __init__(self, *args):
-        if args and (args[0] is None or isinstance(args[0], hal.component)):
-            comp, rest = args[0], args[1:]
+        if not args:
+            raise TypeError("Color expects (parts, [prefix,] color) or (color, parts)")
+        if _is_parts_list(args[0]):
+            parts = args[0]
+            comp, rest = _split_comp(args[1:])
+            if len(rest) != 1:
+                raise TypeError("Color expects (parts, [prefix,] color)")
+            color = rest[0]
+        elif len(args) == 2 and _is_parts_list(args[1]):
+            color, parts, comp = args[0], args[1], None
         else:
-            comp, rest = _split_comp(args)
-        ArgsBase.__init__(self, comp, *rest)
-        self.q = gluNewQuadric()
+            raise TypeError("Color expects (parts, [prefix,] color) or (color, parts)")
+
+        self.parts = parts
+        rgba = list(color) + ([1.0] if len(color) == 3 else [])
+        if len(rgba) != 4:
+            raise ValueError("Color specification must have 3 (RGB) or 4 (RGBA) channels")
+        ArgsBase.__init__(self, comp, *rgba)
+
+    def apply(self):
+        rgba = self.coords()
+        glPushAttrib(GL_LIGHTING_BIT)
+        glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE, rgba)
+
+    def unapply(self):
+        glPopAttrib()
 
 
-class Line(CoordsBase):
+class Line(ArgsBase):
     def __init__(self, *args, **kwargs):
         comp, rest = _split_comp(args)
         if len(rest) < 6 or len(rest) > 8:
@@ -364,7 +687,7 @@ class Line(CoordsBase):
         x1, y1, z1, x2, y2, z2 = rest[:6]
         stretch = rest[6] if len(rest) >= 7 else kwargs.get("stretch", 1)
         r = rest[7] if len(rest) == 8 else kwargs.get("r", 5)
-        CoordsBase.__init__(self, comp, x1, y1, z1, x2, y2, z2, stretch, r)
+        ArgsBase.__init__(self, comp, x1, y1, z1, x2, y2, z2, stretch, r)
 
     def draw(self):
         x1, y1, z1, x2, y2, z2, stretch, r = self.coords()
@@ -411,8 +734,7 @@ def _draw_grid_lines(s):
         glVertex3f(i, s_int, 0)
     glEnd()
 
-
-class Grid(CoordsBase):
+class Grid(ArgsBase):
     """
     Unifies legacy classes:
       - HalGrid([comp,] s=500)
@@ -426,17 +748,17 @@ class Grid(CoordsBase):
         if n in (0, 1):
             self._mode = "origin"
             s = rest[0] if n == 1 else kwargs.get("s", 500)
-            CoordsBase.__init__(self, comp, s)
+            ArgsBase.__init__(self, comp, s)
         elif n in (6, 7):
             self._mode = "normal"
             x, y, z, vx, vy, vz = rest[:6]
             s = rest[6] if n == 7 else kwargs.get("s", 500)
-            CoordsBase.__init__(self, comp, x, y, z, vx, vy, vz, s)
+            ArgsBase.__init__(self, comp, x, y, z, vx, vy, vz, s)
         elif n in (9, 10):
             self._mode = "normal_dir"
             ox, oy, oz, xx, xy, xz, zx, zy, zz = rest[:9]
             s = rest[9] if n == 10 else kwargs.get("s", 500)
-            CoordsBase.__init__(self, comp, ox, oy, oz, xx, xy, xz, zx, zy, zz, s)
+            ArgsBase.__init__(self, comp, ox, oy, oz, xx, xy, xz, zx, zy, zz, s)
         else:
             raise TypeError(
                 "Grid expects 0-1, 6-7 (origin + normal), or "
@@ -465,7 +787,7 @@ HalGridFromNormal = Grid
 HalGridFromNormalAndDirection = Grid
 
 
-class Plane(CoordsBase):
+class Plane(ArgsBase):
     """
     Replaces legacy class:
       - HalPlaneFromNormal([comp,] x, y, z, vx, vy, vz, s=500)
@@ -480,17 +802,17 @@ class Plane(CoordsBase):
         if n in (0, 1):
             self._mode = "origin"
             s = rest[0] if n == 1 else kwargs.get("s", 500)
-            CoordsBase.__init__(self, comp, s)
+            ArgsBase.__init__(self, comp, s)
         elif n in (6, 7):
             self._mode = "normal"
             x, y, z, vx, vy, vz = rest[:6]
             s = rest[6] if n == 7 else kwargs.get("s", 500)
-            CoordsBase.__init__(self, comp, x, y, z, vx, vy, vz, s)
+            ArgsBase.__init__(self, comp, x, y, z, vx, vy, vz, s)
         elif n in (9, 10):
             self._mode = "normal_dir"
             ox, oy, oz, xx, xy, xz, zx, zy, zz = rest[:9]
             s = rest[9] if n == 10 else kwargs.get("s", 500)
-            CoordsBase.__init__(self, comp, ox, oy, oz, xx, xy, xz, zx, zy, zz, s)
+            ArgsBase.__init__(self, comp, ox, oy, oz, xx, xy, xz, zx, zy, zz, s)
         else:
             raise TypeError("Plane expects 0-1, 6-7, or 9-10 arguments after optional comp")
 
@@ -523,7 +845,7 @@ class Plane(CoordsBase):
 HalPlaneFromNormal = Plane
 
 
-class Coords(CoordsBase):
+class Coords(ArgsBase):
     """
     Replaces legacy class:
       - HalCoordsFromNormalAndDirection ([comp,] ox, oy, oz, xx, xy, xz, zx, zy, zz, stretch=1, r=5)
@@ -539,19 +861,19 @@ class Coords(CoordsBase):
             self._mode = "origin"
             stretch = rest[0] if n >= 1 else kwargs.get("stretch", 1)
             r = rest[1] if n == 2 else kwargs.get("r", 5)
-            CoordsBase.__init__(self, comp, stretch, r)
+            ArgsBase.__init__(self, comp, stretch, r)
         elif n in (6, 7, 8):
             self._mode = "normal"
             ox, oy, oz, zx, zy, zz = rest[:6]
             stretch = rest[6] if n >= 7 else kwargs.get("stretch", 1)
             r = rest[7] if n == 8 else kwargs.get("r", 5)
-            CoordsBase.__init__(self, comp, ox, oy, oz, zx, zy, zz, stretch, r)
+            ArgsBase.__init__(self, comp, ox, oy, oz, zx, zy, zz, stretch, r)
         elif n in (9, 10, 11):
             self._mode = "normal_dir"
             ox, oy, oz, xx, xy, xz, zx, zy, zz = rest[:9]
             stretch = rest[9] if n >= 10 else kwargs.get("stretch", 1)
             r = rest[10] if n == 11 else kwargs.get("r", 5)
-            CoordsBase.__init__(self, comp, ox, oy, oz, xx, xy, xz, zx, zy, zz, stretch, r)
+            ArgsBase.__init__(self, comp, ox, oy, oz, xx, xy, xz, zx, zy, zz, stretch, r)
         else:
             raise TypeError("Coords expects 0-2, 6-8, or 9-11 arguments after optional comp")
 
@@ -585,7 +907,7 @@ class Coords(CoordsBase):
 HalCoordsFromNormalAndDirection = Coords
 
 
-class _CylinderAxis(CoordsBase):
+class _CylinderAxis(ArgsBase):
     """Shared base class for axis-aligned capped cylinders (X, Y, or Z)."""
     _axis_rotation = None  # (angle_deg, x, y, z) or None for Z-axis
 
@@ -631,7 +953,7 @@ class CylinderZ(_CylinderAxis):
 
 
 # give center and radius
-class Sphere(CoordsBase):
+class Sphere(ArgsBase):
     def draw(self):
         x, y, z, r = self.coords()
         # need to translate the whole thing to x,y,z
@@ -650,7 +972,7 @@ class Sphere(CoordsBase):
 
 # triangular plate in XY plane
 # specify the corners Z values for each side
-class TriangleXY(CoordsBase):
+class TriangleXY(ArgsBase):
     def draw(self):
         x1, y1, x2, y2, x3, y3, z1, z2 = self.coords()
         x12 = x1-x2
@@ -764,7 +1086,7 @@ class TriangleYZ(TriangleXY):
         return vol
 
 
-class ArcX(CoordsBase):
+class ArcX(ArgsBase):
     def draw(self):
         x1, x2, r1, r2, a1, a2, steps = self.coords()
         if x1 > x2:
@@ -873,7 +1195,7 @@ class ArcX(CoordsBase):
 
 
 # six coordinate version - specify each side of the box
-class Box(CoordsBase):
+class Box(ArgsBase):
     def draw(self):
         x1, y1, z1, x2, y2, z2 = self.coords()
         if x1 > x2:
@@ -938,52 +1260,62 @@ class Box(CoordsBase):
 # specify the width in X and Y, and the height in Z
 # the box is centered on the origin
 class BoxCentered(Box):
-    def __init__(self, xw, yw, zw):
-        Box.__init__(self, -xw/2.0, -yw/2.0, -zw/2.0, xw/2.0, yw/2.0, zw/2.0)
+    def __init__(self, *args):
+        comp, rest = _split_comp(args)
+        if len(rest) == 0:
+            ArgsBase.__init__(self, comp)
+        elif len(rest) == 3:
+            ArgsBase.__init__(self, comp, *rest)
+        else:
+            raise TypeError("BoxCentered expects ([prefix,] xw, yw, zw)")
+
+    def coords(self):
+        xw, yw, zw = ArgsBase.coords(self)
+        return [-xw / 2.0, -yw / 2.0, -zw / 2.0, xw / 2.0, yw / 2.0, zw / 2.0]
+
 
 # specify the width in X and Y, and the height in Z
 # the box is centered in X and Y, and runs from Z=0 up
 # (or down) to the specified Z value
 class BoxCenteredXY(Box):
-    def __init__(self, xw, yw, zw):
-        Box.__init__(self, -xw/2.0, -yw/2.0, 0, xw/2.0, yw/2.0, zw)
+    def __init__(self, *args):
+        comp, rest = _split_comp(args)
+        if len(rest) == 0:
+            ArgsBase.__init__(self, comp)
+        elif len(rest) == 3:
+            ArgsBase.__init__(self, comp, *rest)
+        else:
+            raise TypeError("BoxCenteredXY expects ([prefix,] xw, yw, zw)")
+
+    def coords(self):
+        xw, yw, zw = ArgsBase.coords(self)
+        return [-xw / 2.0, -yw / 2.0, 0, xw / 2.0, yw / 2.0, zw]
+
 
 # capture current transformation matrix
 # note that this transforms from the current coordinate system
 # to the viewport system, NOT to the world system
 class Capture(object):
     def __init__(self):
-        self.t = []
+        self.t = [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 0.0, 1.0],
+        ]
 
     def capture(self):
         self.t = glGetDoublev(GL_MODELVIEW_MATRIX)
-        
+
+    def world_pos(self, world=None):
+        if world is not None:
+            m = matmul(self.t, invert(world.t))
+            return [m[3][0], m[3][1], m[3][2]]
+        return [self.t[3][0], self.t[3][1], self.t[3][2]]
+
     def volume(self):
         return 0.0
 
-# function to invert a transform matrix
-# based on http://steve.hollasch.net/cgindex/math/matrix/afforthinv.c
-# with simplifications since we don't do scaling
-
-# This function inverts a 4x4 matrix that is affine and orthogonal.  In
-# other words, the perspective components are [0 0 0 1], and the basis
-# vectors are orthogonal to each other.  In addition, the matrix must
-# not do scaling
-
-def invert(src):
-        # make a copy
-        inv=copy.deepcopy(src)
-        # The inverse of the upper 3x3 is the transpose (since the basis
-        # vectors are orthogonal to each other.
-        inv[0][1],inv[1][0] = inv[1][0],inv[0][1]
-        inv[0][2],inv[2][0] = inv[2][0],inv[0][2]
-        inv[1][2],inv[2][1] = inv[2][1],inv[1][2]
-        # The inverse of the translation component is just the negation
-        # of the translation after dotting with the new upper3x3 rows. */        
-        inv[3][0] = -(src[3][0]*inv[0][0] + src[3][1]*inv[1][0] + src[3][2]*inv[2][0])
-        inv[3][1] = -(src[3][0]*inv[0][1] + src[3][1]*inv[1][1] + src[3][2]*inv[2][1])
-        inv[3][2] = -(src[3][0]*inv[0][2] + src[3][1]*inv[1][2] + src[3][2]*inv[2][2])
-        return inv
 
 # head up display - draws a semi-transparent text box.
 class Hud(object):
@@ -1178,12 +1510,12 @@ class O(rs274.OpenGLTk.Opengl):
         glEnable(GL_DEPTH_TEST)
         glMatrixMode(GL_MODELVIEW)
         glLoadIdentity()
-  
-
-                
 
     def redraw(self, *args):
+        global _stats_fresh
         if self.winfo_width() == 1: return
+        poll_all_stats()
+        _stats_fresh = False
         self.model.traverse()
         # current coords: world
         # the matrices tool2view, work2view, and world2view
@@ -1271,17 +1603,6 @@ class O(rs274.OpenGLTk.Opengl):
     def plotclear(self):
         del self.plotdata[:self.plotlen]
 
-class Color(Collection):
-    def __init__(self, color, parts):
-        self.color = color
-        Collection.__init__(self, parts)
-
-    def apply(self):
-        glPushAttrib(GL_LIGHTING_BIT)
-        glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE, self.color)
-
-    def unapply(self):
-        glPopAttrib()
 
 class AsciiSTL:
     def __init__(self, filename=None, data=None):
@@ -1392,7 +1713,8 @@ class AsciiOBJ:
 
 old_plotclear = False
 
-def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0):
+def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0, function=None):
+    _check_stats_ready()
     app = tkinter.Tk()
     import nf
     hidpi = nf.init_hidpi(app)
@@ -1436,13 +1758,23 @@ def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0)
     t.pack(fill="both", expand=1)
 
     def update():
-        global old_plotclear
-        t.tkRedraw()
-        new_plotclear = vcomp["plotclear"]
-        if new_plotclear and not old_plotclear:
-            t.plotclear()
-        old_plotclear=new_plotclear
-        t.after(100, update)
+        global old_plotclear, _stats_fresh
+        try:
+            _stats_fresh = False
+            poll_all_stats()
+            if function:
+                function()
+            t.tkRedraw()
+            new_plotclear = vcomp["plotclear"]
+            if new_plotclear and not old_plotclear:
+                t.plotclear()
+            old_plotclear = new_plotclear
+        except Exception as exc:
+            sys.stderr.write("Vismach update warning: %s\n" % exc)
+        finally:
+            if t.winfo_exists():
+                t.after(100, update)
+
     update()
 
     def quit(*args):

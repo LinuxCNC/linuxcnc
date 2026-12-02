@@ -83,57 +83,58 @@ or raw data:
   possible to assemble the model in the CAD package.
 
 Alternatively parts can be created inside the model script from a range
-of *shape primitives*. All primitives accept static numbers or an
-optional leading HAL component (`[comp,]`) followed by HAL pin names.
-Many shapes are created at the origin and need to be moved to the
-required location after creation:
+of *shape primitives*. All primitives accept static numbers, an optional
+leading prefix object (`[prefix,]` such as a `hal.component`,
+`linuxcnc.stat`, `hal`, or `dict`), `"prefix.attr"` dot-notation strings,
+or `"{prefix.attr}"` expressions. Many shapes are created at the origin
+and need to be moved to the required location after creation:
 
-* `cylinder = CylinderX([comp,] x1, r1, x2, r2)` +
-  `cylinder = CylinderY([comp,] y1, r1, y2, r2)` +
-  `cylinder = CylinderZ([comp,] z1, r1, z2, r2)` +
+* `cylinder = CylinderX([prefix,] x1, r1, x2, r2)` +
+  `cylinder = CylinderY([prefix,] y1, r1, y2, r2)` +
+  `cylinder = CylinderZ([prefix,] z1, r1, z2, r2)` +
   Creates a (optionally tapered) cylinder on the given axis with the
   given radii at the given points on the axis.
-* `sphere = Sphere([comp,] x, y, z, r)` +
+* `sphere = Sphere([prefix,] x, y, z, r)` +
   Creates a sphere of radius `r` at `(x, y, z)`.
-* `triangle = TriangleXY([comp,] x1, y1, x2, y2, x3, y3, z1, z2)` +
-  `triangle = TriangleXZ([comp,] x1, z1, x2, z2, x3, z3, y1, y2)` +
-  `triangle = TriangleYZ([comp,] y1, z1, y2, z2, y3, z3, x1, x2)` +
+* `triangle = TriangleXY([prefix,] x1, y1, x2, y2, x3, y3, z1, z2)` +
+  `triangle = TriangleXZ([prefix,] x1, z1, x2, z2, x3, z3, y1, y2)` +
+  `triangle = TriangleYZ([prefix,] y1, z1, y2, z2, y3, z3, x1, x2)` +
   Creates a triangular plate between planes defined by the last two
   values parallel to the specified plane, with vertices given by the
   three coordinate pairs.
-* `arc = ArcX([comp,] x1, x2, r1, r2, a1, a2, steps)` +
+* `arc = ArcX([prefix,] x1, x2, r1, r2, a1, a2, steps)` +
   Creates a curved arc segment along the X-axis between `x1` and `x2`,
   with inner radius `r1`, outer radius `r2`, start/end angles `a1` and
   `a2` (in degrees), and `steps` subdivisions.
-* `box = Box([comp,] x1, y1, z1, x2, y2, z2)` +
+* `box = Box([prefix,] x1, y1, z1, x2, y2, z2)` +
   Creates a rectangular prism with opposite corners at the specified
   positions and edges parallel to the XYZ axes.
-* `box = BoxCentered([comp,] xw, yw, zw)` +
+* `box = BoxCentered([prefix,] xw, yw, zw)` +
   Creates an `xw` by `yw` by `zw` box centred on the origin.
-* `box = BoxCenteredXY([comp,] xw, yw, zw)` +
+* `box = BoxCenteredXY([prefix,] xw, yw, zw)` +
   Creates a box of width `xw` / `yw` and height `zw`.
-* `line = Line([comp,] x1, y1, z1, x2, y2, z2, stretch=1, r=5)` +
+* `line = Line([prefix,] x1, y1, z1, x2, y2, z2, stretch=1, r=5)` +
   (Legacy alias: `HalLine`.) +
   Creates a cylindrical line segment starting at `(x1, y1, z1)` along
   vector `(x2, y2, z2)` scaled by `stretch` with radius `r`.
-* `grid = Grid([comp,] s=500)` +
-  `grid = Grid([comp,] x, y, z, vx, vy, vz, s=500)` +
-  `grid = Grid([comp,] ox, oy, oz, xx, xy, xz, zx, zy, zz, s=500)` +
+* `grid = Grid([prefix,] s=500)` +
+  `grid = Grid([prefix,] x, y, z, vx, vy, vz, s=500)` +
+  `grid = Grid([prefix,] ox, oy, oz, xx, xy, xz, zx, zy, zz, s=500)` +
   (Legacy aliases: `HalGrid`, `HalGridFromNormal`, `HalGridFromNormalAndDirection`.) +
   Creates a reference grid of half-size `s` on the XY plane at the
   origin, perpendicular to normal vector `(vx, vy, vz)` at `(x, y, z)`,
   or aligned to origin `(ox, oy, oz)`, X-direction `(xx, xy, xz)`, and
   Z-normal `(zx, zy, zz)`.
-* `plane = Plane([comp,] s=500)` +
-  `plane = Plane([comp,] x, y, z, vx, vy, vz, s=500)` +
-  `plane = Plane([comp,] ox, oy, oz, xx, xy, xz, zx, zy, zz, s=500)` +
+* `plane = Plane([prefix,] s=500)` +
+  `plane = Plane([prefix,] x, y, z, vx, vy, vz, s=500)` +
+  `plane = Plane([prefix,] ox, oy, oz, xx, xy, xz, zx, zy, zz, s=500)` +
   (Legacy alias: `HalPlaneFromNormal`.) +
   Creates a solid reference plane of half-size `s` at the origin,
   aligned to a normal vector, or aligned to an origin, X-direction
   vector, and Z-normal vector.
-* `coords = Coords([comp,] stretch=1, r=5)` +
-  `coords = Coords([comp,] ox, oy, oz, zx, zy, zz, stretch=1, r=5)` +
-  `coords = Coords([comp,] ox, oy, oz, xx, xy, xz, zx, zy, zz, stretch=1, r=5)` +
+* `coords = Coords([prefix,] stretch=1, r=5)` +
+  `coords = Coords([prefix,] ox, oy, oz, zx, zy, zz, stretch=1, r=5)` +
+  `coords = Coords([prefix,] ox, oy, oz, xx, xy, xz, zx, zy, zz, stretch=1, r=5)` +
   (Legacy alias: `HalCoordsFromNormalAndDirection`.) +
   Creates a 3-axis RGB coordinate indicator (X=Red, Y=Green, Z=Blue) of
   base length `50 * stretch` and radius `r` at the origin, aligned to a
@@ -189,43 +190,68 @@ be deprecated in the future.
 
 == Animating Parts
 
-To animate the model, transform classes accept either static numbers or
-a HAL component (`[comp,]`) followed by HAL pin names. All legacy `Hal*`
-transform classes are kept as backwards-compatible aliases. For parts to
-move inside an assembly they need to have their motions defined before
-being assembled with the `Collection()` command. The rotation axis and
-translation vector move with the part as it is moved by the Vismach
-script during model assembly, or as it moves in response to HAL pins as
-the model is animated:
+To animate the model, transforms, primitives, and `Color` accept static
+numbers, HAL pin names with an explicit prefix object, `"prefix.attr"`
+dot-notation strings, or `"{prefix.attr}"` math and conditional
+expressions. For parts to move inside an assembly they need to have their
+motions defined before being assembled with the `Collection()` command.
+The rotation axis and translation vector move with the part as it is
+moved by the Vismach script during model assembly, or as it moves in
+response to live values as the model is animated:
 
-* `part = Translate([part], [comp,] x, y, z)` +
-  `part = Translate([part], [comp,] var, x, y, z)` +
+* `part = Translate([part], [prefix,] x, y, z)` +
+  `part = Translate([part], [prefix,] var, x, y, z)` +
   (Legacy alias: `HalTranslate`.) +
   In the 3-argument form, moves `part` by `(x, y, z)`. In the 4-argument
   form, moves `part` along vector `(x, y, z)` scaled by `var`.
-* `part = VectorTranslate([part], [comp,] xvar, yvar, zvar, scale=1)` +
+* `part = VectorTranslate([part], [prefix,] xvar, yvar, zvar, scale=1)` +
   (Legacy alias: `HalVectorTranslate`.) +
   Moves `part` along `(xvar, yvar, zvar)` scaled by `scale` (which may
   be passed either positionally or as a keyword argument).
-* `part = Rotate([part], [comp,] th, x, y, z)` +
-  `part = Rotate([part], [comp,] var, th, x, y, z)` +
+* `part = Rotate([part], [prefix,] th, x, y, z)` +
+  `part = Rotate([part], [prefix,] var, th, x, y, z)` +
   (Legacy aliases: `HalRotate`, `HalVectorRotate`.) +
   Rotates `part` around the axis `(x, y, z)` by angle `th` (in degrees),
   or by `th * var` when a variable multiplier `var` is given.
-* `part = RotateEuler([part], [comp,] x, y, z, order=123)` +
+* `part = RotateEuler([part], [prefix,] x, y, z, order=123)` +
   (Legacy alias: `HalRotateEuler`.) +
   Applies sequential Euler rotations `x`, `y`, `z` (in degrees) around
   axes `1` (X), `2` (Y), and `3` (Z) in the specified `order`.
-* `part = Scale([part], [comp,] x, y, z)` +
-  `part = Scale([part], [comp,] x, y, z, var)` +
+* `part = Scale([part], [prefix,] x, y, z)` +
+  `part = Scale([part], [prefix,] x, y, z, var)` +
   (Legacy alias: `HalScale`.) +
   Scales `part` along `(x, y, z)`, or scales by `(x * var, y * var,
   z * var)` when a variable multiplier `var` is given.
-* `part = Show([part], [comp,] const, var, scaleby_true=1, scaleby_false=0)` +
+* `part = Show([part], [prefix,] const, var, scaleby_true=1, scaleby_false=0)` +
   (Legacy alias: `HalShow`.) +
   Compares `var` against `const`. When `var == const`, `part` is scaled by
   `scaleby_true` (default `1`, visible); otherwise it is scaled by
   `scaleby_false` (default `0`, hidden).
+
+=== Prefix and Expression Syntax
+
+Any numeric parameter on a transform, primitive, or `Color` can be driven
+dynamically in three ways:
+
+* *Explicit prefix object + attribute name:* +
+  Pass a `hal.component`, `linuxcnc.stat`, `hal` module, or Python `dict`
+  as the prefix argument followed by pin or attribute names:
+** `Translate([part], c, "joint0", 1, 0, 0)` (reads `c["joint0"]`)
+** `Translate([part], s, "g5x_offset[0]", 1, 0, 0)` (reads `s.g5x_offset[0]`)
+* *Dot-notation strings (`"prefix.attr"`):* +
+  Omit the leading prefix object and reference any `hal.component`,
+  `linuxcnc.stat`, `hal`, or `dict` variable in scope directly by name:
+** `"c.joint0"` (reads `c["joint0"]`)
+** `"hal.spindle.0.speed"` (reads `hal.get_value("spindle.0.speed")`)
+** `"s.actual_position[2]"` (reads `s.actual_position[2]`, polled once per redraw)
+* *Math and conditional expressions (`"{prefix.attr}"`):* +
+  Wrap one or more `"prefix.attr"` tokens in curly braces `{...}` inside a
+  Python math or conditional expression. Hyphenated HAL pin names (such as
+  `"{c.pivot-z}"`) are supported directly:
+** `Translate([part], 0, 0, "{s.actual_position[2] - s.g5x_offset[2]}")`
+** `Rotate([part], "{sin(radians(c.angle)) * 45}", 0, 1, 0)`
+** `Show([part], 1, "{1 if s.tool_in_spindle > 0 else 0}")`
+** `Color([part], ["{1.0 if c.active else 0.2}", 0.2, 0.2, 1.0])`
 
 == Assembling the model.
 
@@ -299,27 +325,31 @@ model = Collection([base, saddle, head, carousel])
 
 == Other functions
 
-* `part = Color([colorspec], [part])` +
-  Sets the display color of the part. Note that unlike the other
-  functions the part definition comes second in this case. +
-  The colorspec consists of the three RGB values and an opacity.
-  For example [1,0,0,0.5] for a 50% opacity red.
+* `part = Color([part], [prefix,] [colorspec])` +
+  (Legacy swapped order `Color([colorspec], [part])` is also supported.) +
+  Sets the display color of the part. The `colorspec` consists of the
+  three RGB values and an optional opacity (default `1.0`), for example
+  `[1, 0, 0, 0.5]` for a 50% opacity red. Each channel may be a static
+  number, `"prefix.attr"`, or `"{prefix.attr}"` expression.
+* `part = Track([part], [prefix,] position, target, world)` +
+  Aligns `part` along the vector from `position` to `target` in `world`
+  space. `position` and `target` may each be a `Capture()` object or a
+  3-element `[x, y, z]` list containing static numbers, `"prefix.attr"`,
+  or `"{prefix.attr}"` expressions.
 * `myhud = Hud()` +
   Creates a heads-up display in the Vismach GUI to display such items as
   axis positions.
-////
-Need to play around with this to see how it works.
-////
 * `tooltip = Capture()` +
   Think of this as an invisible part that needs to be attached to the
   tooltip to track the position and orientation of the tool coordinate system.
   It is actually a transformation matrix that is constantly updated as the
-  model moves.
+  model moves. Calling `tooltip.world_pos(world)` returns its `[x, y, z]`
+  coordinates relative to `world` (or in model space if `world` is omitted).
 * `work = Capture()` +
   Same as above but attached to the work table to track the work coordinate
   system.
 * `main(model, tooltip, work, size=10, hud=0, rotation_vectors=None,
-  lat=0, lon=0)` +
+  lat=0, lon=0, function=None)` +
   This is the command that makes it all happen, creates the display etc.
 ** _model_ should be a collection that contains all the machine parts.
 ** _tooltip_ and _work_ need to be created by `Capture()`. Vismach needs
@@ -332,6 +362,10 @@ Need to play around with this to see how it works.
    initial viewpoint is rather unhelpfully from immediately overhead.
 ** _size_ sets the extent of the volume visualized in the initial view.
 ** _hud_ refers to a head-up display of axis positions.
+** _function_ is an optional zero-argument callback executed on each
+   periodic update cycle (after `linuxcnc.stat` polling and before
+   redrawing), useful for computing derived values into a Python `dict`
+   prefix.
 
 == Basic structure of a Vismach script.
 
@@ -360,5 +394,76 @@ model = Collection([base, saddle, head, carousel])
 #Start the visualization
 main(model, tooltip, work, 100, lat=-75, lon=215)
 ----
+
+== Dynamic Values and Expressions
+
+=== Custom Prefix Identifiers
+
+Prefix names are not restricted to `c` or `s`. Any valid Python variable
+name bound in the caller's scope to a `hal.component`, `linuxcnc.stat`,
+`hal` module, or `dict` can be used as a prefix:
+
+[source,python]
+----
+comp = hal.component("mygui")
+status = linuxcnc.stat()
+world = Capture()
+spindle_tip = Capture()
+cable = {"anchor_x": 0.0, "anchor_y": 0.0, "anchor_z": 100.0}
+
+def update_cable_anchor():
+    x, y, z = spindle_tip.world_pos(world)
+    cable["anchor_x"] = x
+    cable["anchor_y"] = y
+    cable["anchor_z"] = z + 50.0 + status.g5x_offset[2]
+
+# Orient a flexible hose or cable between the moving spindle tip and a derived anchor
+hose = Track(
+    [CylinderZ(0, 4, 100, 4)],
+    spindle_tip,
+    ["cable.anchor_x", "cable.anchor_y", "{cable.anchor_z + comp.slack}"],
+    world,
+)
+
+main(model, tooltip, work, 100, lat=-75, lon=215, function=update_cable_anchor)
+----
+
+Multiple prefix objects of the same or different types can be combined
+within a single expression. Passing `function=update_cable_anchor` to
+`main()` updates the `dict` values on every refresh cycle immediately
+before the scene is redrawn.
+
+[NOTE]
+====
+Any `linuxcnc.stat` instance referenced in a Vismach prefix or
+expression is automatically registered and polled once per refresh
+cycle before `function` runs. If a `linuxcnc.stat` instance is used
+*exclusively* inside your custom `function` callback (and not referenced
+in any Vismach part or transform), call `status.poll()` inside that
+function so its attributes stay current.
+====
+
+=== Expression Parsing and `stat` Polling
+
+String arguments containing `"prefix.attr"` tokens or `"{prefix.attr}"`
+expressions are compiled once when the model is constructed:
+
+* *Scope capture and compilation:* At initialization, Vismach captures
+  matching prefix objects (`hal.component`, `linuxcnc.stat`, `hal`, or
+  `dict`) from the caller's scope and compiles each expression into a
+  reusable bytecode object evaluated without Python built-ins. Standard
+  `math` functions (`sin`, `cos`, `tan`, `radians`, `degrees`, `sqrt`,
+  `hypot`, `abs`, `min`, `max`, `round`, `floor`, `ceil`, `pi`, etc.)
+  and conditional expressions (`a if cond else b`) are available inside
+  `{...}`.
+* *Hyphenated HAL pins:* Pin names containing hyphens (such as
+  `"{c.pivot-z}"`) are extracted as single `{...}` tokens before
+  compilation, so they are resolved as pin lookups rather than parsed as
+  subtraction.
+* *Once-per-frame `linuxcnc.stat` polling:* Any `linuxcnc.stat` object
+  referenced via a prefix or expression is registered automatically and
+  polled once at the start of each redraw cycle (`poll_all_stats()`),
+  avoiding redundant status polls across multiple model parts.
+
 
 // vim: set syntax=asciidoc:
