@@ -481,5 +481,29 @@ for attempt in range(3):
 else:
     error("could not get the machine into G55 to test the abort routine")
 
+# ---- an MDI sent right after an abort is read under the routine's G13.1 ---
+#
+# The routine's switch reaches motion after the abort; a G43.4 read before
+# it had landed took the interpreter for already on the primary kinematics
+# and left motion in identity.
+
+errors_before = errors
+for attempt in range(10):
+    mdi("G43.4 H1")
+    drain()
+    c.mdi("G12.1 P-1")
+    done(30)
+    drain()
+    mdi("G43.4 H1")
+    s.poll()
+    if 434 not in s.gcodes or kins_type() != 0:
+        error("G43.4 H1 after an abort: G43.4 %s, kinematics type %d"
+              % ("active" if 434 in s.gcodes else "off", kins_type()))
+        break
+if errors == errors_before:
+    print("G43.4 after an abort holds the primary kinematics")
+mdi("G49")
+mdi("G13.1")
+
 print("Exiting with %d errors" % errors)
 sys.exit(1 if errors else 0)
