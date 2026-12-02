@@ -1489,6 +1489,9 @@ static int emcTaskPlan(void)
 		    rtapi_strlcpy(cmd->command, static_cast<EMC_TASK_PLAN_EXECUTE*>(emcCommand)->command, sizeof(cmd->command));
                     mdi_execute_queue.append(std::move(cmd));
                     emcStatus->task.queuedMDIcommands = mdi_execute_queue.len();
+                    // not idle while an MDI waits its turn: the status
+                    // that echoes it must not read as done
+                    emcStatus->task.interpState = EMC_TASK_INTERP::READING;
                     retval = 0;
                 }
                 break;
