@@ -21,6 +21,8 @@ from OpenGL.GL import *
 from OpenGL.GLU import *
 from math import *
 import glnav
+import os
+import struct
 import inspect
 import operator
 import linuxcnc
@@ -1302,6 +1304,209 @@ class BoxCenteredXY(Box):
         return [-xw / 2.0, -yw / 2.0, 0, xw / 2.0, yw / 2.0, zw]
 
 
+def _mesh_source_stamp(filename, data):
+    """Returns a lightweight stamp for change detection on STL/OBJ sources."""
+    if data is None and filename is not None:
+        st = os.stat(filename)
+        return ("file", os.path.abspath(filename), st.st_mtime_ns, st.st_size)
+    if isinstance(data, (str, bytes)):
+        return ("data", data)
+    return ("data", tuple(data))
+
+def _compute_tri_normal(t):
+    dx1, dy1, dz1 = t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]
+    dx2, dy2, dz2 = t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]
+    return [dy1 * dz2 - dy2 * dz1, dz1 * dx2 - dz2 * dx1, dy1 * dx2 - dy2 * dx1]
+
+class _MeshBase:
+    """Shared base for reloadable STL and OBJ mesh loaders."""
+    def __init__(self, filename=None, data=None):
+        self._filename = filename
+        self._data = data
+        self._source_stamp = None
+        self.list = None
+        self._stale_list = None
+        self._reset_storage()
+        self.reload(filename, data, force=True)
+
+    def _reset_storage(self):
+        pass
+
+    def _read_lines(self, filename=None, data=None):
+        if data is None:
+            with open(filename, "r", encoding="utf-8", errors="replace") as f:
+                return f.readlines()
+        if isinstance(data, bytes):
+            return data.decode("utf-8", errors="replace").splitlines()
+        if isinstance(data, str):
+            return data.split("\n")
+        return data
+
+    def reload(self, filename=None, data=None, force=False):
+        """Reloads geometry only when the source file or data has changed (unless force=True)."""
+        if filename is not None:
+            self._filename = filename
+            self._data = None
+        elif data is not None:
+            self._data = data
+            self._filename = None
+
+        new_stamp = _mesh_source_stamp(self._filename, self._data)
+        if not force and new_stamp == self._source_stamp:
+            return False
+
+        self._load(self._filename, self._data)
+        self._source_stamp = new_stamp
+        if self.list is not None:
+            self._stale_list = self.list
+            self.list = None
+        return True
+
+    def draw(self):
+        if self._stale_list is not None:
+            glDeleteLists(self._stale_list, 1)
+            self._stale_list = None
+        if self.list is None:
+            # OpenGL isn't ready yet in __init__ so the display list
+            # is created during the first draw
+            new_list = glGenLists(1)
+            glNewList(new_list, GL_COMPILE)
+            try:
+                self._emit_gl()
+            finally:
+                glEndList()
+            self.list = new_list
+            self._reset_storage()
+        glCallList(self.list)
+
+
+class STL(_MeshBase):
+    """Loads both ASCII and Binary STL files or data buffers."""
+    def _reset_storage(self):
+        self.d = []
+
+    def _load(self, filename=None, data=None):
+        raw_bytes = None
+        if data is None and filename is not None:
+            with open(filename, "rb") as f:
+                raw_bytes = f.read()
+        elif isinstance(data, bytes):
+            raw_bytes = data
+
+        if raw_bytes is not None:
+            # Binary STL: 80-byte header + uint32 triangle count + 50 bytes per triangle
+            if len(raw_bytes) >= 84:
+                tri_count = struct.unpack("<I", raw_bytes[80:84])[0]
+                if 84 + tri_count * 50 == len(raw_bytes):
+                    d = []
+                    offset = 84
+                    for _ in range(tri_count):
+                        vals = struct.unpack("<12fH", raw_bytes[offset:offset + 50])
+                        offset += 50
+                        n = [vals[0], vals[1], vals[2]]
+                        t = [
+                            [vals[3], vals[4], vals[5]],
+                            [vals[6], vals[7], vals[8]],
+                            [vals[9], vals[10], vals[11]],
+                        ]
+                        if n == [0.0, 0.0, 0.0]:
+                            n = _compute_tri_normal(t)
+                        d.append((n, t))
+                    self.d = d
+                    return
+            lines = raw_bytes.decode("utf-8", errors="replace").splitlines()
+        else:
+            lines = self._read_lines(filename, data)
+
+        t = []
+        n = [0, 0, 0]
+        d = []
+        for line in lines:
+            if line.find("normal") != -1:
+                line = line.split()
+                x, y, z = list(map(float, line[-3:]))
+                n = [x, y, z]
+            elif line.find("vertex") != -1:
+                line = line.split()
+                x, y, z = list(map(float, line[-3:]))
+                t.append([x, y, z])
+                if len(t) == 3:
+                    if n == [0, 0, 0]:
+                        n = _compute_tri_normal(t)
+                    d.append((n, t))
+                    t = []
+                    n = [0, 0, 0]
+        self.d = d
+
+    def _emit_gl(self):
+        glBegin(GL_TRIANGLES)
+        for n, t in self.d:
+            glNormal3f(*n)
+            glVertex3f(*t[0])
+            glVertex3f(*t[1])
+            glVertex3f(*t[2])
+        glEnd()
+
+
+class OBJ(_MeshBase):
+    """Loads Wavefront OBJ files or data buffers (triangles, quads, and convex polygons)."""
+    def _reset_storage(self):
+        self.v = []
+        self.vn = []
+        self.f = []
+
+    def _load(self, filename=None, data=None):
+        lines = self._read_lines(filename, data)
+        self.v = v = []
+        self.vn = vn = []
+        self.f = f = []
+        for line in lines:
+            if line.startswith("#"):
+                continue
+            if line.startswith("vn"):
+                vn.append([float(w) for w in line.split()[1:]])
+            elif line.startswith("v "):
+                v.append([float(w) for w in line.split()[1:4]])
+            elif line.startswith("f "):
+                verts = self.parse_face(line)
+                # Fan-triangulate triangles, quads, and n-gon faces
+                for k in range(1, len(verts) - 1):
+                    f.append([verts[0], verts[k], verts[k + 1]])
+
+    def parse_int(self, i):
+        if i == '':
+            return None
+        return int(i)
+
+    def parse_slash(self, word):
+        return [self.parse_int(i) for i in word.split("/")]
+
+    def parse_face(self, line):
+        return [self.parse_slash(w) for w in line.split()[1:]]
+
+    def _emit_gl(self):
+        glPushAttrib(GL_ENABLE_BIT)
+        glDisable(GL_CULL_FACE)
+        glBegin(GL_TRIANGLES)
+        for face in self.f:
+            v0, v1, v2 = self.v[face[0][0] - 1], self.v[face[1][0] - 1], self.v[face[2][0] - 1]
+            face_n = _compute_tri_normal((v0, v1, v2))
+            for vert in face:
+                v = vert[0]
+                n = vert[2] if len(vert) >= 3 else None
+                if n:
+                    glNormal3f(*self.vn[n - 1])
+                else:
+                    glNormal3f(*face_n)
+                glVertex3f(*self.v[v - 1])
+        glEnd()
+        glPopAttrib()
+
+
+AsciiSTL = STL
+AsciiOBJ = OBJ
+
+
 # capture current transformation matrix
 # note that this transforms from the current coordinate system
 # to the viewport system, NOT to the world system
@@ -1326,6 +1531,77 @@ class Capture(object):
     def volume(self):
         return 0.0
 
+
+def _compile_hud_val(val, prefix_cache):
+    """Compiles a HUD value/condition into a zero-arg callable with legacy hal.get_value fallback."""
+    if not isinstance(val, str):
+        return lambda v=val: v
+    s = val.strip()
+    if "{" in s or "}" in s:
+        return _compile_arg(s, None, prefix_cache)
+    if "." in s and s.split(".", 1)[0] in prefix_cache:
+        return _resolve_token(s, None, prefix_cache)
+    return lambda p=s: hal.get_value(p)
+
+def _compile_hud_template(template, prefix_cache):
+    """Compiles a HUD text string with optional '{expr}' or '{expr:.3f}' placeholders."""
+    s = str(template)
+    if "{" not in s and "}" not in s:
+        return lambda text=s: text
+
+    fmt_parts, getters = [], []
+    i, n = 0, len(s)
+    while i < n:
+        open_idx = s.find("{", i)
+        if open_idx == -1:
+            fmt_parts.append(s[i:])
+            break
+        # Only treat '{{...}}' as escaped literal braces when closed by '}}'
+        if open_idx + 1 < n and s[open_idx + 1] == "{" and "}}" in s[open_idx + 2:]:
+            close_esc = s.find("}}", open_idx + 2)
+            fmt_parts.append(s[i:close_esc + 2])
+            i = close_esc + 2
+            continue
+
+        # Find matching closing '}' accounting for nested '{prefix.attr}' braces
+        brace_depth = 1
+        j = open_idx + 1
+        while j < n and brace_depth > 0:
+            if s[j] == "{":
+                brace_depth += 1
+            elif s[j] == "}":
+                brace_depth -= 1
+            j += 1
+        if brace_depth != 0:
+            raise SyntaxError("Vismach Error: Unmatched '{' in Hud string %r" % template)
+
+        close_idx = j - 1
+        fmt_parts.append(s[i:open_idx])
+        inner = s[open_idx + 1:close_idx].strip()
+
+        expr_part, spec_part, depth = inner, "", 0
+        for idx, ch in enumerate(inner):
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth = max(0, depth - 1)
+            elif ch == ":" and depth == 0:
+                expr_part = inner[:idx].strip()
+                spec_part = inner[idx:]
+                break
+
+        if not expr_part:
+            fmt_parts.append("{" + spec_part + "}")
+        else:
+            wrapped = expr_part if "{" in expr_part else "{%s}" % expr_part
+            getters.append(_compile_arg(wrapped, None, prefix_cache))
+            fmt_parts.append("{%d%s}" % (len(getters) - 1, spec_part))
+        i = close_idx + 1
+
+    fmt_str = "".join(fmt_parts)
+    if not getters:
+        return lambda f=fmt_str: f
+    return lambda f=fmt_str, gs=getters: f.format(*[g() for g in gs])
 
 # head up display - draws a semi-transparent text box.
 class Hud(object):
@@ -1359,25 +1635,31 @@ class Hud(object):
             self.hide_hud = False
             self.add_txt(string)
 
-        # displays a string, optionally a tag or list of tags can be assigned
+        # displays a string (supports '{prefix.attr}' expressions), optionally a tag or list of tags can be assigned
         def add_txt(self, string, tag=None):
-            self.hud_lines += [[str(string), None, tag]]
+            prefix_cache = _capture_caller_prefixes()
+            self.hud_lines += [[_compile_hud_template(string, prefix_cache), None, tag]]
 
-        # displays a formatted pin value (can be embedded in a string)
+        # displays a formatted pin or expression value (can be embedded in a string)
         def add_pin(self, string, pin=None, tag=None):
-            self.hud_lines += [[str(string), pin, tag]]
+            prefix_cache = _capture_caller_prefixes()
+            pin_fn = _compile_hud_val(pin, prefix_cache) if pin is not None else None
+            self.hud_lines += [[str(string), pin_fn, tag]]
 
-        # shows all lines with the specified tag if the pin value = val
+        # shows all lines with the specified tag if the pin/expression value = val
         def show_tag_if_same(self, tag, pin, val=True):
-            self.show_tags += [[tag, pin, val]]
+            prefix_cache = _capture_caller_prefixes()
+            self.show_tags += [[tag, _compile_hud_val(pin, prefix_cache), val]]
 
-        # shows all lines with a tag equal to the pin value + offset
+        # shows all lines with a tag equal to the pin/expression value + offset
         def show_tags_in_pin(self, pin, offs=0):
-            self.show_tags += [[pin, None, offs]]
+            prefix_cache = _capture_caller_prefixes()
+            self.show_tags += [[_compile_hud_val(pin, prefix_cache), None, offs]]
 
-        # hides the complete hud if the pin value is equal to val
+        # hides the complete hud if the pin/expression value is equal to val
         def hide_all(self, pin, val=True):
-            self.hide_alls += [[pin, val]]
+            prefix_cache = _capture_caller_prefixes()
+            self.hide_alls += [[_compile_hud_val(pin, prefix_cache), val]]
 
         # changes the hud color and transparency
         def set_hud_rgba(self, r, g, b, a):
@@ -1399,16 +1681,19 @@ class Hud(object):
             # check if hud should be hidden
             hide_hud_requested = False
             for a in self.hide_alls:
-                if hal.get_value(a[0]) == a[1]:
+                cur_val = a[0]() if callable(a[0]) else hal.get_value(a[0])
+                if cur_val == a[1]:
                     hide_hud_requested = True
             if not self.hide_hud and not hide_hud_requested:
                 # create list of all line tags to be shown
                 for b in self.show_tags:
                     tag = None
                     if b[1] == None: # _show_tags_in_pin
-                        tag = int(hal.get_value(b[0]) + b[2])
+                        raw_val = b[0]() if callable(b[0]) else hal.get_value(b[0])
+                        tag = int(raw_val + b[2])
                     else: # _show_tag_if_same
-                        if  hal.get_value(b[1]) == b[2]:
+                        cur_val = b[1]() if callable(b[1]) else hal.get_value(b[1])
+                        if cur_val == b[2]:
                             tag = b[0]
                     if not isinstance(tag, list):
                         tag = [tag]
@@ -1420,9 +1705,10 @@ class Hud(object):
                         c[2] = [c[2]]
                     if any(item in c[2] for item in show_list):
                         if c[1] == None: # _txt
-                            messages += [c[0]]
+                            messages += [c[0]() if callable(c[0]) else c[0]]
                         else: # _pin
-                            messages += [c[0].format(hal.get_value(c[1]))]
+                            val = c[1]() if callable(c[1]) else hal.get_value(c[1])
+                            messages += [c[0].format(val)]
                 drawtext = self.strs + messages
 
                 # draw head-up-display
@@ -1634,113 +1920,6 @@ class O(rs274.OpenGLTk.Opengl):
 
     def plotclear(self):
         del self.plotdata[:self.plotlen]
-
-
-class AsciiSTL:
-    def __init__(self, filename=None, data=None):
-        if data is None:
-            data = open(filename, "r")
-        elif isinstance(data, str):
-            data = data.split("\n")
-        self.list = None
-        t = []
-        n = [0,0,0]
-        self.d = d = []
-        for line in data:
-            if line.find("normal") != -1:
-                line = line.split()
-                x, y, z = list(map(float, line[-3:]))
-                n = [x,y,z] 
-            elif line.find("vertex") != -1:
-                line = line.split()
-                x, y, z = list(map(float, line[-3:]))
-                t.append([x,y,z])
-                if len(t) == 3:
-                    if n == [0,0,0]:
-                        dx1 = t[1][0] - t[0][0]
-                        dy1 = t[1][1] - t[0][1]
-                        dz1 = t[1][2] - t[0][2]
-                        dx2 = t[2][0] - t[0][0]
-                        dy2 = t[2][1] - t[0][1]
-                        dz2 = t[2][2] - t[0][2]
-                        n = [dy1*dz2 - dy2*dz1, dz1*dx2 - dz2*dx1, dy1*dx2 - dy2*dx1]
-                    d.append((n, t))
-                    t = []
-                    n = [0,0,0]
-
-    def draw(self):
-        if self.list is None:
-            # OpenGL isn't ready yet in __init__ so the display list
-            # is created during the first draw
-            self.list = glGenLists(1)
-            glNewList(self.list, GL_COMPILE)
-            glBegin(GL_TRIANGLES)
-            for n, t in self.d:
-                glNormal3f(*n)
-                glVertex3f(*t[0])
-                glVertex3f(*t[1])
-                glVertex3f(*t[2])
-            glEnd()
-            glEndList()
-            del self.d
-        glCallList(self.list)
-
-class AsciiOBJ:
-    def __init__(self, filename=None, data=None):
-        if data is None:
-            data = open(filename, "r")
-        elif isinstance(data, str):
-            data = data.split("\n")
-
-        self.v = v = []
-        self.vn = vn = []
-        self.f = f = []
-        for line in data:
-            if line.startswith("#"): continue
-            if line.startswith("vn"):
-                vn.append([float(w) for w in line.split()[1:]])
-            elif line.startswith("v"):
-                v.append([float(w) for w in line.split()[1:]])
-            elif line.startswith("f"):
-                f.append(self.parse_face(line))
-
-#        print v[:5]
-#        print vn[:5]
-#        print f[:5]
-
-        self.list = None
-
-
-    def parse_int(self, i):
-        if i == '': return None
-        return int(i)
-
-    def parse_slash(self, word):
-        return [self.parse_int(i) for i in word.split("/")]
-
-    def parse_face(self, line):
-        return [self.parse_slash(w) for w in line.split()[1:]]
-
-    def draw(self):
-        if self.list is None:
-            # OpenGL isn't ready yet in __init__ so the display list
-            # is created during the first draw
-            self.list = glGenLists(1)
-            glNewList(self.list, GL_COMPILE)
-            glDisable(GL_CULL_FACE)
-            glBegin(GL_TRIANGLES)
-            #print "obj", len(self.f)
-            for f in self.f:
-                for v, t, n in f:
-                    if n:
-                        glNormal3f(*self.vn[n-1])
-                    glVertex3f(*self.v[v-1])
-            glEnd()
-            glEndList()
-            del self.v
-            del self.vn
-            del self.f
-        glCallList(self.list)
 
 
 old_plotclear = False

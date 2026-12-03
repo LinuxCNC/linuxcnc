@@ -70,17 +70,26 @@ function tells loadusr it's ready.
 == Creating Parts
 
 It is probably easiest to create geometry in a CAD package and *import*
-into the model script with the `AsciiSTL()` or `AsciiOBJ()` functions.
+into the model script with the `STL()` or `OBJ()` functions.
 Both functions can take one of two named arguments, either a filename
 or raw data:
 
-* `part = AsciiSTL(filename="path/to/file.stl") +
-  part = AsciiSTL(data="solid part1 facet normal ....") +
-  part = AsciiOBJ(filename="path/to/file.obj") +
-  part = AsciiOBJ(data="v 0.123 0.234 0.345 1.0 ...")` +
+* `part = STL(filename="path/to/file.stl")` +
+  `part = STL(data="solid part1 facet normal ....")` +
+  (Legacy alias: `AsciiSTL`.) +
+  `part = OBJ(filename="path/to/file.obj")` +
+  `part = OBJ(data="v 0.123 0.234 0.345 ...")` +
+  (Legacy alias: `AsciiOBJ`.) +
   The parts will be created in the Vismach space in the same locations
   as they occupy in the STL or OBJ space. This means that it may be
-  possible to assemble the model in the CAD package.
+  possible to assemble the model in the CAD package. Both ASCII and
+  Binary STL files or `bytes` buffers are supported automatically, and
+  Wavefront OBJ files support triangles, quads, and convex polygons with
+  automatic face normals when `vn` normals are omitted. +
+  Both loaders provide a `.reload(filename=None, data=None, force=False)`
+  method to reload geometry from disk or new data at runtime whenever
+  the source file or buffer changes (pass `force=True` to force a
+  reload even if unchanged).
 
 Alternatively parts can be created inside the model script from a range
 of *shape primitives*. All primitives accept static numbers, an optional
@@ -297,6 +306,7 @@ head = Translate([head],c,"Z",0,0,0.1)
 # base
 base = AsciiSTL(filename="./base.stl")
 base = Color([0.5,0.5,0.5,1],[base])
+
 # mount head on it
 base = Collection([head, base])
 ----
@@ -343,8 +353,14 @@ model = Collection([base, saddle, head, carousel])
   3-element `[x, y, z]` list containing static numbers, `"prefix.attr"`,
   or `"{prefix.attr}"` expressions.
 * `myhud = Hud()` +
-  Creates a heads-up display in the Vismach GUI to display such items as
-  axis positions.
+  Creates a heads-up display in the Vismach GUI to display text, HAL
+  pins, `linuxcnc.stat` values, and `{prefix.attr}` expressions.
+  `myhud.add_txt("Z: {{s.actual_position[2]} - {s.g5x_offset[2]}:.3f}")`
+  evaluates embedded expressions (including math and conditionals) with
+  optional format specifiers on each redraw, and `add_pin`,
+  `show_tag_if_same`, `show_tags_in_pin`, and `hide_all` accept both
+  legacy HAL pin names and `"prefix.attr"` / `"{prefix.attr}"`
+  expressions.
 * `tooltip = Capture()` +
   Think of this as an invisible part that needs to be attached to the
   tooltip to track the position and orientation of the tool coordinate system.
@@ -367,7 +383,6 @@ model = Collection([base, saddle, head, carousel])
    the original viewpoint and it is advisable to do as the default
    initial viewpoint is rather unhelpfully from immediately overhead.
 ** _size_ sets the extent of the volume visualized in the initial view.
-** _hud_ refers to a head-up display of axis positions.
 ** _function_ is an optional zero-argument callback executed on each
    periodic update cycle (after `linuxcnc.stat` polling and before
    redrawing), useful for computing derived values into a Python `dict`
