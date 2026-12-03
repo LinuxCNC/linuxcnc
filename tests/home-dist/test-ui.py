@@ -172,6 +172,32 @@ if not wait_for(lambda: s.homed[0], 20.0):
 else:
     print("%-28s homed" % "working switch")
 
+# Home all: joint 0 (sequence 0), then the pair (sequence -1).  A joint
+# reads homing only while it homes itself.
+sets("j0swpos", pos(0) - 3.0)
+sets("j1swpos", pos(1) - 3.0)
+sets("j2swpos", pos(2) - 3.0)
+errors()
+c.home(-1)
+c.wait_complete()
+seen_pair = False
+t0 = time.time()
+while time.time() - t0 < 30.0:
+    homing = [hal.get_value("joint.%d.homing" % j) for j in range(3)]
+    if homing[1] and homing[2]:
+        seen_pair = True
+        if hal.get_value("joint.0.homing") and hal.get_value("joint.1.homing"):
+            fail("home all: joint 0 still reads homing while the pair homes")
+            break
+    if all(hal.get_value("joint.%d.homed" % j) for j in range(3)):
+        break
+    time.sleep(0.001)
+if not wait_for(lambda: all(s.homed[:3]), 5.0) or not seen_pair:
+    errors()
+    fail("home all: homed=%s, pair seen homing=%s" % (s.homed[:3], seen_pair))
+else:
+    print("%-28s homed" % "home all")
+
 c.state(linuxcnc.STATE_ESTOP)
 c.wait_complete()
 

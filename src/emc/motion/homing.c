@@ -628,19 +628,7 @@ static void base_write_homing_out_pins(int njoints)
     one_joint_home_data_t *addr;
     for (jno = 0; jno < njoints; jno++) {
         addr = &(joint_home_data->jhd[jno]);
-        if(!(hal_get_bool(addr->homing) && !H[jno].homing && homing_active)) {
-            // Prevent race condition.
-            // (See also emc/motion/control.c: update_status())
-            // The homing status variable turns false before homing_active state
-            // turns false. This means that a new homing command on a joint might
-            // fail due to the homing state machine being active while all joints
-            // already are in the 'not homing' state.
-            // Solution:
-            // Do not update the homing status when going from homing --> not homing
-            // and the state machine is still active. The homing status deassertion
-            // must be delayed until the state machine is done.
-            hal_set_bool(addr->homing, H[jno].homing);
-        }
+        hal_set_bool(addr->homing,     H[jno].homing);     // OUT
         hal_set_bool(addr->homed,      H[jno].homed);      // OUT
         hal_set_sint(addr->home_state, H[jno].home_state); // OUT
         // index_enable is a HAL_IO pin: the encoder driver also writes it
@@ -1627,10 +1615,35 @@ static int base_1joint_state_machine(int joint_num)
     return homing_flag;
 } // base_1joint_state_machine()
 
+/* Called after the joint state machines.  Move the sequence on in the
+   cycle its last joint finished, so homing_active drops together with
+   that joint's homing flag and a new home command is accepted as soon
+   as no joint reads homing. */
+static void update_homing_active(void)
+{
+    int jno;
+    if (sequence_state == HOME_SEQUENCE_WAIT_JOINTS) {
+        do_homing_sequence();   // group done => START_JOINTS
+        if (sequence_state == HOME_SEQUENCE_START_JOINTS) {
+            do_homing_sequence();   // next group started, or IDLE
+        }
+    }
+    for (jno = 0; jno < all_joints; jno++) {
+        if (!H[jno].joint_in_sequence)            { continue; }
+        if (!GET_JOINT_ACTIVE_FLAG(&joints[jno])) { continue; }
+        if (H[jno].home_state != HOME_IDLE) {
+            homing_active = 1;
+            return;
+        }
+    }
+    if (sequence_state == HOME_SEQUENCE_IDLE) {
+        homing_active = 0;
+    }
+}
+
 static bool base_do_homing(void)
 {
     int  joint_num;
-    int  homing_flag = 0;
     bool beginning_allhomed = get_allhomed();
 
     do_homing_sequence();
@@ -1639,16 +1652,9 @@ static bool base_do_homing(void)
         if (!H[joint_num].joint_in_sequence)            { continue; }
         if (!GET_JOINT_ACTIVE_FLAG(&joints[joint_num])) { continue; }
         // DEFAULT joint homing state machine:
-        homing_flag += base_1joint_state_machine(joint_num);
+        base_1joint_state_machine(joint_num);
     }
-    if ( homing_flag > 0 ) { /* one or more joint is homing */
-        homing_active = 1;
-    } else { /* is a homing sequence in progress? */
-        if (sequence_state == HOME_SEQUENCE_IDLE) {
-            /* no, single joint only, we're done */
-            homing_active = 0;
-        }
-    }
+    update_homing_active();
     // return 1 if homing completed this period
     if (!beginning_allhomed && get_allhomed()) {homing_active=0; return 1;}
     return 0;

@@ -964,14 +964,15 @@ static cmdResponseType setJointWaitHomed(connectionRecType &ctx)
 				if (!emcStatus->motion.joint[i].homed)
 					allhome = false;
 			}
-			if (allhome) {
+			if (allhome && !emcStatus->motion.homing_active) {
 				//replynl(ctx, fmt::format("JOINT_WAIT_HOMED finished in {:.3f} seconds", etime() - st));
 				// Wait one heartbeat to allow teleop to become set in the
 				// motion controller.
 				return doWaitHeartbeat(ctx, 1, WAIT_HEARTBEAT_TIMEOUT);
 			}
 		} else {
-			if (emcStatus->motion.joint[joint].homed && !emcStatus->motion.joint[joint].homing) {
+			if (emcStatus->motion.joint[joint].homed && !emcStatus->motion.joint[joint].homing
+			    && !emcStatus->motion.homing_active) {
 				//replynl(ctx, fmt::format("JOINT_WAIT_HOMED finished in {:.3f} seconds", etime() - st));
 				// Wait one heartbeat to allow teleop to become set in the
 				// motion controller.
