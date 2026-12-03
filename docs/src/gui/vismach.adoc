@@ -325,12 +325,18 @@ model = Collection([base, saddle, head, carousel])
 
 == Other functions
 
-* `part = Color([part], [prefix,] [colorspec])` +
-  (Legacy swapped order `Color([colorspec], [part])` is also supported.) +
-  Sets the display color of the part. The `colorspec` consists of the
-  three RGB values and an optional opacity (default `1.0`), for example
-  `[1, 0, 0, 0.5]` for a 50% opacity red. Each channel may be a static
-  number, `"prefix.attr"`, or `"{prefix.attr}"` expression.
+* `part = Color([part], [prefix,] [colorspec], glow=0)` +
+  (Legacy swapped order `Color([colorspec], [part])` is also supported as
+  opaque only, without transparency or `glow`.) +
+  Sets the display color and optional emissive glow of the part. The
+  `colorspec` consists of the three RGB values and an optional opacity
+  (default `1.0`), for example `[1, 0, 0, 0.5]` for a 50% opacity red.
+  When opacity is less than `1.0`, the part is automatically rendered in
+  a second translucent pass after opaque parts so internal components
+  remain visible (`0.0` fades the part out completely). `glow` (`0.0` to
+  `1.0`) controls self-illuminated emission (`GL_EMISSION`). Each color
+  channel and `glow` may be a static number, `"prefix.attr"`, or
+  `"{prefix.attr}"` expression.
 * `part = Track([part], [prefix,] position, target, world)` +
   Aligns `part` along the vector from `position` to `target` in `world`
   space. `position` and `target` may each be a `Capture()` object or a

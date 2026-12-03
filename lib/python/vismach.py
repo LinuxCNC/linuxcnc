@@ -27,6 +27,8 @@ import linuxcnc
 
 _registered_stats = []
 _stats_fresh = False
+_render_pass = "opaque"
+_has_transparent = False
 
 _EXPR_MATH = {
     "sin": sin, "cos": cos, "tan": tan,
@@ -203,6 +205,9 @@ class Collection(object):
     def _build_steps(self):
         steps = []
         for p in self.parts:
+            if isinstance(p, Color):
+                steps.append(p.traverse)
+                continue
             for name in ("apply", "capture", "draw", "traverse", "unapply"):
                 fn = getattr(p, name, None)
                 if fn is not None:
@@ -612,30 +617,65 @@ def _is_parts_list(obj):
 
 class Color(Collection, ArgsBase):
     """
+    Sets RGBA material color and optional emissive glow (0.0..1.0).
     Supports:
-      - Color(parts, color)
-      - Color(parts, prefix, color)
-      - Color(color, parts)  # legacy swapped order
+      - Color(parts, color[, glow])
+      - Color(parts, prefix, color[, glow])
+      - Color(color, parts)  # legacy swapped order (opaque only, no glow)
     """
-    def __init__(self, *args):
+    def __init__(self, *args, **kwargs):
         if not args:
-            raise TypeError("Color expects (parts, [prefix,] color) or (color, parts)")
+            raise TypeError("Color expects (parts, [prefix,] color[, glow]) or (color, parts)")
+        glow = kwargs.get("glow", 0.0)
         if _is_parts_list(args[0]):
             parts = args[0]
             comp, rest = _split_comp(args[1:])
-            if len(rest) != 1:
-                raise TypeError("Color expects (parts, [prefix,] color)")
-            color = rest[0]
+            if len(rest) == 1:
+                color = rest[0]
+            elif len(rest) == 2:
+                color, glow = rest
+            else:
+                raise TypeError("Color expects (parts, [prefix,] color[, glow])")
+            rgba = list(color) + ([1.0] if len(color) == 3 else [])
+            if len(rgba) != 4:
+                raise ValueError("Color specification must have 3 (RGB) or 4 (RGBA) channels")
         elif len(args) == 2 and _is_parts_list(args[1]):
-            color, parts, comp = args[0], args[1], None
+            if "glow" in kwargs:
+                raise TypeError("Legacy Color(color, parts) does not support glow")
+            color, parts, comp, glow = args[0], args[1], None, 0.0
+            if len(color) not in (3, 4):
+                raise ValueError("Color specification must have 3 (RGB) or 4 (RGBA) channels")
+            # Since GL_BLEND was off the legacy swapped order has always rendered opaque for any A
+            rgba = [color[0], color[1], color[2], 1.0]
         else:
-            raise TypeError("Color expects (parts, [prefix,] color) or (color, parts)")
+            raise TypeError("Color expects (parts, [prefix,] color[, glow]) or (color, parts)")
 
         self.parts = parts
-        rgba = list(color) + ([1.0] if len(color) == 3 else [])
-        if len(rgba) != 4:
-            raise ValueError("Color specification must have 3 (RGB) or 4 (RGBA) channels")
-        ArgsBase.__init__(self, comp, *rgba)
+        self.vol = 0
+        ArgsBase.__init__(self, comp, *(rgba + [glow]))
+
+    def traverse(self):
+        global _has_transparent
+        r, g, b, a, glow = self.coords()
+        is_transparent = a < 1.0
+        if _render_pass == "opaque":
+            if is_transparent:
+                _has_transparent = True
+                return
+        elif not is_transparent:
+            return
+        if a <= 0.0:
+            return
+
+        glPushAttrib(GL_LIGHTING_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE, [r, g, b, a])
+        if glow:
+            g_val = float(glow)
+            glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, [r * g_val, g * g_val, b * g_val, 1.0])
+        else:
+            glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, [0.0, 0.0, 0.0, 1.0])
+        Collection.traverse(self)
+        glPopAttrib()
 
     def apply(self):
         rgba = self.coords()
@@ -796,6 +836,8 @@ class Plane(ArgsBase):
             n = (zx, zy, zz)
             _apply_normal_or_basis((ox, oy, oz), n, (xx, xy, xz))
 
+        glPushAttrib(GL_ENABLE_BIT)
+        glDisable(GL_CULL_FACE)
         glBegin(GL_QUADS)
         glNormal3f(*n)
         glVertex3f(s, s, 0)
@@ -803,6 +845,7 @@ class Plane(ArgsBase):
         glVertex3f(-s, -s, 0)
         glVertex3f(s, -s, 0)
         glEnd()
+        glPopAttrib()
 
     def unapply(self):
         if self._mode != "origin":
@@ -1469,6 +1512,7 @@ class O(rs274.OpenGLTk.Opengl):
         glLightfv(GL_LIGHT0+1, GL_AMBIENT, (.0,.0,.0,0))
         glLightfv(GL_LIGHT0+1, GL_DIFFUSE, (.0,.0,.4,0))
         glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE, (1,1,1,0))
+        glMaterialfv(GL_FRONT_AND_BACK, GL_EMISSION, (0.0, 0.0, 0.0, 1.0))
         glDisable(GL_CULL_FACE)
         glEnable(GL_LIGHTING)
         glEnable(GL_LIGHT0)
@@ -1479,11 +1523,32 @@ class O(rs274.OpenGLTk.Opengl):
         glLoadIdentity()
 
     def redraw(self, *args):
-        global _stats_fresh
+        global _stats_fresh, _render_pass, _has_transparent
         if self.winfo_width() == 1: return
         poll_all_stats()
-        _stats_fresh = False
+
+        # Pass 1: Opaque geometry (also updates all Capture() transforms)
+        _render_pass = "opaque"
+        _has_transparent = False
+        glDepthMask(GL_TRUE)
+        glDisable(GL_BLEND)
         self.model.traverse()
+
+        # Pass 2: Translucent geometry (only if any alpha < 1.0 was seen)
+        if _has_transparent:
+            _render_pass = "transparent"
+            glEnable(GL_BLEND)
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+            glDepthMask(GL_FALSE)
+            glEnable(GL_CULL_FACE)
+            glCullFace(GL_BACK)
+            self.model.traverse()
+            glDisable(GL_CULL_FACE)
+            glDepthMask(GL_TRUE)
+            glDisable(GL_BLEND)
+
+        _render_pass = "opaque"
+        _stats_fresh = False
         # current coords: world
         # the matrices tool2view, work2view, and world2view
         # transform from tool/work/world coords to viewport coords
