@@ -2887,6 +2887,19 @@ STATIC int tcUpdateDistFromSCurveAccel(TC_STRUCT *const tc, double acc, double j
  * acceleration limits. The formula has been tweaked slightly to allow a
  * non-zero velocity at the instant the target is reached.
  */
+/**
+ * Distance of a jerk limited change between two speeds, from and to zero
+ * acceleration. The profile is symmetric, so it is the mean speed times
+ * its time.
+ */
+static double scurveSpeedChangeDist(double v0, double v1, double maxaccel, double maxjerk)
+{
+    double dv = fabs(v1 - v0);
+    double t = dv * maxjerk <= maxaccel * maxaccel ?
+        2.0 * sqrt(dv / maxjerk) : dv / maxaccel + maxaccel / maxjerk;
+    return 0.5 * (v0 + v1) * t;
+}
+
 int tpCalculateSCurveAccel(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_STRUCT const * const nexttc,
         double * const acc, double * const jerk, double * const vel_desired, double * const pos_error, int blend, double * const req_pos,
         int in_overlap)
@@ -2937,6 +2950,38 @@ int tpCalculateSCurveAccel(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_
     // Normal operation parameters
     double effective_max_vel = tc_target_vel;
     double effective_target_vel = tc_finalvel;
+    // speed the velocity control slows to: a stop, or the max velocity below
+    double velocity_control_target = 0.0;
+
+    /* Above the max velocity, after the feed override was lowered: Ruckig
+     * position control first brakes into the velocity limit at full jerk,
+     * arriving there still decelerating, and then has to undershoot and
+     * come back up. Over the rest of a short segment that takes going
+     * backwards, which min velocity 0 forbids, so the planning fails and
+     * the old trajectory runs on at the old speed to the end of the
+     * segment. Velocity control slows to the max velocity with zero
+     * acceleration instead; position control takes over from there.
+     *
+     * That is where slowing down to the final velocity fits in most of the
+     * distance left, so that position control can still reach it after.
+     * Where it does not, slowing down to the final velocity as fast as
+     * possible is the best there is: position control would fail and run
+     * the old trajectory on (or, right after velocity control, there is
+     * none and the segment falls back to a trapezoidal profile). */
+    if (!use_velocity_control && tc->currentvel > effective_max_vel + TP_VEL_EPSILON) {
+        double v_end = fmin(effective_target_vel, effective_max_vel);
+        // speeding up still: the speed and distance it takes to stop that
+        double a_up = fmax(tc->currentacc, 0.0);
+        double t_up = a_up / maxjerk;
+        double v_top = tc->currentvel + 0.5 * a_up * t_up;
+        double d_up = t_up * (tc->currentvel + a_up * t_up / 3.0);
+        use_velocity_control = true;
+        if (d_up + scurveSpeedChangeDist(v_top, v_end, maxaccel, maxjerk) <= 0.8 * dx) {
+            velocity_control_target = effective_max_vel;
+        } else {
+            velocity_control_target = v_end;
+        }
+    }
 
     // ========== Ruckig trajectory planning ==========
 
@@ -2987,7 +3032,7 @@ int tpCalculateSCurveAccel(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_
             // Check key parameters (velocity control mode: only check velocity/accel params)
             int param_changed = (fabs(tc->ruckig_last_maxaccel - maxaccel) > PARAM_EPSILON ||
                                 fabs(tc->ruckig_last_maxjerk - maxjerk) > PARAM_EPSILON ||
-                                fabs(tc->ruckig_last_final_vel - 0.0) > PARAM_EPSILON);
+                                fabs(tc->ruckig_last_final_vel - velocity_control_target) > PARAM_EPSILON);
 
             if (param_changed) {
                 need_replan = 1;
@@ -3002,8 +3047,8 @@ int tpCalculateSCurveAccel(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_
             int plan_result = ruckig_plan_velocity(tc->ruckig_planner,
                                                   replan_vel,    // current velocity
                                                   replan_acc,    // current acceleration
-                                                  0.0,           // target velocity (stop)
-                                                  0.0,           // target acceleration (stop)
+                                                  velocity_control_target, // target velocity
+                                                  0.0,           // target acceleration
                                                   0.0,           // min velocity (unidirectional)
                                                   maxaccel,      // max acceleration
                                                   maxjerk);      // max jerk
@@ -3038,7 +3083,7 @@ int tpCalculateSCurveAccel(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_
                 tc->ruckig_last_maxaccel = maxaccel;
                 tc->ruckig_last_maxjerk = maxjerk;
                 tc->ruckig_last_target_vel = 0.0;
-                tc->ruckig_last_final_vel = 0.0;
+                tc->ruckig_last_final_vel = velocity_control_target;
                 tc->ruckig_last_target_pos = 0.0;
                 tc->ruckig_last_use_velocity_control = 1;
                 tc->ruckig_last_req_pos = 0.0;
@@ -3090,6 +3135,29 @@ int tpCalculateSCurveAccel(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_
                                           effective_max_vel,     // max velocity
                                           maxaccel,              // max acceleration
                                           maxjerk);              // max jerk
+
+            /* After the feed override was raised the final velocity can be
+             * more than this segment has room to speed up to, and Ruckig
+             * finds no trajectory. Rather than going on at the old speed
+             * to the end of the segment, speed up to what there is room for
+             * and leave the rest to the next segment. */
+            if (plan_result != 0 && effective_target_vel > replan_vel
+                    && scurveSpeedChangeDist(replan_vel, effective_target_vel, maxaccel, maxjerk) > 0.9 * dx) {
+                double lo = replan_vel, hi = effective_target_vel;
+                int i;
+                for (i = 0; i < 30; i++) {
+                    double mid = 0.5 * (lo + hi);
+                    if (scurveSpeedChangeDist(replan_vel, mid, maxaccel, maxjerk) <= 0.9 * dx) {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                plan_result = ruckig_plan_position(tc->ruckig_planner,
+                                          replan_pos, replan_vel, replan_acc,
+                                          target_pos, lo, 0.0, 0.0,
+                                          effective_max_vel, maxaccel, maxjerk);
+            }
 
             if (plan_result != 0) {
                 if (tc->ruckig_planned) {
@@ -3167,6 +3235,10 @@ int tpCalculateSCurveAccel(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_
         return TP_SCURVE_ACCEL_ERROR;
     }
 
+    // end of the time this cycle queried; Ruckig holds the state at the end
+    // of its trajectory past that
+    double query_end = tc->ruckig_trajectory_time + tc->cycle_time;
+
     // Update trajectory time
     tc->ruckig_trajectory_time += tc->cycle_time;
 
@@ -3184,6 +3256,11 @@ int tpCalculateSCurveAccel(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_
         // Velocity control: compute displacement delta from cumulative Ruckig position
         double ruckig_original_pos = req_pos_value;
         double displacement_delta = req_pos_value - tc->ruckig_last_req_pos;
+        // past its end the velocity profile goes on at the speed it reached
+        // (zero for a stop, the max velocity after slowing down to it)
+        if (duration > 0.0 && query_end > duration) {
+            displacement_delta += (query_end - duration) * req_v;
+        }
         double disp_sign = (tcGetTarget(tc, TC_DIR_FORWARD) > tcGetTarget(tc, TC_DIR_REVERSE)) ? 1 : -1;
         req_pos_value = tc->progress + disp_sign * displacement_delta;
         tc->ruckig_last_req_pos = ruckig_original_pos;
