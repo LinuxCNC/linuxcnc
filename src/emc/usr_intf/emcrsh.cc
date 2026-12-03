@@ -1009,6 +1009,13 @@ static cmdResponseType setMachine(connectionRecType &ctx)
 			return rtError;
 		break;
 	}
+	// Task may be busy for a while before it gets to the command (the
+	// interpreter syncs the parameter file to disk on a state change) and
+	// its status, heartbeat included, stands still until then.
+	if (emcCommandWaitReceived()) {
+		errornl(ctx, fmt::format("Waiting for task to receive 'SET MACHINE {}' failed", onOff(machon)));
+		return rtError;
+	}
 	// Setting machine on/off takes a moment
 	// We need to wait for the motion controller to catch up
 	// and set/clear the motion enable flag internally.
@@ -1052,6 +1059,11 @@ static cmdResponseType setEStop(connectionRecType &ctx)
 		break;
 	}
 
+	// Task's status stands still until it has handled the command, see setMachine()
+	if (emcCommandWaitReceived()) {
+		errornl(ctx, fmt::format("Waiting for task to receive 'SET ESTOP {}' failed", onOff(estopon)));
+		return rtError;
+	}
 	// Setting/clearing ESTOP takes a moment
 	for(unsigned toc = 0; toc < WAIT_TASK_STATE_CHANGE_MAX; toc++) {
 		// Wait for the motion control to run
