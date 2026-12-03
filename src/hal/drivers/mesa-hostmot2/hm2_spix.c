@@ -726,6 +726,13 @@ fail:
 /*************************************************/
 void rtapi_app_exit(void)
 {
+	int i;
+	// hostmot2's side first, while the SPI is still open: it safes the board
+	// (watchdog), stops the smart-serial ports and frees its modules
+	for(i = 0; i < SPIX_MAX_BOARDS; i++) {
+		if(boards[i].port)
+			hm2_unregister(&boards[i].llio);
+	}
 	spix_cleanup();
 	hal_exit(comp_id);
 }
