@@ -2569,6 +2569,7 @@ static void update_status(void)
         emcmotStatus->homing_runs++;
     }
     emcmotStatus->homing_active = get_homing_is_active();
+    hal_set_bool(emcmot_hal_data->is_homing, emcmotStatus->homing_active);
 
     /*! \todo FIXME - the rest of this function is stuff that was apparently
        dropped in the initial move from emcmot.c to control.c.  I

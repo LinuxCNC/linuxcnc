@@ -136,6 +136,7 @@ typedef struct {
     hal_bool_t tp_reverse;	/* Set true if trajectory planner is running in reverse*/
     hal_bool_t motion_enabled;	/* RPI: motion enable for all joints */
     hal_bool_t is_all_homed;	/* RPI: TRUE if all active joints is homed */
+    hal_bool_t is_homing;	/* RPI: TRUE while a homing run is active */
     hal_bool_t in_position;	/* RPI: all joints are in position */
     hal_bool_t coord_mode;	/* RPA: TRUE if coord, FALSE if free */
     hal_bool_t teleop_mode;	/* RPA: TRUE if teleop mode */
