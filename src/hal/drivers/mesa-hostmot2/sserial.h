@@ -207,6 +207,9 @@ typedef struct {
     int doit_err_count;
     rtapi_s32 timer;
     bool ever_read;
+    // a process-data DoIt was issued since the port (re)started: until then
+    // the data registers hold the setup exchange's bytes, not process data
+    bool pd_ready;
 } hm2_sserial_instance_t;
 
 typedef struct {

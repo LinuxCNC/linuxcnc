@@ -1787,11 +1787,13 @@ void hm2_sserial_prepare_tram_write(hostmot2_t *hm2, long period){
                 HM2_DBG("Enabled Remotes tag = = %x\n", inst->tag);
                 hal_set_ui32(inst->fault_count, 0);
                 inst->doit_err_count = 0;
+                inst->pd_ready = false;
                 inst->timer = 2100000000;
                 hal_set_ui32(inst->state, 2);
                 break;
             case 2: // just transitioning to running
                 if (hm2_sserial_wait(hm2, inst, period) > 0) break;
+                inst->pd_ready = false;
                 hal_set_ui32(inst->state, 3);
                 break;
             case 3: // normal running
@@ -1800,6 +1802,8 @@ void hm2_sserial_prepare_tram_write(hostmot2_t *hm2, long period){
                     break;
                 }
                 hm2_sserial_write_pins(hm2, inst);
+                // the next read has a process-data transfer to read
+                inst->pd_ready = true;
                 break;
             case 4: // run to stop transition
                 *inst->command_reg_write = 0x800;
@@ -2015,8 +2019,15 @@ void hm2_sserial_process_tram_read(hostmot2_t *hm2, long period){
         hm2_sserial_instance_t *inst = &hm2->sserial.instance[i];
         inst->ever_read = true;
         if (hal_get_ui32(inst->state) != 3) continue ; // Only work on running instances
+        // no process-data DoIt yet since the start: the registers hold the
+        // setup exchange's bytes
+        if (!inst->pd_ready) continue;
+        // the previous DoIt not finished: a partial transfer
+        if (*inst->command_reg_read) continue;
         for (c = 0 ; c < inst->num_remotes ; c++ ) {
             hm2_sserial_remote_t *chan = &inst->remotes[c];
+            // only from a transfer that didn't fail, as the write side does
+            if (*inst->data_reg_read & (1 << chan->index)) continue;
             hm2_sserial_read_pins(chan);
         }
     }
