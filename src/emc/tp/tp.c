@@ -3205,6 +3205,17 @@ int tpCalculateSCurveAccel(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_
     int res = (req_a < 0.0 || (req_a == 0.0 && req_v < tc->currentvel)) ?
               TP_SCURVE_ACCEL_DECEL : TP_SCURVE_ACCEL_ACCEL;
 
+    /* DECEL becomes tc->on_final_decel, which lets a parabolic blend into
+     * the next segment start (tcIsBlending). Slowing down for a lower feed
+     * override far from the end is not the final deceleration: a blend
+     * started there runs the next segment while this one still has its
+     * whole length to go, and the path is offset by the next segment. Only
+     * within the distance it takes to stop is it the final one. */
+    if (res == TP_SCURVE_ACCEL_DECEL
+            && dx > 1.2 * stoppingDist(req_v, req_a, maxaccel, maxjerk) + req_v * tc->cycle_time) {
+        res = TP_SCURVE_ACCEL_ACCEL;
+    }
+
     return res;
 }
 
