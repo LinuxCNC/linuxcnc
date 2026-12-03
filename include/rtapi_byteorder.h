@@ -34,6 +34,21 @@
 #define RTAPI_BIG_ENDIAN (_BYTE_ORDER == _BIG_ENDIAN)
 #define RTAPI_LITTLE_ENDIAN (_BYTE_ORDER == _LITTLE_ENDIAN)
 #define RTAPI_FLOAT_BIG_ENDIAN (_FLOAT_WORD_ORDER == _BIG_ENDIAN)
+#elif defined(__APPLE__)
+/* Use compiler target byte order, independent of SDK header layout. */
+#if !defined(__BYTE_ORDER__) || !defined(__ORDER_BIG_ENDIAN__) || !defined(__ORDER_LITTLE_ENDIAN__)
+#error "Darwin compiler byte-order macros are unavailable"
+#elif __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__ && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "Unsupported Darwin byte order"
+#endif
+#define RTAPI_BIG_ENDIAN (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+#define RTAPI_LITTLE_ENDIAN (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+/* The arm64 and x86_64 Darwin ABIs use integer word order for doubles. */
+#if defined(__arm64__) || defined(__x86_64__)
+#define RTAPI_FLOAT_BIG_ENDIAN RTAPI_BIG_ENDIAN
+#else
+#error "Darwin floating-point word order is not verified for this architecture"
+#endif
 #else
 #include <endian.h>
 #define RTAPI_BIG_ENDIAN (__BYTE_ORDER == __BIG_ENDIAN)
