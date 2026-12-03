@@ -4186,6 +4186,58 @@ STATIC inline int tcSetSplitCycle(TC_STRUCT * const tc, double split_time,
  * then we flag the segment as "splitting", so that during the next cycle,
  * it handles the transition to the next segment.
  */
+/**
+ * Split time for the S-curve planner: when within the next cycle the
+ * segment reaches its end, from the motion it is actually making.
+ *
+ * The estimate below for the trapezoidal planner assumes the speed goes
+ * straight to the final velocity. Under the S-curve planner the speed
+ * changes over many cycles: after a feed override change the segment can
+ * end at a speed well away from the final velocity of the new override,
+ * and that estimate puts the end too early or too late in the cycle. The
+ * part of the cycle given to the next segment is then too short or too
+ * long, and the position steps by the difference, a one cycle dip or
+ * bump in the speed that is a jerk far above the limit.
+ *
+ * The motion keeps its current jerk for the rest of the cycle, which is
+ * what the profile does except where it changes phase within the cycle.
+ */
+STATIC int tpCheckEndConditionSCurve(TP_STRUCT const * const tp, TC_STRUCT * const tc, double dx)
+{
+    double v = tc->currentvel, a = tc->currentacc, j = tc->currentjerk;
+    double T = tp->cycleTime;
+#define SC_DIST(t) ((t) * (v + (t) * (a / 2.0 + (t) * j / 6.0)))
+#define SC_VEL(t) (v + (t) * (a + (t) * j / 2.0))
+    if (SC_DIST(T) < dx) {
+        // not reaching the end in the next cycle (or slowing to a stop
+        // short of it, which the profile does not do)
+        return TP_ERR_NO_ACTION;
+    }
+    /* first time the distance reaches dx: on [0, T] it rises while the
+     * speed is positive, bisection to well below a nanosecond */
+    double lo = 0.0, hi = T;
+    int i;
+    for (i = 0; i < 40; i++) {
+        double mid = 0.5 * (lo + hi);
+        if (SC_DIST(mid) < dx && SC_VEL(mid) > 0.0) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    double dt = hi;
+    double v_f = fmax(SC_VEL(dt), 0.0);
+#undef SC_DIST
+#undef SC_VEL
+    if (dt < TP_TIME_EPSILON) {
+        tc->progress = tcGetTarget(tc, tp->reverse_run);
+        tcSetSplitCycle(tc, 0.0, v_f);
+    } else {
+        tcSetSplitCycle(tc, dt, v_f);
+    }
+    return TP_ERR_OK;
+}
+
 STATIC int tpCheckEndCondition(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_STRUCT const * const nexttc, int in_overlap) {
 
     //Assume no split time unless we find otherwise
@@ -4213,6 +4265,10 @@ STATIC int tpCheckEndCondition(TP_STRUCT const * const tp, TC_STRUCT * const tc,
         return TP_ERR_NO_ACTION;
     }
 
+
+    if (GET_TRAJ_PLANNER_TYPE() == 1) {
+        return tpCheckEndConditionSCurve(tp, tc, dx);
+    }
 
     double v_f = tpGetRealFinalVel(tp, tc, nexttc);
     double v_avg = (tc->currentvel + v_f) / 2.0;
@@ -4332,14 +4388,19 @@ STATIC int tpHandleSplitCycle(TP_STRUCT * const tp, TC_STRUCT * const tc,
     switch (tc->term_cond) {
         case TC_TERM_COND_TANGENT:
             nexttc->cycle_time = tp->cycleTime - tc->cycle_time;
-            // In S-curve mode, use actual current velocity instead of expected term_vel
-            // S-curve can't change velocity instantly, term_vel is just desired value
+            // In S-curve mode the next segment takes over the motion as it
+            // is where this one ends, split time into the cycle: the speed
+            // tpCheckEndConditionSCurve found there and the acceleration the
+            // current jerk has brought it to. (Taking the state at the start
+            // of the cycle loses the speed change of the split time, a one
+            // cycle step in the acceleration.)
             if (GET_TRAJ_PLANNER_TYPE() == 1) {
-                nexttc->currentvel = tc->currentvel;
+                nexttc->currentvel = tc->term_vel;
                 // Inherit acceleration, but limit to nexttc's allowed range
                 // Important for line-to-arc transitions where arc has lower tangential accel
                 double maxacc_next = tcGetTangentialMaxAccel(nexttc);
-                nexttc->currentacc = saturate(tc->currentacc, maxacc_next);
+                nexttc->currentacc = saturate(tc->currentacc + tc->currentjerk * tc->cycle_time,
+                                              maxacc_next);
                 nexttc->currentjerk = tc->currentjerk;
                 tp_debug_print("Doing tangent split (S-curve): vel=%f, acc=%f (limited by %f), jerk=%f\n",
                               nexttc->currentvel, nexttc->currentacc, maxacc_next, nexttc->currentjerk);
