@@ -471,6 +471,7 @@ Suggestion: Split this in to an Error and a Status flag register..
 	double max_ferror;	/* max speed following error limit */
 	double backlash;	/* amount of backlash */
 	emcmot_comp_t comp;	/* leadscrew correction data */
+	int home_shared_limits;	/* limit input doubles as a shared home switch */
 
 	/* status info - changes regularly */
 	/* many of these need to be made available to higher levels */

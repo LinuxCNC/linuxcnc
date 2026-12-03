@@ -790,6 +790,10 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 	    if (joint == 0) {
 		break;
 	    }
+	    joint->home_shared_limits =
+	        (emcmotCommand->flags & HOME_IGNORE_LIMITS)
+	        && (emcmotCommand->flags & HOME_IS_SHARED)
+	        && !(emcmotCommand->flags & HOME_ABSOLUTE_ENCODER);
 	    set_joint_homing_params(joint_num,
 	                            emcmotCommand->offset,
 	                            emcmotCommand->home,

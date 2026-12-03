@@ -906,8 +906,15 @@ static void check_for_faults(void)
 	    /* check for hard limits */
 	    if ((GET_JOINT_PHL_FLAG(joint) && ! pos_limit_override ) ||
 		(GET_JOINT_NHL_FLAG(joint) && ! neg_limit_override )) {
-		/* joint is on limit switch, should we trip? */
-		if (get_homing(joint_num)) {
+		/* joint is on limit switch, should we trip?  Not while it
+		   homes, nor while another joint homes if its limit input is
+		   a shared home switch and it stands still: then only that
+		   switch can be pressed. */
+		if (get_homing(joint_num)
+		    || (joint->home_shared_limits
+		        && get_homing_is_active()
+		        && emcmotStatus->motion_state == EMCMOT_MOTION_FREE
+		        && !joint->free_tp.active)) {
 		    /* no, ignore limits */
 		} else {
 		    /* trip on limits */
