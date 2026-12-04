@@ -33,6 +33,194 @@ _stats_fresh = False
 _render_pass = "opaque"
 _has_transparent = False
 
+# ---------------------------------------------------------------------------
+# Pure-Python Column-Major 4x4 Matrix Stack & Camera Math (OpenGL 3.3 Core)
+# ---------------------------------------------------------------------------
+_IDENTITY_4X4 = (
+    1.0, 0.0, 0.0, 0.0,
+    0.0, 1.0, 0.0, 0.0,
+    0.0, 0.0, 1.0, 0.0,
+    0.0, 0.0, 0.0, 1.0,
+)
+_matrix_stack = [list(_IDENTITY_4X4)]
+_proj_matrix = list(_IDENTITY_4X4)
+_view_matrix = list(_IDENTITY_4X4)
+
+
+def _mat4_mul(a, b):
+    """Multiplies two column-major 16-element 4x4 matrices (a * b)."""
+    out = [0.0] * 16
+    for col in range(4):
+        c4 = col * 4
+        b0, b1, b2, b3 = b[c4], b[c4 + 1], b[c4 + 2], b[c4 + 3]
+        out[c4] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3
+        out[c4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3
+        out[c4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
+        out[c4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
+    return out
+
+
+def _mat4_to_rows(m):
+    """Converts a column-major 16-element list into legacy 4x4 row-of-columns format."""
+    return [
+        [m[0], m[1], m[2], m[3]],
+        [m[4], m[5], m[6], m[7]],
+        [m[8], m[9], m[10], m[11]],
+        [m[12], m[13], m[14], m[15]],
+    ]
+
+
+def _rows_to_mat4(rows):
+    """Converts a legacy 4x4 row-of-columns matrix into a column-major 16-element list."""
+    return [
+        rows[0][0], rows[0][1], rows[0][2], rows[0][3],
+        rows[1][0], rows[1][1], rows[1][2], rows[1][3],
+        rows[2][0], rows[2][1], rows[2][2], rows[2][3],
+        rows[3][0], rows[3][1], rows[3][2], rows[3][3],
+    ]
+
+
+def _mat4_perspective(fovy_deg, aspect, znear, zfar):
+    f = 1.0 / tan(radians(fovy_deg) * 0.5)
+    nf = 1.0 / (znear - zfar)
+    return [
+        f / aspect, 0.0, 0.0, 0.0,
+        0.0, f, 0.0, 0.0,
+        0.0, 0.0, (zfar + znear) * nf, -1.0,
+        0.0, 0.0, 2.0 * zfar * znear * nf, 0.0,
+    ]
+
+
+def _mat4_ortho(left, right, bottom, top, znear, zfar):
+    rl = 1.0 / (right - left)
+    tb = 1.0 / (top - bottom)
+    fn = 1.0 / (zfar - znear)
+    return [
+        2.0 * rl, 0.0, 0.0, 0.0,
+        0.0, 2.0 * tb, 0.0, 0.0,
+        0.0, 0.0, -2.0 * fn, 0.0,
+        -(right + left) * rl, -(top + bottom) * tb, -(zfar + znear) * fn, 1.0,
+    ]
+
+
+def _mat4_normal_3x3(mv):
+    """Computes the 9-element column-major inverse-transpose 3x3 normal matrix from MV."""
+    a00, a01, a02 = mv[0], mv[1], mv[2]
+    a10, a11, a12 = mv[4], mv[5], mv[6]
+    a20, a21, a22 = mv[8], mv[9], mv[10]
+
+    c00 = a11 * a22 - a12 * a21
+    c01 = -(a10 * a22 - a12 * a20)
+    c02 = a10 * a21 - a11 * a20
+
+    c10 = -(a01 * a22 - a02 * a21)
+    c11 = a00 * a22 - a02 * a20
+    c12 = -(a00 * a21 - a01 * a20)
+
+    c20 = a01 * a12 - a02 * a11
+    c21 = -(a00 * a12 - a02 * a10)
+    c22 = a00 * a11 - a01 * a10
+
+    det = a00 * c00 + a01 * c01 + a02 * c02
+    if abs(det) < 1e-12:
+        return (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+    inv_det = 1.0 / det
+    return (
+        c00 * inv_det, c01 * inv_det, c02 * inv_det,
+        c10 * inv_det, c11 * inv_det, c12 * inv_det,
+        c20 * inv_det, c21 * inv_det, c22 * inv_det,
+    )
+
+
+def _load_matrix(m):
+    _matrix_stack[-1] = list(m)
+
+
+def _push_matrix():
+    _matrix_stack.append(list(_matrix_stack[-1]))
+
+
+def _pop_matrix():
+    if len(_matrix_stack) > 1:
+        _matrix_stack.pop()
+
+
+def _current_matrix():
+    return _matrix_stack[-1]
+
+
+def _translate(x, y, z):
+    m = _matrix_stack[-1]
+    fx, fy, fz = float(x), float(y), float(z)
+    m[12] += m[0] * fx + m[4] * fy + m[8] * fz
+    m[13] += m[1] * fx + m[5] * fy + m[9] * fz
+    m[14] += m[2] * fx + m[6] * fy + m[10] * fz
+    m[15] += m[3] * fx + m[7] * fy + m[11] * fz
+
+
+def _scale(sx, sy, sz):
+    m = _matrix_stack[-1]
+    fx, fy, fz = float(sx), float(sy), float(sz)
+    m[0] *= fx; m[1] *= fx; m[2] *= fx; m[3] *= fx
+    m[4] *= fy; m[5] *= fy; m[6] *= fy; m[7] *= fy
+    m[8] *= fz; m[9] *= fz; m[10] *= fz; m[11] *= fz
+
+
+def _rotate(angle_deg, x, y, z):
+    if angle_deg == 0.0:
+        return
+    m = _matrix_stack[-1]
+    rad = radians(angle_deg)
+    c = cos(rad)
+    s = sin(rad)
+    if x == 1.0 and y == 0.0 and z == 0.0:
+        m4, m5, m6, m7 = m[4], m[5], m[6], m[7]
+        m8, m9, m10, m11 = m[8], m[9], m[10], m[11]
+        m[4] = m4 * c + m8 * s;   m[8] = m8 * c - m4 * s
+        m[5] = m5 * c + m9 * s;   m[9] = m9 * c - m5 * s
+        m[6] = m6 * c + m10 * s;  m[10] = m10 * c - m6 * s
+        m[7] = m7 * c + m11 * s;  m[11] = m11 * c - m7 * s
+        return
+    if x == 0.0 and y == 1.0 and z == 0.0:
+        m0, m1, m2, m3 = m[0], m[1], m[2], m[3]
+        m8, m9, m10, m11 = m[8], m[9], m[10], m[11]
+        m[0] = m0 * c - m8 * s;   m[8] = m0 * s + m8 * c
+        m[1] = m1 * c - m9 * s;   m[9] = m1 * s + m9 * c
+        m[2] = m2 * c - m10 * s;  m[10] = m2 * s + m10 * c
+        m[3] = m3 * c - m11 * s;  m[11] = m3 * s + m11 * c
+        return
+    if x == 0.0 and y == 0.0 and z == 1.0:
+        m0, m1, m2, m3 = m[0], m[1], m[2], m[3]
+        m4, m5, m6, m7 = m[4], m[5], m[6], m[7]
+        m[0] = m0 * c + m4 * s;   m[4] = m4 * c - m0 * s
+        m[1] = m1 * c + m5 * s;   m[5] = m5 * c - m1 * s
+        m[2] = m2 * c + m6 * s;   m[6] = m6 * c - m2 * s
+        m[3] = m3 * c + m7 * s;   m[7] = m7 * c - m3 * s
+        return
+
+    length = sqrt(x * x + y * y + z * z)
+    if length < 1e-12:
+        return
+    ux, uy, uz = x / length, y / length, z / length
+    omc = 1.0 - c
+    r = [
+        ux * ux * omc + c,      uy * ux * omc + uz * s, uz * ux * omc - uy * s, 0.0,
+        ux * uy * omc - uz * s, uy * uy * omc + c,      uz * uy * omc + ux * s, 0.0,
+        ux * uz * omc + uy * s, uy * uz * omc - ux * s, uz * uz * omc + c,      0.0,
+        0.0,                    0.0,                    0.0,                    1.0,
+    ]
+    _matrix_stack[-1] = _mat4_mul(m, r)
+
+
+def _mult_matrix(m):
+    _matrix_stack[-1] = _mat4_mul(_matrix_stack[-1], m)
+
+
+def _sync_gl_modelview():
+    """Uploads the current pure-Python modelview matrix to legacy GL (removed in Commit 3)."""
+    glMatrixMode(GL_MODELVIEW)
+    glLoadMatrixf((GLfloat * 16)(*_current_matrix()))
+
 _EXPR_MATH = {
     "sin": sin, "cos": cos, "tan": tan,
     "asin": asin, "acos": acos, "atan": atan, "atan2": atan2,
@@ -259,7 +447,6 @@ class Collection(object):
             vol = self.vol
         else:
             vol = sum(part.volume() for part in self.parts if hasattr(part, "volume"))
-        #print "Collection.volume", vol
         return vol
 
     # a collection consisting of overlapping parts will have an incorrect
@@ -343,11 +530,11 @@ class Translate(Collection, ArgsBase):
 
     def apply(self):
         v, x, y, z = self.coords()
-        glPushMatrix()
-        glTranslatef(x * v, y * v, z * v)
+        _push_matrix()
+        _translate(x * v, y * v, z * v)
 
     def unapply(self):
-        glPopMatrix()
+        _pop_matrix()
 
 
 class VectorTranslate(Collection, ArgsBase):
@@ -371,11 +558,11 @@ class VectorTranslate(Collection, ArgsBase):
 
     def apply(self):
         x, y, z, sc = self.coords()
-        glPushMatrix()
-        glTranslatef(sc * x, sc * y, sc * z)
+        _push_matrix()
+        _translate(sc * x, sc * y, sc * z)
 
     def unapply(self):
-        glPopMatrix()
+        _pop_matrix()
 
 
 HalTranslate = Translate
@@ -402,11 +589,11 @@ class Scale(Collection, ArgsBase):
 
     def apply(self):
         x, y, z, factor = self.coords()
-        glPushMatrix()
-        glScalef(x * factor, y * factor, z * factor)
+        _push_matrix()
+        _scale(x * factor, y * factor, z * factor)
 
     def unapply(self):
-        glPopMatrix()
+        _pop_matrix()
 
 HalScale = Scale
 
@@ -438,11 +625,11 @@ class Rotate(Collection, ArgsBase):
             th, x, y, z = self.get_values()
         else:
             var, th, x, y, z = self.coords()
-        glPushMatrix()
-        glRotatef(th * var, x, y, z)
+        _push_matrix()
+        _rotate(th * var, x, y, z)
 
     def unapply(self):
-        glPopMatrix()
+        _pop_matrix()
 
 HalRotate = Rotate
 HalVectorRotate = Rotate
@@ -480,16 +667,16 @@ class RotateEuler(Collection, ArgsBase):
     def apply(self):
         order, th1, th2, th3 = self.coords()
         order = int(order)
-        glPushMatrix()
+        _push_matrix()
         axes = _EULER_AXES.get(order)
         if axes is not None:
             a1, a2, a3 = axes
-            glRotatef(th1, *a1)
-            glRotatef(th2, *a2)
-            glRotatef(th3, *a3)
+            _rotate(th1, *a1)
+            _rotate(th2, *a2)
+            _rotate(th3, *a3)
 
     def unapply(self):
-        glPopMatrix()
+        _pop_matrix()
 
 HalRotateEuler = RotateEuler
 
@@ -515,15 +702,14 @@ class Show(Collection, ArgsBase):
 
     def apply(self):
         const, var, scaleby_true, scaleby_false = self.coords()
-        glPushMatrix()
+        _push_matrix()
         if const == var:
-            glScalef(scaleby_true, scaleby_true, scaleby_true)
+            _scale(scaleby_true, scaleby_true, scaleby_true)
         else:
-            glScalef(scaleby_false, scaleby_false, scaleby_false)
+            _scale(scaleby_false, scaleby_false, scaleby_false)
 
     def unapply(self):
-        glPopMatrix()
-
+        _pop_matrix()
 
 HalShow = Show
 
@@ -626,17 +812,17 @@ class Track(Collection, ArgsBase):
         dx, dy, dz = x2 - x1, y2 - y1, z2 - z1
         length = sqrt(dx * dx + dy * dy + dz * dz)
         if length < 1e-9:
-            glPushMatrix()
-            glTranslatef(x1, y1, z1)
+            _push_matrix()
+            _translate(x1, y1, z1)
             return
         axis = (1, 0, 0) if hypot(dx, dy) < 0.001 else self.cross((dx, dy, dz), (0, 0, 1))
         angle = -atan2(hypot(dx, dy), dz) * 180.0 / pi
-        glPushMatrix()
-        glTranslatef(x1, y1, z1)
-        glRotatef(angle, *axis)
+        _push_matrix()
+        _translate(x1, y1, z1)
+        _rotate(angle, *axis)
 
     def unapply(self):
-        glPopMatrix()
+        _pop_matrix()
 
 
 def _is_parts_list(obj):
@@ -680,7 +866,7 @@ class Color(Collection, ArgsBase):
             color, parts, comp, glow = args[0], args[1], None, 0.0
             if len(color) not in (3, 4):
                 raise ValueError("Color specification must have 3 (RGB) or 4 (RGBA) channels")
-            # Since GL_BLEND was off the legacy swapped order has always rendered opaque for any A
+            # Legacy swapped order has always rendered opaque for any A
             rgba = [color[0], color[1], color[2], 1.0]
         else:
             raise TypeError("Color expects (parts, [prefix,] color[, glow]) or (color, parts)")
@@ -737,13 +923,14 @@ class Line(ArgsBase):
     def draw(self):
         x1, y1, z1, x2, y2, z2, stretch, r = self.coords()
         length, angle, axis = self.polar([x2, y2, z2], stretch)
-        glPushMatrix()
-        glTranslate(x1, y1, z1)
-        glRotate(angle, *axis)
+        _push_matrix()
+        _translate(x1, y1, z1)
+        _rotate(angle, *axis)
+        _sync_gl_modelview()
         gluCylinder(self.q, r, r, length, 32, 1)
 
     def unapply(self):
-        glPopMatrix()
+        _pop_matrix()
 
 HalLine = Line
 
@@ -753,21 +940,21 @@ def _apply_normal_or_basis(origin, vec_z, vec_x=None):
     ox, oy, oz = origin
     if vec_x is None:
         _, angle, axis = _polar3(vec_z)
-        glPushMatrix()
-        glTranslate(ox, oy, oz)
-        glRotate(angle, *axis)
+        _push_matrix()
+        _translate(ox, oy, oz)
+        _rotate(angle, *axis)
     else:
         xx, xy, xz = vec_x
         zx, zy, zz = vec_z
         yx, yy, yz = _cross3(vec_z, vec_x)
-        m_t = [
-            [xx, xy, xz, 0],
-            [yx, yy, yz, 0],
-            [zx, zy, zz, 0],
-            [ox, oy, oz, 1],
+        m_col = [
+            xx, xy, xz, 0.0,
+            yx, yy, yz, 0.0,
+            zx, zy, zz, 0.0,
+            ox, oy, oz, 1.0,
         ]
-        glPushMatrix()
-        glMultMatrixf(m_t)
+        _push_matrix()
+        _mult_matrix(m_col)
 
 def _draw_grid_lines(s):
     s_int = int(s)
@@ -820,11 +1007,12 @@ class Grid(ArgsBase):
             ox, oy, oz, xx, xy, xz, zx, zy, zz, s = self.coords()
             _apply_normal_or_basis((ox, oy, oz), (zx, zy, zz), (xx, xy, xz))
 
+        _sync_gl_modelview()
         _draw_grid_lines(s)
 
     def unapply(self):
         if self._mode != "origin":
-            glPopMatrix()
+            _pop_matrix()
 
 
 HalGrid = Grid
@@ -874,6 +1062,7 @@ class Plane(ArgsBase):
             n = (zx, zy, zz)
             _apply_normal_or_basis((ox, oy, oz), n, (xx, xy, xz))
 
+        _sync_gl_modelview()
         glPushAttrib(GL_ENABLE_BIT)
         glDisable(GL_CULL_FACE)
         glBegin(GL_QUADS)
@@ -887,7 +1076,7 @@ class Plane(ArgsBase):
 
     def unapply(self):
         if self._mode != "origin":
-            glPopMatrix()
+            _pop_matrix()
 
 
 HalPlaneFromNormal = Plane
@@ -926,13 +1115,14 @@ class Coords(ArgsBase):
             raise TypeError("Coords expects 0-2, 6-8, or 9-11 arguments after optional comp")
 
     def draw_vector(self, r, stretch, color):
+        _sync_gl_modelview()
         glMaterialfv(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE, color)
         gluCylinder(self.q, r, r, 50 * stretch, 32, 1)
 
     def draw(self):
         if self._mode == "origin":
             stretch, r = self.coords()
-            glPushMatrix()
+            _push_matrix()
         elif self._mode == "normal":
             ox, oy, oz, zx, zy, zz, stretch, r = self.coords()
             _apply_normal_or_basis((ox, oy, oz), (zx, zy, zz))
@@ -942,14 +1132,14 @@ class Coords(ArgsBase):
 
         glPushAttrib(GL_LIGHTING_BIT)
         self.draw_vector(r, stretch, [0, 0, 1, 1])
-        glRotate(90, 0, 1, 0)
+        _rotate(90, 0, 1, 0)
         self.draw_vector(r, stretch, [1, 0, 0, 1])
-        glRotate(-90, 1, 0, 0)
+        _rotate(-90, 1, 0, 0)
         self.draw_vector(r, stretch, [0, 1, 0, 1])
         glPopAttrib()
 
     def unapply(self):
-        glPopMatrix()
+        _pop_matrix()
 
 
 HalCoordsFromNormalAndDirection = Coords
@@ -965,23 +1155,26 @@ class _CylinderAxis(ArgsBase):
             p1, p2 = p2, p1
             r1, r2 = r2, r1
 
-        glPushMatrix()
+        _push_matrix()
         if self._axis_rotation is not None:
-            glRotatef(*self._axis_rotation)
-        glTranslatef(0, 0, p1)
+            _rotate(*self._axis_rotation)
+        _translate(0, 0, p1)
+        _sync_gl_modelview()
         gluCylinder(self.q, r1, r2, p2 - p1, 32, 1)
 
         # Bottom cap
-        glRotatef(180, 1, 0, 0)
+        _rotate(180, 1, 0, 0)
+        _sync_gl_modelview()
         gluDisk(self.q, 0, r1, 32, 1)
-        glRotatef(180, 1, 0, 0)
+        _rotate(180, 1, 0, 0)
 
         # Top cap
-        glPushMatrix()
-        glTranslatef(0, 0, p2 - p1)
+        _push_matrix()
+        _translate(0, 0, p2 - p1)
+        _sync_gl_modelview()
         gluDisk(self.q, 0, r2, 32, 1)
-        glPopMatrix()
-        glPopMatrix()
+        _pop_matrix()
+        _pop_matrix()
 
     def volume(self):
         p1, r1, p2, r2 = self.coords()
@@ -1004,17 +1197,15 @@ class CylinderZ(_CylinderAxis):
 class Sphere(ArgsBase):
     def draw(self):
         x, y, z, r = self.coords()
-        # need to translate the whole thing to x,y,z
-        glPushMatrix()
-        glTranslatef(x,y,z)
-        # the sphere starts out at the origin
+        _push_matrix()
+        _translate(x, y, z)
+        _sync_gl_modelview()
         gluSphere(self.q, r, 32, 16)
-        glPopMatrix()
+        _pop_matrix()
 
     def volume(self):
         x, y, z, r = self.coords()
         vol = 1.3333333*3.1415927*r*r*r
-        #print "Sphere.volume", vol
         return vol
 
 
@@ -1022,6 +1213,7 @@ class Sphere(ArgsBase):
 # specify the corners Z values for each side
 class TriangleXY(ArgsBase):
     def draw(self):
+        _sync_gl_modelview()
         x1, y1, x2, y2, x3, y3, z1, z2 = self.coords()
         x12 = x1-x2
         y12 = y1-y2
@@ -1092,7 +1284,6 @@ class TriangleXY(ArgsBase):
         area = 0.5*abs(x2*y3 - x3*y2)
         thk = abs(z1-z2)
         vol = area*thk
-        #print "TriangleXY.volume = area * thickness)",vol, area, thk
         return vol
 
 # triangular plate in XZ plane
@@ -1102,16 +1293,15 @@ class TriangleXZ(TriangleXY):
         return x1, z1, x2, z2, x3, z3, -y1, -y2
     
     def draw(self):
-        glPushMatrix()
-        glRotatef(90,1,0,0)
+        _push_matrix()
+        _rotate(90,1,0,0)
         # create the triangle in XY plane
         TriangleXY.draw(self)
         # bottom cap
-        glPopMatrix()
+        _pop_matrix()
 
     def volume(self):
         vol = TriangleXY.volume(self)
-        #print " TriangleXZ.volume",vol
         return vol
 
 # triangular plate in YZ plane
@@ -1121,21 +1311,21 @@ class TriangleYZ(TriangleXY):
         return z1, y1, z2, y2, z3, y3, -x1, -x2
     
     def draw(self):
-        glPushMatrix()
-        glRotatef(90,0,-1,0)
+        _push_matrix()
+        _rotate(90,0,-1,0)
         # create the triangle in XY plane
         TriangleXY.draw(self)
         # bottom cap
-        glPopMatrix()
+        _pop_matrix()
 
     def volume(self):
         vol = TriangleXY.volume(self)
-        #print " TriangleYZ.volume",vol
         return vol
 
 
 class ArcX(ArgsBase):
     def draw(self):
+        _sync_gl_modelview()
         x1, x2, r1, r2, a1, a2, steps = self.coords()
         if x1 > x2:
             tmp = x1
@@ -1236,7 +1426,6 @@ class ArcX(ArgsBase):
         angle = a2 - a1
         area = (angle/360.0)*pi*(r2*r2-r1*r1)
         vol = area * height
-        #print "Arc.volume = angle * area * height",vol, angle, area, height
         return vol
         
 
@@ -1245,6 +1434,7 @@ class ArcX(ArgsBase):
 # six coordinate version - specify each side of the box
 class Box(ArgsBase):
     def draw(self):
+        _sync_gl_modelview()
         x1, y1, z1, x2, y2, z2 = self.coords()
         if x1 > x2:
             tmp = x1
@@ -1301,7 +1491,6 @@ class Box(ArgsBase):
     def volume(self):
         x1, y1, z1, x2, y2, z2 = self.coords()
         vol = abs((x1-x2)*(y1-y2)*(z1-z2))
-        #print "Box.volume", vol
         return vol
 
 
@@ -1427,6 +1616,7 @@ class _MeshBase:
 
     def draw(self):
         self.sync_dynamic()
+        _sync_gl_modelview()
         if self._stale_list is not None:
             glDeleteLists(self._stale_list, 1)
             self._stale_list = None
@@ -1579,15 +1769,10 @@ AsciiOBJ = OBJ
 # to the viewport system, NOT to the world system
 class Capture(object):
     def __init__(self):
-        self.t = [
-            [1.0, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ]
+        self.t = _mat4_to_rows(_IDENTITY_4X4)
 
     def capture(self):
-        self.t = glGetDoublev(GL_MODELVIEW_MATRIX)
+        self.t = _mat4_to_rows(_current_matrix())
 
     def world_pos(self, world=None):
         if world is not None:
@@ -1597,7 +1782,6 @@ class Capture(object):
 
     def volume(self):
         return 0.0
-
 
 def _compile_hud_val(val, prefix_cache):
     """Compiles a HUD value/condition into a zero-arg callable with legacy hal.get_value fallback."""
@@ -1790,7 +1974,7 @@ class Hud(object):
                 if not self.fontbase:
                         self.fontbase = int(self.app.loadbitmapfont("9x15"))
                 char_width, char_height = 9, 15
-                xmargin,ymargin = 5,5
+                xmargin, ymargin = 5, 5
                 ypos = float(self.app.winfo_height())
 
                 glOrtho(0.0, self.app.winfo_width(), 0.0, ypos, -1.0, 1.0)
@@ -1848,9 +2032,6 @@ class O(rs274.OpenGLTk.Opengl):
     def __init__(self, *args, **kw):
         rs274.OpenGLTk.Opengl.__init__(self, *args, **kw)
         self.r_back = self.g_back = self.b_back = 0
-        #self.q1 = gluNewQuadric()
-        #self.q2 = gluNewQuadric()
-        #self.q3 = gluNewQuadric()
         self.plotdata = []
         self.plotlen = 16000
         #does not show HUD by default
@@ -1879,6 +2060,8 @@ class O(rs274.OpenGLTk.Opengl):
         global _stats_fresh, _render_pass, _has_transparent
         if self.winfo_width() == 1: return
         poll_all_stats()
+        cam_mv = glGetFloatv(GL_MODELVIEW_MATRIX)
+        _load_matrix([float(v) for row in cam_mv for v in row])
 
         # Pass 1: Opaque geometry (also updates all Capture() transforms)
         _render_pass = "opaque"
@@ -1928,40 +2111,18 @@ class O(rs274.OpenGLTk.Opengl):
         # wx, wy, wz are the values to use for backplot
         # so we save them in a buffer
         if len(self.plotdata) == self.plotlen:
-            del self.plotdata[:self.plotlen / 10]
+            del self.plotdata[:self.plotlen // 10]
         point = [ wx, wy, wz ]
         if not self.plotdata or point != self.plotdata[-1]:
             self.plotdata.append(point)
 
-        # now lets draw something in the tool coordinate system
-        #glPushMatrix()
-        # matrixes take effect in reverse order, so the next
-        # two lines do "tool -> view -> world"
-        #glMultMatrixd(view2world)
-        #glMultMatrixd(self.tool2view.t)
-
-        # do drawing here
-        # cylinder normally goes to +Z, we want it down
-        #glTranslatef(0,0,-60)
-        #gluCylinder(self.q1, 20, 20, 60, 32, 16)
-
-        # back to world coords
-        #glPopMatrix()
-        
-        
         # we can also draw in the work coord system
-        glPushMatrix()
+        _push_matrix()
         # "work -> view -> world"
-        glMultMatrixd(view2world)
-        glMultMatrixd(self.work2view.t)
-        # now we can draw in work coords, and whatever we draw
-        # will move with the work, (if the work is attached to
-        # a table or indexer or something that moves with
-        # respect to the world
+        _mult_matrix(_rows_to_mat4(view2world))
+        _mult_matrix(_rows_to_mat4(self.work2view.t))
+        _sync_gl_modelview()
 
-        # just a test object, sitting on the table
-        #gluCylinder(self.q2, 40, 20, 60, 32, 16)
-        
         #draw head up display
         if(hasattr(self.hud, "draw")):
                 self.hud.draw()
@@ -1983,7 +2144,7 @@ class O(rs274.OpenGLTk.Opengl):
         glDepthFunc(GL_LESS)
 
         # back to world again
-        glPopMatrix()
+        _pop_matrix()
 
     def plotclear(self):
         del self.plotdata[:self.plotlen]
