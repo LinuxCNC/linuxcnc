@@ -39,8 +39,7 @@ $(call TOOBJSDEPS, $(LIBRS274SRCS)) : EXTRAFLAGS+=-fPIC $(BOOST_DEBUG_FLAGS)
 $(call TOOBJSDEPS, emc/rs274ngc/pyinterp1.cc emc/rs274ngc/pyparamclass.cc emc/rs274ngc/pyinterp1.cc emc/rs274ngc/pyblock.cc emc/rs274ngc/pyarrays.cc emc/rs274ngc/interpmodule.cc): EXTRAFLAGS += $(SILENCE_BOOST_INTERNAL_DIAGNOSTICS_FLAGS)
 
 # Opt in before any header pulls in the Darwin SDK's <math.h>.
-RS274_CXX_TARGET := $(shell $(CXX) $(CXXFLAGS) $(CPPFLAGS) -dumpmachine)
-ifneq ($(filter darwin% macos%,$(subst -, ,$(RS274_CXX_TARGET))),)
+ifneq ($(filter darwin% macos%,$(HOST_OS)),)
 $(call TOOBJSDEPS, $(LIBRS274SRCS)) : EXTRAFLAGS += -D__MATH_LONG_DOUBLE_CONSTANTS
 endif
 
