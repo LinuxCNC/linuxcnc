@@ -34,6 +34,17 @@
 #define RTAPI_BIG_ENDIAN (_BYTE_ORDER == _BIG_ENDIAN)
 #define RTAPI_LITTLE_ENDIAN (_BYTE_ORDER == _LITTLE_ENDIAN)
 #define RTAPI_FLOAT_BIG_ENDIAN (_FLOAT_WORD_ORDER == _BIG_ENDIAN)
+#elif defined(__APPLE__)
+/* Use compiler target byte order, independent of SDK header layout. */
+#if !defined(__BYTE_ORDER__) || !defined(__ORDER_BIG_ENDIAN__) || !defined(__ORDER_LITTLE_ENDIAN__)
+#error "Darwin compiler byte-order macros are unavailable"
+#elif __BYTE_ORDER__ != __ORDER_BIG_ENDIAN__ && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error "Unsupported Darwin byte order"
+#endif
+#define RTAPI_BIG_ENDIAN (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+#define RTAPI_LITTLE_ENDIAN (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+// untested, but we would know if a platform has inconsistent endianesses
+#define RTAPI_FLOAT_BIG_ENDIAN RTAPI_BIG_ENDIAN
 #else
 #include <endian.h>
 #define RTAPI_BIG_ENDIAN (__BYTE_ORDER == __BIG_ENDIAN)
