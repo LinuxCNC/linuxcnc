@@ -1436,10 +1436,19 @@ AC_SEARCH_LIBS(dlopen, [c dl], [
 AC_SUBST([LIBDL])
 LIBS=$LIBS_hold
 
-AC_SEARCH_LIBS(clock_nanosleep, [rt], [
+# Check each clock function with only the default libraries first.
+LIBS_hold=$LIBS
+LIBS=
+AC_SEARCH_LIBS([clock_gettime], [rt])
+CLOCK_LIBS=$LIBS
+LIBS=
+AC_SEARCH_LIBS([clock_nanosleep], [rt], [
     AC_DEFINE([HAVE_CLOCK_NANOSLEEP], 1,
         [Define to 1 if clock_nanosleep is available (in -lc or -lrt)])
 ])
+AS_IF([test -n "$LIBS"], [CLOCK_LIBS=$LIBS])
+LIBS=$LIBS_hold
+AC_SUBST([CLOCK_LIBS])
 
 AH_BOTTOM(#endif
 )
