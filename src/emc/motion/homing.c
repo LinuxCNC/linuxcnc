@@ -72,6 +72,7 @@ typedef enum {
 
 static home_sequence_state_t sequence_state;
 static int  current_sequence = 0;
+static bool home_all_run;            // the running sequence is a Home All
 static bool homing_active;
 
 /* internal states for homing */
@@ -127,6 +128,7 @@ typedef struct {
   int          home_sequence;        // intfc, updateable
   bool         volatile_home;        // intfc
   bool         home_is_synchronized;
+  bool         sync_now;             // its synchronized group is in step
   bool         moved;                // a move was started in this homing
   double       move_start;           // pos_cmd when the current move began
   double       move_dist;            // its HOME_*_DIST bound, 0 = unbounded
@@ -346,6 +348,43 @@ static void do_home_all(void)
     }
 } // do_home_all()
 
+/* Start 'jno', and the joints synchronized with it, while other joints
+   are homing.  They run next to the running joints, outside the
+   sequence.  Not during a Home All, whose sequence decides the order. */
+static void join_homing(int jno)
+{
+    int jj;
+    bool group;
+    if (home_all_run && sequence_state != HOME_SEQUENCE_IDLE) {
+        rtapi_print_msg(RTAPI_MSG_ERR,
+            _("Homing not possible until current homing process is finished.\n"));
+        return;
+    }
+    for (jj = 0; jj < all_joints; jj++) {
+        group = (jj == jno)
+             || (   H[jno].home_sequence < 0
+                 && ABS(H[jj].home_sequence) == ABS(H[jno].home_sequence));
+        if (group && H[jj].joint_in_sequence && H[jj].home_state != HOME_IDLE) {
+            rtapi_print_msg(RTAPI_MSG_ERR,
+                _("Homing not possible until current homing process is finished.\n"));
+            return;
+        }
+    }
+    for (jj = 0; jj < all_joints; jj++) {
+        group = (jj == jno)
+             || (   H[jno].home_sequence < 0
+                 && ABS(H[jj].home_sequence) == ABS(H[jno].home_sequence));
+        if (!group) {continue;}
+        if (H[jno].home_sequence < 0) {
+            H[jj].home_sequence = H[jno].home_sequence;
+        }
+        joints[jj].free_tp.enable = 0;
+        H[jj].joint_in_sequence = 1;
+        H[jj].home_state = HOME_START;
+    }
+    homing_active = 1;
+} // join_homing()
+
 static void do_home_one_joint(int jno)
 {
     //NOTE: if H[jno].home_sequence neg, home all joints in sequence
@@ -480,6 +519,9 @@ static void do_homing_sequence(void)
             }
             sequence_is_set  = 1;
             current_sequence = 0;
+            home_all_run = 1;
+        } else {
+            home_all_run = 0;
         }
         /* Initializations */
         for(i=0; i < all_joints; i++) {
@@ -554,9 +596,14 @@ static void do_homing_sequence(void)
             }
         }
         if(!seen) {
-            /* all joints at this step have finished, move on to next step */
-            current_sequence++;
-            sequence_state = HOME_SEQUENCE_START_JOINTS;
+            if (home_all_run) {
+                /* all joints at this step have finished, move on to next step */
+                current_sequence++;
+                sequence_state = HOME_SEQUENCE_START_JOINTS;
+            } else {
+                /* a single joint or synchronized group: done */
+                sequence_state = HOME_SEQUENCE_IDLE;
+            }
         }
         break;
 
@@ -645,6 +692,15 @@ static void base_write_homing_out_pins(int njoints)
 }
 
 static void base_do_home_joint(int jno) {
+    if (homing_active) {
+        if (jno == -1) {
+            rtapi_print_msg(RTAPI_MSG_ERR,
+                _("Homing not possible until current homing process is finished.\n"));
+        } else {
+            join_homing(jno);
+        }
+        return;
+    }
     if (jno == -1) {
         H[0].homed = 0; // ensure at least one unhomed
         do_home_all();
@@ -791,25 +847,31 @@ static bool base_get_homing_at_index_search_wait(int jno) {
     return H[jno].home_state == HOME_INDEX_SEARCH_WAIT ? 1 : 0;
 }
 
-static bool sync_now = 0;
-static void sync_reset(void) { sync_now=0; return; }
+// a joint of the same synchronized group
+static bool same_group(int joint_num, int jno)
+{
+    if (!H[jno].joint_in_sequence)                        {return 0;}
+    if (H[jno].home_sequence >= 0)                        {return 0;}
+    if (ABS(H[jno].home_sequence) != ABS(H[joint_num].home_sequence)) {return 0;}
+    if (H[jno].home_flags & HOME_ABSOLUTE_ENCODER)        {return 0;}
+    return 1;
+}
 
 static bool sync_ready(int joint_num)
 {
-    // defer a move until all joints in sequence are at current state
-    if  (   ( ABS(H[joint_num].home_sequence) == current_sequence)
-         && !sync_now) {
-        int jno;
-        for (jno = 0; jno < all_joints; jno++) {
-            if (!H[jno].joint_in_sequence)                     {continue;}
-            if (ABS(H[jno].home_sequence) != current_sequence) {continue;}
-            if (H[jno].home_flags &  HOME_ABSOLUTE_ENCODER)    {continue;}
-            if (H[jno].home_state != H[joint_num].home_state) {
-                sync_now = 0; return 0; // not ready
-            }
+    // defer a move until all joints of the group are at current state
+    int jno;
+    if (H[joint_num].sync_now) {return 1;}
+    for (jno = 0; jno < all_joints; jno++) {
+        if (!same_group(joint_num, jno)) {continue;}
+        if (H[jno].home_state != H[joint_num].home_state) {
+            return 0; // not ready
         }
-        sync_now = 1;
     }
+    for (jno = 0; jno < all_joints; jno++) {
+        if (same_group(joint_num, jno)) {H[jno].sync_now = 1;}
+    }
+    H[joint_num].sync_now = 1;
     return 1; // ready
 } // sync_ready()
 
@@ -822,11 +884,7 @@ static bool sync_ready(int joint_num)
 static bool sync_partner(int joint_num, int jno)
 {
     if (jno == joint_num)                                 {return 0;}
-    if (!H[jno].joint_in_sequence)                        {return 0;}
-    if (ABS(H[jno].home_sequence) != current_sequence)    {return 0;}
-    if (ABS(H[joint_num].home_sequence) != current_sequence) {return 0;}
-    if (H[jno].home_flags & HOME_ABSOLUTE_ENCODER)        {return 0;}
-    return 1;
+    return same_group(joint_num, jno);
 }
 
 // a partner sits on its switch before having searched for it
@@ -926,7 +984,7 @@ static int base_1joint_state_machine(int joint_num)
                 H[joint_num].homed = 0;
             }
             joint->free_tp.enable = 0;    /* stop any existing motion */
-            sync_reset();                 /* stop any interrupted/canceled sync */
+            H[joint_num].sync_now = 0;    /* stop any interrupted/canceled sync */
             H[joint_num].pause_timer = 0; /* reset delay counter */
             /* figure out exactly what homing sequence is needed */
             if (H[joint_num].home_flags & HOME_ABSOLUTE_ENCODER) {
