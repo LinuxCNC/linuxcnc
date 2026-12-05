@@ -13,13 +13,14 @@
 # BeginsDuang <enious@outlook.com>, 2026.
 # BsAtHome <bertho@vagrearg.org>, 2026.
 # xiezhihai <xiezhihai7321@outlook.com>, 2026.
+# xiezhihai <xiezhihai@users.noreply.hosted.weblate.org>, 2026.
 msgid ""
 msgstr ""
 "Project-Id-Version: LinuxCNC EMC2.8.0\n"
 "Report-Msgid-Bugs-To: emc-developers@lists.sourceforge.net\n"
 "POT-Creation-Date: 2026-01-30 18:47+0100\n"
-"PO-Revision-Date: 2026-08-21 19:51+0000\n"
-"Last-Translator: xiezhihai <xiezhihai7321@outlook.com>\n"
+"PO-Revision-Date: 2026-12-05 02:14+0000\n"
+"Last-Translator: xiezhihai <xiezhihai@users.noreply.hosted.weblate.org>\n"
 "Language-Team: Chinese (Simplified) <https://hosted.weblate.org/projects/"
 "linuxcnc/linuxcnc/zh_Hans/>\n"
 "Language: zh_CN\n"
@@ -27,7 +28,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
-"X-Generator: Weblate 2026.9.dev0\n"
+"X-Generator: Weblate 2026.12.2.dev0\n"
 "X-Poedit-Language: Chinese\n"
 "X-Poedit-Country: CHINA\n"
 "X-Poedit-SourceCharset: utf-8\n"
@@ -4369,9 +4370,9 @@ msgid "INFO CLASSICLADDER-   waiting for slave response...\n"
 msgstr "信息 CLASSICLADDER-   等待从属响应...\n"
 
 #: src/hal/classicladder/socket_modbus_master.c:321
-#, fuzzy, c-format
+#, c-format
 msgid "INFO CLASSICLADDER---I/O Modbus master closed!\n"
-msgstr "信息 CLASSICLADDER---I/O modbus主站关闭!\n"
+msgstr "信息：经典梯形图---I/O Modbus主站已关闭！\n"
 
 #: src/hal/classicladder/socket_modbus_master.c:376
 #, c-format
@@ -4453,9 +4454,8 @@ msgid "Bit Status Window"
 msgstr "位状态窗口"
 
 #: src/hal/classicladder/spy_vars_gtk.c:225
-#, fuzzy
 msgid "Offset for vars displayed below (press return to apply)"
-msgstr "以下显示的变量偏移(返回申请)"
+msgstr "下面显示的变量偏移（按回车应用）"
 
 #: src/hal/classicladder/spy_vars_gtk.c:535
 msgid "Watch Window"
@@ -6577,9 +6577,8 @@ msgid "NEW"
 msgstr "新建"
 
 #: tcl/tooledit.tcl:234
-#, fuzzy
 msgid "Problem"
-msgstr "探测"
+msgstr "问题"
 
 #: tcl/tooledit.tcl:235
 msgid "Bad Entry"
