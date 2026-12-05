@@ -138,6 +138,24 @@ if hal.component_exists("slowkins"):
     c.mode(linuxcnc.MODE_MDI)
     c.wait_complete(60)
     settle("MDI mode was on", lambda: s.task_mode == linuxcnc.MODE_MDI)
+    # The abort clears the motion error, so task shows RCS_ERROR for one
+    # cycle only. wait_complete() must still return it, and failed_serial
+    # must name the command.
+    for n in range(3):
+        c.mdi("G38.2 Z-0.01 F6")
+        probe = c.serial
+        if c.wait_complete(60) != linuxcnc.RCS_ERROR:
+            failures.append("wait_complete() did not report probe %d without contact as failed" % n)
+        s.poll()
+        if s.failed_serial != probe:
+            failures.append("failed_serial %d after probe %d, want %d" % (s.failed_serial, n, probe))
+        c.mdi("G0 Z0")
+        if c.wait_complete(60) != linuxcnc.RCS_DONE:
+            failures.append("wait_complete() did not report the move after probe %d as done" % n)
+        s.poll()
+        if s.failed_serial != probe:
+            failures.append("the move after probe %d changed failed_serial to %d" % (n, s.failed_serial))
+
     before = aborts()
     hal.set_p("slowkins.burst-ns", "995000")
     hal.set_p("slowkins.burst-delay", "20")
