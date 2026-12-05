@@ -82,13 +82,16 @@ xvfb-run -a --server-args="-screen 0 $UI_SMOKE_XVFB_SCREEN" \
         # path or the embedded script text. Every such wrapper has a
         # shell or xvfb-run as argv[0]; the real GUI is a python
         # interpreter. Pick the first match whose argv[0] basename is a
-        # python binary.
+        # python binary. Under qemu-user binfmt (armhf CI on a host
+        # without AArch32) argv[0] is the emulator and the interpreter
+        # is argv[1], so look at both.
         find_gui_pid() {
             for p in $(pgrep -f "$GUI_MATCH"); do
-                arg0=$(tr "\0" "\n" <"/proc/$p/cmdline" 2>/dev/null | head -1)
-                case "$(basename "$arg0" 2>/dev/null)" in
-                    python*) echo "$p"; return 0 ;;
-                esac
+                for a in $(tr "\0" "\n" <"/proc/$p/cmdline" 2>/dev/null | head -2); do
+                    case "$(basename "$a" 2>/dev/null)" in
+                        python*) echo "$p"; return 0 ;;
+                    esac
+                done
             done
             return 1
         }
