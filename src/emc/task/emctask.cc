@@ -801,8 +801,11 @@ int emcTaskUpdate(EMC_TASK_STAT * stat)
     return 0;
 }
 
+bool interp_error_pending = false;
+
 int emcAbortCleanup(EMC_ABORT reason, const char *message)
 {
+    interp_error_pending = false;
     abortCleanupFirst = interp_list.next_number();
     int status = interp.on_abort((int)reason,message);
     abortCleanupEnd = interp_list.next_number();

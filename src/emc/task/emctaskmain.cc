@@ -577,8 +577,21 @@ interpret_again:
 			   This if() actually evaluates to if (readRetval != INTERP_OK)...
 			   *** Need to look at all calls to things that return INTERP_xxx values! ***
 			   MGS */
-			if (readRetval > INTERP_MIN_ERROR
-				|| readRetval == INTERP_ENDFILE
+			if (readRetval > INTERP_MIN_ERROR) {
+			    // Bad line: read no further, let the good lines
+			    // already queued run, then abort (readahead_waiting).
+			    // So do the moves canon holds back. In a run from
+			    // line all of them are of skipped lines: drop them.
+			    if (programStartLine != 0) {
+				emcCanonDropHeld();
+				interp_list.clear();
+			    } else {
+				FINISH();
+			    }
+			    interp_error_pending = true;
+			    emcStatus->task.interpState =
+				EMC_TASK_INTERP::WAITING;
+			} else if (readRetval == INTERP_ENDFILE
 				|| readRetval == INTERP_EXIT
 				|| readRetval == INTERP_EXECUTE_FINISH) {
 			    /* emcTaskPlanRead retval != INTERP_OK
@@ -597,17 +610,20 @@ interpret_again:
 			    emcTaskPlanCommand((char *) &emcStatus->task.
 					       command);
 			    // and execute it
+			    emcCanonLineStart();
 			    execRetval = emcTaskPlanExecute(NULL);
 			    // line number may need update after
 			    // returns from subprograms in external
 			    // files
 			    emcStatus->task.readLine = emcTaskPlanLine();
 			    if (execRetval > INTERP_MIN_ERROR) {
+				// Same as a read error: drop whatever the bad
+				// line itself queued, keep the good lines before
+				// it, and abort once they have run.
+				emcCanonLineFailed();
+				interp_error_pending = true;
 				emcStatus->task.interpState =
 				    EMC_TASK_INTERP::WAITING;
-				interp_list.clear();
-				emcAbortCleanup(EMC_ABORT::INTERPRETER_ERROR,
-						"interpreter error");
 			    } else if (execRetval == -1
 				    || execRetval == INTERP_EXIT ) {
 				emcStatus->task.interpState =
@@ -780,6 +796,26 @@ void readahead_waiting(void)
 	    emcStatus->io.status == RCS_STATUS::DONE)
 	    // finished
 	{
+	    if (interp_error_pending) {
+		// Not traj.queue alone: a copy read before the controller
+		// ran after the last move was sent still shows an empty
+		// queue. And a dwell or an input wait shows in execState.
+		if (emcStatus->motion.status != RCS_STATUS::DONE ||
+		    emcStatus->task.execState != EMC_TASK_EXEC::DONE) {
+		    return;
+		}
+		// The lines before an interpreter error have run. Stop the
+		// program the way an abort does (spindles, IO), so it does not
+		// sit at the bad line with the spindle still on.
+		emcTaskAbort();
+		emcIoAbort(EMC_ABORT::INTERPRETER_ERROR);
+		for (int s = 0; s < emcStatus->motion.traj.spindles; s++)
+		    emcSpindleAbort(s);
+		mdi_execute_abort();
+		emcAbortCleanup(EMC_ABORT::INTERPRETER_ERROR,
+				"interpreter error");
+		return;
+	    }
 	    int was_open = taskplanopen;
 	    if (was_open) {
 		emcTaskPlanClose();
