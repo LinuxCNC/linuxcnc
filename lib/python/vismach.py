@@ -16,17 +16,18 @@
 
 import ctypes
 import ctypes.util
-import sys, rs274.OpenGLTk, signal, hal
+import hal
+import inspect
+import linuxcnc
+from math import *
+import operator
+import os
+import signal
+import struct
+import sys
 import tkinter
 
 from OpenGL.GL import *
-from math import *
-import glnav
-import os
-import struct
-import inspect
-import operator
-import linuxcnc
 
 _registered_stats = []
 _stats_fresh = False
@@ -2458,10 +2459,419 @@ class Hud(object):
             glDisable(GL_BLEND)
             glEnable(GL_DEPTH_TEST)
 
+# ---------------------------------------------------------------------------
+# OpenGL 3.3 Core Profile GLX Context & Camera Widget (Replaces OpenGLTk/glnav)
+# ---------------------------------------------------------------------------
+_GLX_DOUBLEBUFFER = 5
+_GLX_RED_SIZE = 8
+_GLX_GREEN_SIZE = 9
+_GLX_BLUE_SIZE = 10
+_GLX_DEPTH_SIZE = 12
+_GLX_DRAWABLE_TYPE = 0x8010
+_GLX_RENDER_TYPE = 0x8011
+_GLX_WINDOW_BIT = 0x00000001
+_GLX_RGBA_BIT = 0x00000001
+_GLX_CONTEXT_MAJOR_VERSION_ARB = 0x2091
+_GLX_CONTEXT_MINOR_VERSION_ARB = 0x2092
+_GLX_CONTEXT_PROFILE_MASK_ARB = 0x9126
+_GLX_CONTEXT_CORE_PROFILE_BIT_ARB = 0x00000001
 
-class O(rs274.OpenGLTk.Opengl):
+
+class _XVisualInfo(ctypes.Structure):
+    _fields_ = [
+        ("visual", ctypes.c_void_p),
+        ("visualid", ctypes.c_ulong),
+        ("screen", ctypes.c_int),
+        ("depth", ctypes.c_int),
+        ("c_class", ctypes.c_int),
+        ("red_mask", ctypes.c_ulong),
+        ("green_mask", ctypes.c_ulong),
+        ("blue_mask", ctypes.c_ulong),
+        ("colormap_size", ctypes.c_int),
+        ("bits_per_rgb", ctypes.c_int),
+    ]
+
+
+class _XSetWindowAttributes(ctypes.Structure):
+    _fields_ = [
+        ("background_pixmap", ctypes.c_ulong),
+        ("background_pixel", ctypes.c_ulong),
+        ("border_pixmap", ctypes.c_ulong),
+        ("border_pixel", ctypes.c_ulong),
+        ("bit_gravity", ctypes.c_int),
+        ("win_gravity", ctypes.c_int),
+        ("backing_store", ctypes.c_int),
+        ("backing_planes", ctypes.c_ulong),
+        ("backing_pixel", ctypes.c_ulong),
+        ("save_under", ctypes.c_int),
+        ("event_mask", ctypes.c_long),
+        ("do_not_propagate_mask", ctypes.c_long),
+        ("override_redirect", ctypes.c_int),
+        ("colormap", ctypes.c_ulong),
+        ("cursor", ctypes.c_ulong),
+    ]
+
+
+class _GL33Canvas(tkinter.Frame):
+    """Tkinter widget hosting a true OpenGL 3.3 Core Profile child X11/GLX window."""
+
+    def __init__(self, master=None, **kw):
+        for opt in ("double", "depth", "rgba"):
+            kw.pop(opt, None)
+        super().__init__(master, bg="black", **kw)
+
+        self.r_back = self.g_back = self.b_back = 0.0
+        self.perspective = True
+        self.distance = 30.0
+        self.near = 0.1
+        self.far = 1000.0
+        self.fovy = 30.0
+        self.lat = 0.0
+        self.lon = 0.0
+        self.min_lat = -180.0
+        self.max_lat = 180.0
+        self.xcenter = 0.0
+        self.ycenter = 0.0
+        self.zcenter = 0.0
+        self.rotation_vectors = None
+
+        self._x11 = None
+        self._glx = None
+        self._dpy = None
+        self._ctx = None
+        self._win_id = None
+        self._gl_initialized = False
+        self._redraw_scheduled = False
+        self._last_bg_hex = None
+        self._vp_w = 0
+        self._vp_h = 0
+        self._last_mx = 0
+        self._last_my = 0
+
+        self.bind("<Map>", self._on_map)
+        self.bind("<Expose>", self._on_expose)
+        self.bind("<Configure>", self._on_configure)
+        self.bind("<Destroy>", self._on_destroy)
+
+        self.bind("<ButtonPress-1>", self._on_btn1_press)
+        self.bind("<B1-Motion>", self._on_btn1_motion)
+        self.bind("<ButtonPress-2>", self._on_btn2_press)
+        self.bind("<B2-Motion>", self._on_btn2_motion)
+        self.bind("<ButtonPress-3>", self._on_btn3_press)
+        self.bind("<B3-Motion>", self._on_btn3_motion)
+        self.bind("<Button-4>", lambda e: self._zoom(0.9))
+        self.bind("<Button-5>", lambda e: self._zoom(1.1))
+        self.bind("<MouseWheel>", self._on_mousewheel)
+
+    def _init_glx(self):
+        if self._ctx is not None or getattr(self, "_initializing_glx", False):
+            return
+        if not self.winfo_ismapped():
+            return
+        self._initializing_glx = True
+        try:
+            self.update_idletasks()
+            parent_xid = self.winfo_id()
+            if not parent_xid:
+                return
+            x11_path = ctypes.util.find_library("X11") or "libX11.so.6"
+            gl_path = ctypes.util.find_library("GL") or "libGL.so.1"
+            self._x11 = ctypes.CDLL(x11_path)
+            self._glx = ctypes.CDLL(gl_path)
+
+            self._x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+            self._x11.XOpenDisplay.restype = ctypes.c_void_p
+            self._x11.XDefaultScreen.argtypes = [ctypes.c_void_p]
+            self._x11.XDefaultScreen.restype = ctypes.c_int
+            self._x11.XRootWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            self._x11.XRootWindow.restype = ctypes.c_ulong
+            self._x11.XCreateColormap.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_int
+            ]
+            self._x11.XCreateColormap.restype = ctypes.c_ulong
+            self._x11.XCreateWindow.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong,
+                ctypes.c_int, ctypes.c_int, ctypes.c_uint, ctypes.c_uint,
+                ctypes.c_uint, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p,
+                ctypes.c_ulong, ctypes.POINTER(_XSetWindowAttributes),
+            ]
+            self._x11.XCreateWindow.restype = ctypes.c_ulong
+            self._x11.XMapWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            self._x11.XResizeWindow.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_uint
+            ]
+            self._x11.XDestroyWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            self._x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+            self._x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            self._x11.XFlush.argtypes = [ctypes.c_void_p]
+
+            self._glx.glXGetProcAddressARB.argtypes = [ctypes.c_char_p]
+            self._glx.glXGetProcAddressARB.restype = ctypes.c_void_p
+            self._glx.glXChooseFBConfig.argtypes = [
+                ctypes.c_void_p, ctypes.c_int,
+                ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+            ]
+            self._glx.glXChooseFBConfig.restype = ctypes.POINTER(ctypes.c_void_p)
+            self._glx.glXGetVisualFromFBConfig.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            self._glx.glXGetVisualFromFBConfig.restype = ctypes.POINTER(_XVisualInfo)
+            self._glx.glXMakeCurrent.argtypes = [
+                ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p
+            ]
+            self._glx.glXMakeCurrent.restype = ctypes.c_bool
+            self._glx.glXSwapBuffers.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+            self._glx.glXDestroyContext.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+
+            self._dpy = self._x11.XOpenDisplay(None)
+            if not self._dpy:
+                raise RuntimeError("Vismach Error: Could not open X11 display for OpenGL 3.3")
+            screen = self._x11.XDefaultScreen(self._dpy)
+            root = self._x11.XRootWindow(self._dpy, screen)
+
+            base_fb = [
+                _GLX_DRAWABLE_TYPE, _GLX_WINDOW_BIT,
+                _GLX_RENDER_TYPE, _GLX_RGBA_BIT,
+                _GLX_DOUBLEBUFFER, 1,
+                _GLX_RED_SIZE, 8,
+                _GLX_GREEN_SIZE, 8,
+                _GLX_BLUE_SIZE, 8,
+                _GLX_DEPTH_SIZE, 24,
+            ]
+            fb_attribs = (ctypes.c_int * (len(base_fb) + 1))(*base_fb, 0)
+            msaa_extra = [100000, 1, 100001, 4]
+            fb_msaa = (ctypes.c_int * (len(base_fb) + len(msaa_extra) + 1))(
+                *base_fb, *msaa_extra, 0
+            )
+            n_configs = ctypes.c_int(0)
+            configs = self._glx.glXChooseFBConfig(
+                self._dpy, screen, fb_msaa, ctypes.byref(n_configs)
+            )
+            if not configs or n_configs.value == 0:
+                configs = self._glx.glXChooseFBConfig(
+                    self._dpy, screen, fb_attribs, ctypes.byref(n_configs)
+                )
+            if not configs or n_configs.value == 0:
+                raise RuntimeError("Vismach Error: No suitable GLX framebuffer config found")
+
+            fb_config = configs[0]
+            vis = self._glx.glXGetVisualFromFBConfig(self._dpy, fb_config).contents
+
+            cmap = self._x11.XCreateColormap(self._dpy, root, vis.visual, 0)
+            swa = _XSetWindowAttributes()
+            swa.colormap = cmap
+            swa.border_pixel = 0
+            swa.bit_gravity = 1  # NorthWestGravity: prevents X11 clearing exposed strips on resize
+            swa.event_mask = 0x00028000  # StructureNotifyMask | ExposureMask
+
+            w = max(1, self.winfo_width())
+            h = max(1, self.winfo_height())
+            self._win_id = self._x11.XCreateWindow(
+                self._dpy, parent_xid,
+                0, 0, w, h, 0,
+                vis.depth, 1, vis.visual,
+                (1 << 3) | (1 << 4) | (1 << 11) | (1 << 13),  # CWBorderPixel | CWBitGravity | CWEventMask | CWColormap
+                ctypes.byref(swa),
+            )
+            self._x11.XMapWindow(self._dpy, self._win_id)
+            self._x11.XSync(self._dpy, 0)
+
+            addr = self._glx.glXGetProcAddressARB(b"glXCreateContextAttribsARB")
+            if addr:
+                create_ctx = ctypes.CFUNCTYPE(
+                    ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                    ctypes.c_void_p, ctypes.c_bool, ctypes.POINTER(ctypes.c_int),
+                )(addr)
+                ctx_attribs = (ctypes.c_int * 7)(
+                    _GLX_CONTEXT_MAJOR_VERSION_ARB, 3,
+                    _GLX_CONTEXT_MINOR_VERSION_ARB, 3,
+                    _GLX_CONTEXT_PROFILE_MASK_ARB, _GLX_CONTEXT_CORE_PROFILE_BIT_ARB,
+                    0,
+                )
+                self._ctx = create_ctx(self._dpy, fb_config, None, True, ctx_attribs)
+
+            if not self._ctx:
+                raise RuntimeError("Vismach Error: Failed to create OpenGL 3.3 Core context")
+
+            if not self._glx.glXMakeCurrent(self._dpy, self._win_id, self._ctx):
+                self._glx.glXDestroyContext(self._dpy, self._ctx)
+                self._ctx = None
+                raise RuntimeError("Vismach Error: glXMakeCurrent failed on OpenGL 3.3 context")
+            self._gl_initialized = False
+        finally:
+            self._initializing_glx = False
+
+    def activate(self):
+        if self._dpy and self._win_id and self._ctx:
+            self._glx.glXMakeCurrent(self._dpy, self._win_id, self._ctx)
+
+    def swap_buffers(self):
+        if self._dpy and self._win_id:
+            self._glx.glXSwapBuffers(self._dpy, self._win_id)
+
+    def _schedule_redraw(self):
+        if not self._redraw_scheduled:
+            self._redraw_scheduled = True
+            self.after_idle(self.tkRedraw)
+
+    def _on_map(self, _event=None):
+        self._init_glx()
+        self._schedule_redraw()
+
+    def _on_expose(self, _event=None):
+        self._schedule_redraw()
+
+    def _on_configure(self, event):
+        w = max(1, int(event.width))
+        h = max(1, int(event.height))
+        self._vp_w = w
+        self._vp_h = h
+        if self._dpy and self._win_id:
+            self._x11.XResizeWindow(self._dpy, self._win_id, w, h)
+            self._x11.XFlush(self._dpy)
+            if self._ctx is not None:
+                self.tkRedraw()
+                return
+        self._schedule_redraw()
+
+    def _on_destroy(self, _event=None):
+        if self._dpy:
+            self._glx.glXMakeCurrent(self._dpy, 0, None)
+            if self._ctx:
+                self._glx.glXDestroyContext(self._dpy, self._ctx)
+                self._ctx = None
+            if self._win_id:
+                self._x11.XDestroyWindow(self._dpy, self._win_id)
+                self._win_id = None
+            self._x11.XCloseDisplay(self._dpy)
+            self._dpy = None
+
+    def set_latitudelimits(self, min_lat, max_lat):
+        self.min_lat = float(min_lat)
+        self.max_lat = float(max_lat)
+
+    def set_viewangle(self, lat, lon, forcerotate=1):
+        self.lat = max(self.min_lat, min(self.max_lat, float(lat)))
+        self.lon = float(lon) % 360.0
+        self.tkRedraw()
+
+    def _on_btn1_press(self, event):
+        self._last_mx, self._last_my = event.x, event.y
+
+    def _on_btn1_motion(self, event):
+        dx = event.x - self._last_mx
+        dy = event.y - self._last_my
+        self._last_mx, self._last_my = event.x, event.y
+        if event.state & 0x0001:  # Shift + Button-1 -> orbit rotate (matches glnav)
+            self.lon = (self.lon + dx * 0.5) % 360.0
+            self.lat = max(self.min_lat, min(self.max_lat, self.lat + dy * 0.5))
+        else:  # Button-1 drag -> screen-space pan
+            h = max(1.0, float(self.winfo_height()))
+            scale = (2.0 * self.distance * tan(radians(self.fovy) * 0.5)) / h
+            mv = _view_matrix
+            rx, ry, rz = mv[0], mv[4], mv[8]
+            ux, uy, uz = mv[1], mv[5], mv[9]
+            self.xcenter -= (dx * rx - dy * ux) * scale
+            self.ycenter -= (dx * ry - dy * uy) * scale
+            self.zcenter -= (dx * rz - dy * uz) * scale
+        self.tkRedraw()
+
+    def _on_btn2_press(self, event):
+        self._last_mx, self._last_my = event.x, event.y
+
+    def _on_btn2_motion(self, event):
+        dx = event.x - self._last_mx
+        dy = event.y - self._last_my
+        self._last_mx, self._last_my = event.x, event.y
+        self.lon = (self.lon + dx * 0.5) % 360.0
+        self.lat = max(self.min_lat, min(self.max_lat, self.lat + dy * 0.5))
+        self.tkRedraw()
+
+    def _on_btn3_press(self, event):
+        self._last_mx, self._last_my = event.x, event.y
+
+    def _on_btn3_motion(self, event):
+        dy = event.y - self._last_my
+        self._last_mx, self._last_my = event.x, event.y
+        self._zoom(1.0 + dy * 0.005)
+
+    def _on_mousewheel(self, event):
+        self._zoom(0.9 if event.delta > 0 else 1.1)
+
+    def _zoom(self, factor):
+        self.distance = max(1e-3, self.distance * factor)
+        self.tkRedraw()
+
+    def _compute_camera_matrices(self):
+        w = max(1, self._vp_w or self.winfo_width())
+        h = max(1, self._vp_h or self.winfo_height())
+        aspect = float(w) / float(h)
+        if self.perspective:
+            proj = _mat4_perspective(self.fovy, aspect, self.near, self.far)
+        else:
+            half_h = self.distance * tan(radians(self.fovy) * 0.5)
+            half_w = half_h * aspect
+            proj = _mat4_ortho(-half_w, half_w, -half_h, half_h, self.near, self.far)
+
+        _load_matrix(_IDENTITY_4X4)
+        _translate(0.0, 0.0, -self.distance)
+        if self.rotation_vectors and len(self.rotation_vectors) >= 2:
+            v1, v2 = self.rotation_vectors[0], self.rotation_vectors[1]
+            _rotate(self.lat, v1[0], v1[1], v1[2])
+            _rotate(self.lon, v2[0], v2[1], v2[2])
+        else:
+            _rotate(self.lat, 1.0, 0.0, 0.0)
+            _rotate(self.lon, 0.0, 0.0, 1.0)
+        _translate(-self.xcenter, -self.ycenter, -self.zcenter)
+        view = list(_current_matrix())
+        _view_matrix[:] = view
+        return proj, view
+
+    def _sync_tk_bg(self):
+        # Match Tk frame and root window background to the OpenGL clear color
+        # so window resizing never flashes mismatched border strips.
+        r = max(0, min(255, int(round(self.r_back * 255))))
+        g = max(0, min(255, int(round(self.g_back * 255))))
+        b = max(0, min(255, int(round(self.b_back * 255))))
+        bg_hex = "#%02x%02x%02x" % (r, g, b)
+        if bg_hex != self._last_bg_hex:
+            self._last_bg_hex = bg_hex
+            try:
+                self.configure(bg=bg_hex)
+                if self.master is not None:
+                    self.master.configure(bg=bg_hex)
+            except tkinter.TclError:
+                pass
+
+    def tkRedraw(self, *_args):
+        self._redraw_scheduled = False
+        if not self.winfo_exists():
+            return
+        if self._ctx is None:
+            self._init_glx()
+        if self._ctx is None:
+            return
+        self.activate()
+        if not self._gl_initialized:
+            self._gl_initialized = True
+            self.basic_lighting()
+        w = max(1, self._vp_w or self.winfo_width())
+        h = max(1, self._vp_h or self.winfo_height())
+        glViewport(0, 0, w, h)
+        self._sync_tk_bg()
+        glClearColor(self.r_back, self.g_back, self.b_back, 1.0)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        self.redraw()
+        self.swap_buffers()
+
+    def basic_lighting(self):
+        pass
+
+    def redraw(self):
+        pass
+
+
+class O(_GL33Canvas):
     def __init__(self, *args, **kw):
-        rs274.OpenGLTk.Opengl.__init__(self, *args, **kw)
+        super().__init__(*args, **kw)
         self.r_back = self.g_back = self.b_back = 0
         self.plotdata = []
         self.plotlen = 16000
@@ -2471,21 +2881,70 @@ class O(rs274.OpenGLTk.Opengl):
         global _active_prog
         self.activate()
         _active_prog = 0
+        _gl33.lit = None
+        _gl33.flat = None
+        _gl33.hud = None
+        _gl33.unit_meshes.clear()
+        _grid_mesh_cache.clear()
+        _frustum_mesh_cache.clear()
+        _tri_prism_cache.clear()
+        _arc_mesh_cache.clear()
         _gl33.init()
         glDisable(GL_CULL_FACE)
         glDepthFunc(GL_LESS)
         glEnable(GL_DEPTH_TEST)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
 
+    def _draw_backplot(self):
+        count = len(self.plotdata)
+        if count < 2 or _gl33.flat is None:
+            return
+        if getattr(self, "_bp_vao", None) is None:
+            self._bp_vao = glGenVertexArrays(1)
+            self._bp_vbo = glGenBuffers(1)
+            self._bp_cap = 0
+            self._bp_uploaded = 0
+            glBindVertexArray(self._bp_vao)
+            glBindBuffer(GL_ARRAY_BUFFER, self._bp_vbo)
+            glEnableVertexAttribArray(0)
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, ctypes.c_void_p(0))
+            glBindBuffer(GL_ARRAY_BUFFER, 0)
+            glBindVertexArray(0)
+
+        glBindVertexArray(self._bp_vao)
+        glBindBuffer(GL_ARRAY_BUFFER, self._bp_vbo)
+        needed_bytes = count * 12
+        if needed_bytes > self._bp_cap or count < self._bp_uploaded:
+            new_cap = max(needed_bytes, self.plotlen * 12)
+            glBufferData(GL_ARRAY_BUFFER, new_cap, None, GL_DYNAMIC_DRAW)
+            self._bp_cap = new_cap
+            self._bp_uploaded = 0
+
+        if self._bp_uploaded < count:
+            delta = self.plotdata[self._bp_uploaded:count]
+            floats = [float(c) for p in delta for c in p]
+            raw = struct.pack("<%df" % len(floats), *floats)
+            glBufferSubData(GL_ARRAY_BUFFER, self._bp_uploaded * 12, len(raw), raw)
+            self._bp_uploaded = count
+
+        mvp = _mat4_mul(_proj_matrix, _current_matrix())
+        _gl33.flat.use()
+        _gl33.flat.set_mat4("u_mvp", mvp)
+        _gl33.flat.set_vec4("u_color", 1.0, 0.5, 0.5, 1.0)
+        glLineWidth(2)
+        glDrawArrays(GL_LINE_STRIP, 0, count)
+        glLineWidth(1)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        glBindVertexArray(0)
+
     def redraw(self, *args):
         global _stats_fresh, _render_pass, _has_transparent
-        if self.winfo_width() == 1:
+        if self.winfo_width() <= 1:
             return
         poll_all_stats()
-        cam_proj = glGetFloatv(GL_PROJECTION_MATRIX)
-        cam_mv = glGetFloatv(GL_MODELVIEW_MATRIX)
-        _proj_matrix[:] = [float(v) for row in cam_proj for v in row]
-        _load_matrix([float(v) for row in cam_mv for v in row])
+        proj, view = self._compute_camera_matrices()
+        _proj_matrix[:] = proj
+        _load_matrix(view)
 
         # Pass 1: Opaque geometry (also updates all Capture() transforms)
         _render_pass = "opaque"
@@ -2523,6 +2982,7 @@ class O(rs274.OpenGLTk.Opengl):
         wz = tx * view2work[0][2] + ty * view2work[1][2] + tz * view2work[2][2] + view2work[3][2]
         if len(self.plotdata) == self.plotlen:
             del self.plotdata[:self.plotlen // 10]
+            self._bp_uploaded = 0
         point = [wx, wy, wz]
         if not self.plotdata or point != self.plotdata[-1]:
             self.plotdata.append(point)
@@ -2534,21 +2994,13 @@ class O(rs274.OpenGLTk.Opengl):
         if hasattr(self.hud, "draw"):
             self.hud.draw()
 
-        if len(self.plotdata) >= 2:
-            glLineWidth(2)
-            _gl33.color = [1.0, 0.5, 0.5, 1.0]
-            line_floats = []
-            for p in self.plotdata:
-                line_floats.extend([float(p[0]), float(p[1]), float(p[2])])
-            bp_mesh = _VBOMesh(line_floats, stride_floats=3, mode=GL_LINE_STRIP)
-            _gl33.draw_flat(bp_mesh)
-            bp_mesh.delete()
-            glLineWidth(1)
+        self._draw_backplot()
 
         _pop_matrix()
 
     def plotclear(self):
         del self.plotdata[:self.plotlen]
+        self._bp_uploaded = 0
 
 
 old_plotclear = False
@@ -2556,10 +3008,11 @@ old_plotclear = False
 def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0, function=None):
     _check_stats_ready()
     app = tkinter.Tk()
+    app.configure(bg="black")
     import nf
     hidpi = nf.init_hidpi(app)
 
-    # Togl's default 400x400 is in device pixels; scale it for HiDPI.
+    # Default 400x400 viewport is in device pixels; scale it for HiDPI.
     t = O(app, double=1, depth=1,
           width=int(round(400 * hidpi)), height=int(round(400 * hidpi)))
     # set which axes to rotate around
@@ -2582,7 +3035,8 @@ def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0,
             t.hud = HUD
 
     t.hud.app = t #HUD needs to know where to draw
-        
+    t.hud._font_size = int(round(t.hud._font_size * hidpi))
+
     # need to capture the world coordinate system
     world = Capture()
 
@@ -2596,6 +3050,7 @@ def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0,
     t.work2view = work
 
     t.pack(fill="both", expand=1)
+    app.update()
 
     _running = True
 
