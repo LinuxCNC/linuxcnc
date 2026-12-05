@@ -381,11 +381,13 @@ program, the best practice is to issue a G92.1 at the end of any G
 code files where you use G92 offsets.
 
 When a program is aborted during processing that has 'G92' offsets in
-effect a startup will cause them to become active again.  As a
-safeguard, always have your preamble to set the environment as you
-expect it.  Additionally, 'G92' persistence may be disabled by setting
-'DISABLE_G92_PERSISTENCE = 1' in the '[RS274NGC]' section of the
-INI file.
+effect, they stay in effect, and a startup will cause them to become
+active again.  The offset kept is the one the machine had when the
+program stopped, not one set by a line the interpreter had read ahead
+to.  As a safeguard, always have your preamble to set the environment
+as you expect it.  Additionally, 'G92' persistence may be disabled by
+setting 'DISABLE_G92_PERSISTENCE = 1' in the '[RS274NGC]' section of
+the INI file, which also clears the offsets on an abort.
 
 [[sec:g92-g52-interaction-cautions]]
 === G92 and G52 Interaction Cautions
@@ -393,7 +395,7 @@ INI file.
 'G52' and 'G92' share the same offset registers. Unless 'G92'
 persistence is disabled in the INI file (see
 <<sec:g92-commands,G92 Commands>>),
-'G52' offsets will also persist after machine reset,
+'G52' offsets will also persist after machine reset, an abort,
 'M02' or 'M30'.  Beware that a 'G52' offset in effect during a program
 abort may result in unintended offsets when the next program is run.
 See <<sec:g92-persistence-cautions,G92 Persistence Cautions>> above.

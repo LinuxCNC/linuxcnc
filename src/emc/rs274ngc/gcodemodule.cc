@@ -1012,6 +1012,7 @@ int GET_EXTERNAL_KINS_TYPE_FLAGS(int ktype) {
     return kins_type_flags[ktype];
 }
 int GET_EXTERNAL_G68_FRAME(double * /*origin*/, double * /*rotation*/) { return -1; }
+int GET_EXTERNAL_G92_OFFSET(double * /*offset*/) { return -1; }
 
 // the kind of transform the machine runs, from a canon that watches the
 // status buffer; one that cannot answer has no machine, and the joints
