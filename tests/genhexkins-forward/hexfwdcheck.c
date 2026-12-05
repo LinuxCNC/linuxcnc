@@ -3,8 +3,9 @@
  *
  * Loaded after genhexkins, so kinematicsForward() and kinematicsInverse()
  * resolve to it; the hal files set genhexkins.limit-iterations to 8, one
- * with no screw lead and one with a lead of 5.  A failed check fails the
- * load, and a failed load fails the test.
+ * with no screw lead, one with a lead of 5 and joint axes, and one with the
+ * lead and no axes.  A failed check fails the load, and a failed load fails
+ * the test.
  *
  * Motion runs the forward on the joint feedback every servo cycle, seeded
  * with the pose of the cycle before.  The iteration stepped roll, pitch
@@ -155,8 +156,8 @@ static void check_singular(void)
     }
 }
 
-/* with y here strut 2, counting from 0, has its twist at a quarter turn in
-   the default geometry; step across it by 1e-11 */
+/* with y here strut 2, counting from 0, has its twist at a quarter turn with
+   the axes hexfwdcheck-screw.hal sets; step across it by 1e-11 */
 static void check_corner(void)
 {
     for (int k = -1024; k <= 1024; k++) {

@@ -356,6 +356,18 @@ quantity. Otherwise, any negative values would become very large numbers. Any
 configuration using it needs to update the HAL type.
 
 
+genhexkins: the joint axes *genhexkins.base-n._N_.x/y/z* and
+*genhexkins.platform-n._N_.x/y/z* now default to 0. They are used only
+with *genhexkins.screw-lead* set, and a strut with an axis left at 0 gets
+no length correction; genhexkins says so once. A configuration with a
+screw lead that relied on the old defaults can set them back:
+
+* *base-n*: struts 0 and 5 (0.707107, 0, 0.707107), strut 1
+  (0, -0.707107, 0.707107), struts 2 and 3 (-0.707107, 0, 0.707107),
+  strut 4 (0, 0.707107, 0.707107)
+* *platform-n*: struts 0 and 5 (-1, 0, 0), struts 1 and 2
+  (0.866025, 0.5, 0), struts 3 and 4 (0.866025, -0.5, 0)
+
 == Preview renderer now requires OpenGL 3.3 core
 
 The G-code preview shared by AXIS, the GTK screens (Gremlin / gmoccapy /
