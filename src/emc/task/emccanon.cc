@@ -4329,6 +4329,16 @@ int GET_EXTERNAL_G68_FRAME(double origin[3], double rotation[9])
     return 1;
 }
 
+int GET_EXTERNAL_G92_OFFSET(double offset[9])
+{
+    // status follows the executed commands, canon the read ahead
+    const EmcPose &p = emcStatus->task.g92_offset;
+    const double ext[9] = { p.tran.x, p.tran.y, p.tran.z, p.a, p.b, p.c, p.u, p.v, p.w };
+
+    for (int i = 0; i < 9; i++) { offset[i] = TO_PROG_AX(i, FROM_EXT_AX(i, ext[i])); }
+    return 1;
+}
+
 bool GET_EXTERNAL_KINEMATICS_IDENTITY()
 {
     return emcStatus->motion.traj.kinematics_type == KINEMATICS_IDENTITY;

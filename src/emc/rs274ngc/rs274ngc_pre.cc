@@ -2658,6 +2658,49 @@ int Interp::on_abort(int reason, const char *message)
     reset();
     _setup.mdi_interrupt = false;
 
+    // the G92/G52 offset: the read ahead may have set one the machine never
+    // got, so the interpreter takes the one status has, as it does the
+    // coordinate system.  DISABLE_G92_PERSISTENCE clears it, as M2 does.
+    // Canon is told either way, since the message that would have brought
+    // status level with the interpreter died with the queue.  This comes
+    // ahead of the plane, which checks the offset under it against status.
+    {
+        double *const off[9] = {
+            &_setup.axis_offset_x, &_setup.axis_offset_y, &_setup.axis_offset_z,
+            &_setup.AA_axis_offset, &_setup.BB_axis_offset, &_setup.CC_axis_offset,
+            &_setup.u_axis_offset, &_setup.v_axis_offset, &_setup.w_axis_offset };
+        double *const cur[9] = {
+            &_setup.current_x, &_setup.current_y, &_setup.current_z,
+            &_setup.AA_current, &_setup.BB_current, &_setup.CC_current,
+            &_setup.u_current, &_setup.v_current, &_setup.w_current };
+        double want[9];
+        bool have = GET_EXTERNAL_G92_OFFSET(want) > 0;
+        bool changed = false, any = false;
+
+        if (_setup.disable_g92_persistence) {
+            for (int i = 0; i < 9; i++) { want[i] = 0.0; }
+            have = true;
+        }
+        if (have) {
+            for (int i = 0; i < 9; i++) {
+                if (*off[i] != want[i]) { changed = true; }
+                if (want[i] != 0.0) { any = true; }
+                *cur[i] += *off[i] - want[i];
+                *off[i] = want[i];
+            }
+            // an unchanged offset keeps its parameters, so a G92.2 still
+            // has the values G92.3 brings back
+            if (changed || _setup.disable_g92_persistence) {
+                _setup.parameters[5210] = any ? 1.0 : 0.0;
+                for (int i = 0; i < 9; i++) {
+                    _setup.parameters[5211 + i] = PROGRAM_TO_USER_AX(i, want[i]);
+                }
+            }
+        }
+        SET_G92_OFFSET(*off[0], *off[1], *off[2], *off[3], *off[4], *off[5],
+                       *off[6], *off[7], *off[8]);
+    }
+
     // the tilted work plane goes before the abort routine runs, so that
     // routine can change coordinate systems as it likes.  Canon is told
     // even when the read ahead had already cancelled it, since the message

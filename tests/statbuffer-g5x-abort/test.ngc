@@ -10,6 +10,7 @@ G1 X5 Y-5 F1
 ; 3.  Interp will read ahead:  set G56 offset and throw a queue buster;
 ;     execution will never reach this point
 G56
+G52 X3
 M66 P0 L0 (queue buster)
 
 %
