@@ -1,5 +1,7 @@
 # Task's pins must exist by the time the HAL files run, like halui's: a
-# configuration nets them here, not only from a POSTGUI file.
+# configuration nets and sets them here, not only from a POSTGUI file.
+# (test-ui.py connects the input pins it drives itself, later.)
 net task-units-per-mm   task.machine.units-per-mm
 net task-is-manual      task.mode.is-manual
 net task-x-pos-feedback task.axis.x.pos-feedback
+setp task.joint.1.home 0
