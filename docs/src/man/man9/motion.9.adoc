@@ -205,6 +205,9 @@ Note: feed-inhibit applies to G-code commands -- not jogs.
   By default, homing is allowed in joint mode whenever motion is enabled.
 *motion.is-all-homed* OUT BOOL::
   TRUE if all active joints is homed.
+*motion.is-homing* OUT BOOL::
+  TRUE from the start of a homing command until its last joint has finished,
+  without a break between the HOME_SEQUENCE groups of a "Home All".
 *motion.jog-inhibit* IN BOOL::
   If this bool is TRUE, jogging of any joint or axis is disallowed and an error is reported.
 *motion.jog-stop* IN BOOL::
