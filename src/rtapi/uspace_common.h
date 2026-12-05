@@ -370,6 +370,15 @@ static int rtapi_clock_nanosleep(clockid_t clock_id, int flags,
     (void)pnow;
 #if defined(HAVE_CLOCK_NANOSLEEP)
     return TEMP_FAILURE_RETRY(clock_nanosleep(clock_id, flags, prequest, remain));
+#elif defined(__APPLE__)
+    /* Darwin provides nanosleep(); this helper's callers use relative waits. */
+    (void)clock_id;
+    if(flags != 0)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    return nanosleep(prequest, remain);
 #else
     if(flags == 0)
         return nanosleep(prequest, remain);
