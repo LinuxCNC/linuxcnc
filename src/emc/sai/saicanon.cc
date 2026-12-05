@@ -840,6 +840,11 @@ extern int GET_EXTERNAL_G68_FRAME(double * /*origin*/, double * /*rotation*/)
   return -1;
 }
 
+extern int GET_EXTERNAL_G92_OFFSET(double * /*offset*/)
+{
+  return -1;
+}
+
 extern bool GET_EXTERNAL_KINEMATICS_IDENTITY()
 {
   return true;
