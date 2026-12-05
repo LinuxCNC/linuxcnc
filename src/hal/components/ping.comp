@@ -1,0 +1,422 @@
+component ping "Ping an IP address";
+description """
+
+Ping an IP address for latency tuning / debugging hostmot2
+or other Ethernet connected peripherals.
+
+Example:
+loadrt ping ip_address=192.168.1.121 if_name=eth0 timeout=800000
+loadrt threads name1=thread period1=1000000
+addf ping thread
+start
+loadusr -w ../scripts/rip-environment ../scripts/hal-histogram --minvalue 0 --binsize 1e3 --nbins 200 ping.ping-rtt
+
+You can use hal-histogram to show a histogram:
+hal-histogram ping.ping-rtt
+Note: You need to tweak minval / bsize / nbins to have a
+useful display. maxval = minval + bsize * nbins
+A good starting point for 0...200 us is:
+hal-histogram --minvalue 0 --binsize 1e3 --nbins 200 ping.ping-rtt
+
+Timeout behaviour:
+A packet is sent in each cycle. On reception, packets are processed
+until the sequence ID of the packet sent in the current cycle is received.
+
+If no packet with the expected sequence ID is received, the RTT is set
+to the timeout value and ping_cnt_timeout is incremented.
+
+This differs from iputils ping, which includes the transmit timestamp in
+the packet payload. Each received packet is measured independently using
+the transmit timestamp contained in its payload.
+
+However, iputils ping does not represent the behaviour of a real-time loop,
+where a send/receive pair must be processed within the same cycle.
+
+This component works only in userspace.
+
+""";
+pin out sint ping_cnt_send=0 "Send counter";
+pin out sint ping_cnt_recv=0 "Recv counter of good responses";
+pin out sint ping_cnt_err=0 "Error counter";
+pin out sint ping_cnt_timeout=0 "Timeout counter";
+pin out sint ping_rtt=0 "Roundtrip time (ns)";
+pin out sint ping_rtt_max=0 "Maximum roundtrip time (ns).";
+pin in bool reset "Set this pin to true, then back to false, to reset ping_rtt_max.";
+function _;
+option extra_setup;
+option extra_cleanup;
+option singleton yes;
+
+license "GPL";
+author "H.Diethelm";
+;;
+
+#if defined(__KERNEL__)
+EXTRA_SETUP() {
+    (void)prefix;
+    (void)extra_arg;
+    (void)__comp_inst;
+
+    rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: kernel mode not supported\n");
+
+    return -1;
+}
+
+EXTRA_CLEANUP() {
+
+}
+
+FUNCTION(_) {
+    (void)period;
+}
+#else
+
+#include <sys/socket.h>
+#include <sys/ioctl.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#include <string.h>
+#include <netinet/ip_icmp.h>
+#include <net/if_arp.h>
+#include <stdbool.h>
+#include <poll.h>
+
+static char *ip_address = "127.0.0.1";
+RTAPI_MP_STRING(ip_address, "IP address to ping");
+
+static char *if_name = NULL;
+RTAPI_MP_STRING(if_name, "Interface name to ping");
+
+static int timeout = 800000;
+RTAPI_MP_INT(timeout, "Timeout in ns");
+
+#define PING_PKT_SIZE 64
+
+typedef struct{
+    char *ip_address;
+    int sockfd;
+    struct sockaddr_in addr;
+    struct arpreq arp_request;
+    long long int time_start;
+    long long int time_end;
+    uint16_t tx_seq;
+    unsigned char tbuffer[PING_PKT_SIZE];
+    unsigned char rbuffer[2*PING_PKT_SIZE];
+}ping_data;
+
+static ping_data data = {
+    .sockfd = -1
+};
+
+#undef max
+#define max(a,b) ((a)>(b)?(a):(b))
+
+#if BYTE_ORDER == LITTLE_ENDIAN
+# define ODDBYTE(v)	(v)
+#elif BYTE_ORDER == BIG_ENDIAN
+# define ODDBYTE(v)	((unsigned short)(v) << 8)
+#else
+# define ODDBYTE(v)	htons((unsigned short)(v) << 8)
+#endif
+
+//in_cksum from: https://github.com/iputils/iputils/blob/master/ping/ping.c
+//Licence: BSD-3-Clause
+static unsigned short
+in_cksum(const unsigned short *addr, int len, unsigned short csum) {
+    int nleft = len;
+    const unsigned short *w = addr;
+    unsigned short answer;
+    int sum = csum;
+
+    /*
+    *  Our algorithm is simple, using a 32 bit accumulator (sum),
+    *  we add sequential 16 bit words to it, and at the end, fold
+    *  back all the carry bits from the top 16 bits into the lower
+    *  16 bits.
+    */
+    while (nleft > 1) {
+        sum += *w++;
+        nleft -= 2;
+    }
+
+    /* mop up an odd byte, if necessary */
+    if (nleft == 1)
+        sum += ODDBYTE(*(unsigned char *)w); /* le16toh() may be unavailable on old systems */
+
+    /*
+        * add back carry outs from top 16 bits to low 16 bits
+        */
+    sum = (sum >> 16) + (sum & 0xffff);	/* add hi 16 to low 16 */
+    sum += (sum >> 16);			/* add carry */
+    answer = ~sum;				/* truncate to 16 bits */
+    return (answer);
+}
+
+bool setup_ping(ping_data *data) {
+    int sockfd;
+    data->addr.sin_family = AF_INET;
+    data->addr.sin_port = htons(0);
+    data->addr.sin_addr.s_addr = inet_addr(data->ip_address);
+
+    // Create socket
+    sockfd = socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP);
+    if (sockfd < 0) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: socket %m");
+        return false;
+    }
+
+    int ttl_val = 64;
+    // Set socket options at IP to TTL 64
+    if(setsockopt(sockfd, SOL_IP, IP_TTL, &ttl_val, sizeof(ttl_val)) != 0) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: setsockopt IP_TTL %m\n");
+        close(sockfd);
+        return false;
+    }
+
+    struct timeval tv;
+    tv.tv_sec = timeout/1000000000;
+    tv.tv_usec = (timeout/1000)%1000000;
+
+    // Setting timeout
+    if(setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tv, sizeof tv) != 0) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: setsockopt SO_RCVTIMEO %m\n");
+        close(sockfd);
+        return false;
+    }
+    data->tx_seq=0;
+    data->sockfd=sockfd;
+    return true;
+}
+
+bool setup_arp(ping_data *data, char* if_name) {
+    int ret = 0;
+    memset(&data->arp_request, 0, sizeof(data->arp_request));
+    ((struct sockaddr_in *)&data->arp_request.arp_pa)->sin_family = AF_INET;
+    ((struct sockaddr_in *)&data->arp_request.arp_pa)->sin_addr = data->addr.sin_addr;
+    strncpy(data->arp_request.arp_dev, if_name, sizeof(data->arp_request.arp_dev)-1);
+    ret = ioctl(data->sockfd, SIOCGARP, &data->arp_request);
+    if (ret < 0) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: ioctl SIOCGARP %m\n");
+        return false;
+    }
+    if (!(data->arp_request.arp_flags & ATF_COM)) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: arp request failed\n");
+        return false;
+    } else {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: ip=%s mac=%.2x:%.2x:%.2x:%.2x:%.2x:%.2x\n",
+                        data->ip_address,
+                        (uint8_t)data->arp_request.arp_ha.sa_data[0],
+                        (uint8_t)data->arp_request.arp_ha.sa_data[1],
+                        (uint8_t)data->arp_request.arp_ha.sa_data[2],
+                        (uint8_t)data->arp_request.arp_ha.sa_data[3],
+                        (uint8_t)data->arp_request.arp_ha.sa_data[4],
+                        (uint8_t)data->arp_request.arp_ha.sa_data[5]);
+    }
+
+    data->arp_request.arp_flags |= ATF_PERM;
+    ret = ioctl(data->sockfd, SIOCSARP, &data->arp_request);
+    if(ret < 0){
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: ioctl SIOCSARP %m\n");
+        return false;
+    }
+
+    return true;
+}
+
+bool cleanup_arp(ping_data *data) {
+    int ret = ioctl(data->sockfd, SIOCDARP, &data->arp_request);
+    if (ret < 0) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: ioctl SIOCDARP %m\n");
+        return false;
+    }
+    return true;
+}
+
+bool send_ping(ping_data *data) {
+    struct icmphdr *hdr = (struct icmphdr *)(data->tbuffer);
+    unsigned char *msg = data->tbuffer + sizeof(struct icmphdr);
+
+    // Fill the packet
+    bzero(&data->tbuffer, sizeof(data->tbuffer));
+    hdr->type = ICMP_ECHO;
+    hdr->un.echo.id = htons(0); // Kernel assigns the ICMP identifier for SOCK_DGRAM, IPPROTO_ICMP
+
+    for (size_t i = 0; i < PING_PKT_SIZE - sizeof(struct icmphdr); i++)
+        msg[i] = i + '0';
+
+    data->tx_seq ++;
+    hdr->un.echo.sequence = htons(data->tx_seq);
+    hdr->checksum = in_cksum((unsigned short *)data->tbuffer, sizeof(data->tbuffer), 0);
+
+    // Send packet
+    data->time_start = rtapi_get_time();
+    ssize_t ret = sendto(data->sockfd, data->tbuffer, sizeof(data->tbuffer), 0, (struct sockaddr*)&data->addr, sizeof(data->addr));
+    if (ret < 0) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: sendto %m\n");
+        return false;
+    } else if (ret != sizeof(data->tbuffer)) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: sendto not all sent: %li of %li\n", ret, sizeof(data->tbuffer));
+        return false;
+    } else {
+        return true;
+    }
+}
+
+enum{
+    ERR_TIMEOUT = -1,
+    ERR_SKIP = -2,
+    ERR_CORRUPT = -3
+};
+
+rtapi_s32 recv_ping(ping_data *data, int timeout_rx) {
+    struct sockaddr_in r_addr;
+    rtapi_s32 rtt_nsec = 0;
+    struct pollfd pfd;
+    struct timespec ts;
+
+    //SO_RCVTIMEO only delivers a timeout down to ~10ms
+    //while ppoll() works down to 100us
+    pfd.fd=data->sockfd;
+    pfd.events = POLLIN;
+    ts.tv_sec = 0;
+    ts.tv_nsec = timeout_rx;
+    while (ts.tv_nsec >= 1000000000) {
+        ts.tv_nsec -= 1000000000;
+        ts.tv_sec ++;
+    }
+    int pret = ppoll(&pfd, 1, &ts, NULL);
+
+    if (pret < 0) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error:  ppoll() failed: %m\n");
+        return ERR_CORRUPT;
+    } else if(pret == 0) {
+        return ERR_TIMEOUT;
+    }
+
+    // Receive packet
+    socklen_t addr_len = sizeof(r_addr);
+    ssize_t ret = recvfrom(data->sockfd, data->rbuffer, sizeof(data->rbuffer), 0, (struct sockaddr*)&r_addr, &addr_len);
+    if (ret < 0) {
+        if ( errno == EAGAIN ) {
+            return ERR_TIMEOUT;
+        } else {
+            rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: recvfrom failed: %m\n");
+            return ERR_CORRUPT;
+        }
+    } else if (ret != sizeof(data->tbuffer)) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: recvfrom not all received: %li of %li\n", ret, sizeof(data->tbuffer));
+        return ERR_CORRUPT;
+    } else {
+        data->time_end = rtapi_get_time();
+
+        struct icmphdr *recv_hdr = (struct icmphdr *)(data->rbuffer);
+        unsigned short checksum = in_cksum((unsigned short *)data->rbuffer, ret, 0);
+        uint16_t rx_seq=ntohs(recv_hdr->un.echo.sequence);
+        if (checksum != 0) {
+            rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: received checksum wrong\n");
+            return ERR_CORRUPT;
+        } else if (recv_hdr->type != 0 || recv_hdr->code != 0) {
+            rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: packet corrupt: received size %li with ICMP type %d code %d tx_seq %d rx_seq %d\n", ret, recv_hdr->type, recv_hdr->code, data->tx_seq, rx_seq);
+            return ERR_CORRUPT;
+        } else if ( (int16_t)(data->tx_seq - rx_seq) > 0 ) {
+            //Probably skipped a packet due to timeout, we received an older packet then we sent.
+            return ERR_SKIP;
+        } else if ( (int16_t)(data->tx_seq - rx_seq) < 0 ) {
+            //The sequence of the received packet should never be > than the sent one
+            rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: sequence wrong: received size %li with ICMP type %d code %d tx_seq %d rx_seq %d\n", ret, recv_hdr->type, recv_hdr->code, data->tx_seq, rx_seq);
+            return ERR_CORRUPT;
+        } else {
+            rtt_nsec = data->time_end - data->time_start;
+            //rtapi_print_msg(RTAPI_MSG_ERR, "%li bytes from %s msg_seq = %d rtt = %.3f us.\n", ret, data->ip_address, rx_seq, (double)rtt_nsec/1000);
+        }
+    }
+
+    return rtt_nsec;
+}
+
+// Note: the extra setup is run _before_ the pins are created
+EXTRA_SETUP() {
+    (void)prefix;
+    (void)extra_arg;
+    (void)__comp_inst;
+    data.ip_address=ip_address;
+    if (!setup_ping(&data)) {
+        return -1;
+    }
+
+    if (if_name == NULL) {
+        rtapi_print_msg(RTAPI_MSG_ERR, "ping: warning: if_name not given, can not set\n"
+            "    static arp. Might increase latency.\n");
+    } else {
+        //Ping once to resolve arp
+        if (send_ping(&data)) {
+            recv_ping(&data, 200 * 1000 * 1000); //200ms for initialisation / non-realtime part
+        }
+
+        if (!setup_arp(&data, if_name)) {
+            return -1;
+        }
+    }
+
+    return 0;
+}
+
+EXTRA_CLEANUP() {
+    if (if_name != NULL) {
+        cleanup_arp(&data);
+    }
+
+    if (data.sockfd >= 0) {
+        close(data.sockfd);
+        data.sockfd = -1;
+    }
+}
+
+FUNCTION(_) {
+    (void)period;
+
+    unsigned long long t_start = rtapi_get_time();
+    bool ret = send_ping(&data);
+
+    if (ret) {
+        ping_cnt_send_set(ping_cnt_send + 1);
+
+        rtapi_s32 rtt;
+        unsigned long long read_deadline = t_start + timeout;
+        long long read_timeout;
+        do {
+            read_timeout = read_deadline - rtapi_get_time();
+            if (read_timeout > 0) {
+                rtt = recv_ping(&data, read_timeout);
+            } else {
+                rtt = ERR_TIMEOUT;
+            }
+        } while(rtt == ERR_SKIP);
+
+        if (rtt == ERR_TIMEOUT) {
+            ping_cnt_timeout_set(ping_cnt_timeout + 1);
+            ping_rtt_set(timeout);
+            ping_rtt_max_set(max(ping_rtt_max, timeout));
+        } else if(rtt == ERR_CORRUPT) {
+            ping_cnt_err_set(ping_cnt_err + 1);
+        } else if(rtt >= 0) {
+            ping_cnt_recv_set(ping_cnt_recv + 1);
+            ping_rtt_set(rtt);
+            ping_rtt_max_set(max(ping_rtt_max, rtt));
+        } else {
+            rtapi_print_msg(RTAPI_MSG_ERR, "ping: error: bug");
+        }
+    } else {
+        ping_cnt_err_set(ping_cnt_err + 1);
+    }
+
+    if (reset) {
+        ping_cnt_timeout_set(0);
+        ping_cnt_send_set(0);
+        ping_cnt_recv_set(0);
+        ping_cnt_err_set(0);
+        ping_rtt_max_set(0);
+    }
+}
+#endif
