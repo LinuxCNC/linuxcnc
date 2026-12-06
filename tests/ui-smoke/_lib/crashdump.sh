@@ -73,10 +73,11 @@ crashdump_report() {
             -ex "echo \n=== all threads ===\n" \
             -ex "thread apply all bt" \
             "${py:-python3}" "$core" 2>&1 | head -400
-    else
+    elif grep -qE "Fatal Python error|Segmentation fault|Aborted" linuxcnc.err 2>/dev/null; then
         # No readable core. The Python faulthandler traceback in
         # linuxcnc.err already names the crash site; the native backtrace
-        # is only a best-effort extra.
+        # is only a best-effort extra. Same markers as drive.py; without
+        # one there was no crash to report.
         echo "=== crash: no readable core dump; see the Python traceback in linuxcnc.err above ==="
     fi
     rm -rf "$CORE_DIR"
