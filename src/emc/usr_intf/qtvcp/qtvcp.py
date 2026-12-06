@@ -117,6 +117,13 @@ class QTVCP:
         if qtpy.QT5:
             QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling)
             QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps)
+            # Qt5 rounds the factor to an integer (150% becomes 2x); pass
+            # it through unrounded as Qt6 does.  Needs Qt 5.14.
+            try:
+                QtGui.QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
+                    QtCore.Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+            except AttributeError:
+                pass
 
         # initialize QApp so we can pop up dialogs now.
         global APP
