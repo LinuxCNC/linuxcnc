@@ -181,11 +181,15 @@ class GLWidget(QOpenGLWidget):
         return QSize(400, 400)
 
     # Device pixels: the framebuffer is allocated at the window scale (HiDPI)
+    def winfo_scale(self):
+        # Device pixels per logical pixel; may be fractional.
+        return self.devicePixelRatioF()
+
     def winfo_width(self):
-        return round(self.geometry().width() * self.devicePixelRatioF())
+        return round(self.geometry().width() * self.winfo_scale())
 
     def winfo_height(self):
-        return round(self.geometry().height() * self.devicePixelRatioF())
+        return round(self.geometry().height() * self.winfo_scale())
 
     def setXRotation(self, angle):
         angle = self.normalizeAngle(angle)
