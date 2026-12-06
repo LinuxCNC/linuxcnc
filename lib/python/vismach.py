@@ -324,11 +324,12 @@ out vec4 frag_color;
 
 void main() {
     if (u_use_tex != 0) {
-        float alpha = texture(u_tex, v_uv).r;
-        if (alpha < 0.1) {
+        float a = texture(u_tex, v_uv).r;
+        if (a < 0.01) {
             discard;
         }
-        frag_color = vec4(u_color.rgb, u_color.a * alpha);
+        a = smoothstep(0.02, 0.95, a);
+        frag_color = vec4(u_color.rgb, u_color.a * a);
     } else {
         frag_color = u_color;
     }
@@ -453,9 +454,15 @@ class _GL33Renderer:
         self.hud = None
         self.color = [1.0, 1.0, 1.0, 1.0]
         self.emission = [0.0, 0.0, 0.0]
+        self._last_lit_color = None
+        self._last_lit_emission = None
+        self._last_flat_color = None
         self.unit_meshes = {}
 
     def init(self):
+        self._last_lit_color = None
+        self._last_lit_emission = None
+        self._last_flat_color = None
         if self.lit is not None:
             return
         self.lit = _ShaderProgram(_LIT_VERT_SRC, _LIT_FRAG_SRC)
@@ -479,8 +486,14 @@ class _GL33Renderer:
         self.lit.set_mat4("u_mvp", mvp)
         self.lit.set_mat4("u_mv", mv)
         self.lit.set_mat3("u_normal_mat", nmat)
-        self.lit.set_vec4("u_color", *self.color)
-        self.lit.set_vec3("u_emission", *self.emission)
+        col = tuple(self.color)
+        if col != self._last_lit_color:
+            self._last_lit_color = col
+            self.lit.set_vec4("u_color", *col)
+        em = tuple(self.emission)
+        if em != self._last_lit_emission:
+            self._last_lit_emission = em
+            self.lit.set_vec3("u_emission", *em)
         mesh.draw()
 
     def draw_flat(self, mesh):
@@ -496,7 +509,10 @@ class _GL33Renderer:
         mvp = _mat4_mul(_proj_matrix, _current_matrix())
         self.flat.use()
         self.flat.set_mat4("u_mvp", mvp)
-        self.flat.set_vec4("u_color", *self.color)
+        col = tuple(self.color)
+        if col != self._last_flat_color:
+            self._last_flat_color = col
+            self.flat.set_vec4("u_color", *col)
         mesh.draw()
 
     def get_unit_cylinder(self, slices=32):
@@ -2126,6 +2142,7 @@ class Hud(object):
         self.hud_text_rgb_g = 0.8
         self.hud_text_rgb_b = 0.4
         self.hide_hud = showme == 0
+        self.atlas_builder = None
         self._font_spec = None
         self._font_size = 15
         self._glyph_w = 9.0
@@ -2189,10 +2206,37 @@ class Hud(object):
         self.hud_text_rgb_r = r
         self.hud_text_rgb_g = g
         self.hud_text_rgb_b = b
+
+    def _get_viewport_size(self):
+        app = self.app
+        if hasattr(app, "get_viewport_size"):
+            w, h = app.get_viewport_size()
+            return max(1, int(w)), max(1, int(h))
+        vp_w = getattr(app, "_vp_w", 0)
+        vp_h = getattr(app, "_vp_h", 0)
+        if vp_w > 0 and vp_h > 0:
+            return int(vp_w), int(vp_h)
+        if hasattr(app, "winfo_width"):
+            return max(1, int(app.winfo_width())), max(1, int(app.winfo_height()))
+        return 1, 1
+
     def _rasterize_xft_atlas(self, font_spec):
         """Renders an anti-aliased glyph atlas using Linux's native libXft + XGetImage."""
-        dpy = getattr(self.app, "_dpy", None)
-        x11 = getattr(self.app, "_x11", None)
+        target = getattr(self.app, "host", self.app)
+        dpy = getattr(target, "_dpy", None)
+        x11 = getattr(target, "_x11", None)
+        owns_dpy = False
+        if not dpy or not x11:
+            try:
+                x11_path = ctypes.util.find_library("X11") or "libX11.so.6"
+                x11 = ctypes.CDLL(x11_path)
+                x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+                x11.XOpenDisplay.restype = ctypes.c_void_p
+                x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+                dpy = x11.XOpenDisplay(None)
+                owns_dpy = bool(dpy)
+            except Exception:
+                dpy = None
         if not dpy or not x11:
             return None
         try:
@@ -2231,6 +2275,11 @@ class Hud(object):
                     ("bitmap_pad", ctypes.c_int), ("depth", ctypes.c_int),
                     ("bytes_per_line", ctypes.c_int), ("bits_per_pixel", ctypes.c_int),
                 ]
+            x11.XDefaultScreen.argtypes = [ctypes.c_void_p]
+            x11.XDefaultScreen.restype = ctypes.c_int
+            x11.XRootWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            x11.XRootWindow.restype = ctypes.c_ulong
+            x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
 
             screen = x11.XDefaultScreen(dpy)
             root = x11.XRootWindow(dpy, screen)
@@ -2342,6 +2391,9 @@ class Hud(object):
             return atlas_w, atlas_h, bytes(alpha_plane)
         except Exception:
             return None
+        finally:
+            if owns_dpy and dpy:
+                x11.XCloseDisplay(dpy)
 
     def _ensure_gl_resources(self):
         if self._tex is not None:
@@ -2349,7 +2401,14 @@ class Hud(object):
 
         pt_size = max(8, int(round(self._font_size * 0.75)))
         family = self._font_spec or "DejaVu Sans Mono"
-        xft_res = self._rasterize_xft_atlas("%s:size=%d" % (family, pt_size))
+        if callable(self.atlas_builder):
+            xft_res = self.atlas_builder(family, pt_size)
+        else:
+            xft_res = self._rasterize_xft_atlas("%s:size=%d" % (family, pt_size * 2))
+            if xft_res is not None:
+                self._glyph_w *= 0.5
+                self._glyph_h *= 0.5
+                self._char_step_x *= 0.5
 
         if xft_res is not None:
             atlas_w, atlas_h, pixels = xft_res
@@ -2377,10 +2436,13 @@ class Hud(object):
             GL_TEXTURE_2D, 0, GL_R8, atlas_w, atlas_h, 0,
             GL_RED, GL_UNSIGNED_BYTE, pixels,
         )
-        filt = GL_LINEAR if self._use_linear_filter else GL_NEAREST
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filt)
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filt)
-        glBindTexture(GL_TEXTURE_2D, 0)
+        if self._use_linear_filter:
+            glGenerateMipmap(GL_TEXTURE_2D)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        else:
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST)
 
         if self._vao is None:
             self._vao = glGenVertexArrays(1)
@@ -2505,12 +2567,11 @@ class Hud(object):
                 return
 
             self._ensure_gl_resources()
-            w = max(1, int(self.app.winfo_width()))
-            h = max(1, int(self.app.winfo_height()))
+            w, h = self._get_viewport_size()
 
             glDisable(GL_DEPTH_TEST)
             glEnable(GL_BLEND)
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+            glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
 
             self._upload_and_draw_hud(
                 drawtext,
@@ -2575,16 +2636,17 @@ class _XSetWindowAttributes(ctypes.Structure):
         ("cursor", ctypes.c_ulong),
     ]
 
+class VismachScene(object):
+    """
+    Toolkit-agnostic OpenGL 3.3 Core Profile scene, camera, backplot, and HUD renderer.
+    Can be hosted directly by Tk (_GL33Canvas), Qt (QOpenGLWidget), or GTK (Gtk.GLArea).
+    """
 
-class _GL33Canvas(tkinter.Frame):
-    """Tkinter widget hosting a true OpenGL 3.3 Core Profile child X11/GLX window."""
-
-    def __init__(self, master=None, **kw):
-        for opt in ("double", "depth", "rgba"):
-            kw.pop(opt, None)
-        super().__init__(master, bg="black", **kw)
-
-        self.r_back = self.g_back = self.b_back = 0.0
+    def __init__(self, host=None):
+        self.host = host
+        self.r_back = 0.0
+        self.g_back = 0.0
+        self.b_back = 0.0
         self.perspective = True
         self.distance = 30.0
         self.near = 0.1
@@ -2598,6 +2660,251 @@ class _GL33Canvas(tkinter.Frame):
         self.ycenter = 0.0
         self.zcenter = 0.0
         self.rotation_vectors = None
+        self._vp_w = 1
+        self._vp_h = 1
+        self.model = None
+        self.world2view = None
+        self.work2view = None
+        self.tool2view = None
+        self.plotdata = []
+        self.plotlen = 16000
+        self._hud = Hud()
+        self._hud.app = self
+        self._bp_vao = None
+        self._bp_vbo = None
+        self._bp_cap = 0
+        self._bp_uploaded = 0
+
+    @property
+    def hud(self):
+        return self._hud
+
+    @hud.setter
+    def hud(self, value):
+        self._hud = value
+        if value is not None:
+            value.app = self
+
+    def get_viewport_size(self):
+        return max(1, int(self._vp_w)), max(1, int(self._vp_h))
+
+    def resize(self, width, height):
+        self._vp_w = max(1, int(width))
+        self._vp_h = max(1, int(height))
+
+    def set_latitudelimits(self, min_lat, max_lat):
+        self.min_lat = float(min_lat)
+        self.max_lat = float(max_lat)
+
+    def set_viewangle(self, lat, lon):
+        self.lat = max(self.min_lat, min(self.max_lat, float(lat)))
+        self.lon = float(lon) % 360.0
+
+    def orbit(self, dx, dy, sensitivity=0.5):
+        self.lon = (self.lon + dx * sensitivity) % 360.0
+        self.lat = max(self.min_lat, min(self.max_lat, self.lat + dy * sensitivity))
+
+    def pan(self, dx, dy, viewport_height=None):
+        h = max(1.0, float(viewport_height or self._vp_h or 1))
+        scale = (2.0 * self.distance * tan(radians(self.fovy) * 0.5)) / h
+        mv = _view_matrix
+        rx, ry, rz = mv[0], mv[4], mv[8]
+        ux, uy, uz = mv[1], mv[5], mv[9]
+        self.xcenter -= (dx * rx - dy * ux) * scale
+        self.ycenter -= (dx * ry - dy * uy) * scale
+        self.zcenter -= (dx * rz - dy * uz) * scale
+
+    def zoom(self, factor):
+        self.distance = max(1e-3, self.distance * factor)
+
+    def plotclear(self):
+        del self.plotdata[:self.plotlen]
+        self._bp_uploaded = 0
+
+    def init_gl(self):
+        """Compiles shaders and resets cached VBOs on the active OpenGL 3.3 Core context."""
+        global _active_prog
+        _active_prog = 0
+        _gl33.lit = None
+        _gl33.flat = None
+        _gl33.hud = None
+        _gl33.unit_meshes.clear()
+        _grid_mesh_cache.clear()
+        _frustum_mesh_cache.clear()
+        _tri_prism_cache.clear()
+        _arc_mesh_cache.clear()
+        self._bp_vao = None
+        self._bp_vbo = None
+        self._bp_cap = 0
+        self._bp_uploaded = 0
+        if self.hud is not None and self.hud._tex is not None:
+            self.hud._tex = None
+            self.hud._vao = None
+            self.hud._vbo = None
+            self.hud._cached_key = None
+        _gl33.init()
+        glDisable(GL_CULL_FACE)
+        glDepthFunc(GL_LESS)
+        glEnable(GL_DEPTH_TEST)
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+
+    def compute_camera_matrices(self, width=None, height=None):
+        w = max(1, int(width or self._vp_w or 1))
+        h = max(1, int(height or self._vp_h or 1))
+        aspect = float(w) / float(h)
+        if self.perspective:
+            proj = _mat4_perspective(self.fovy, aspect, self.near, self.far)
+        else:
+            half_h = self.distance * tan(radians(self.fovy) * 0.5)
+            half_w = half_h * aspect
+            proj = _mat4_ortho(-half_w, half_w, -half_h, half_h, self.near, self.far)
+
+        _load_matrix(_IDENTITY_4X4)
+        _translate(0.0, 0.0, -self.distance)
+        if self.rotation_vectors and len(self.rotation_vectors) >= 2:
+            v1, v2 = self.rotation_vectors[0], self.rotation_vectors[1]
+            _rotate(self.lat, v1[0], v1[1], v1[2])
+            _rotate(self.lon, v2[0], v2[1], v2[2])
+        else:
+            _rotate(self.lat, 1.0, 0.0, 0.0)
+            _rotate(self.lon, 0.0, 0.0, 1.0)
+        _translate(-self.xcenter, -self.ycenter, -self.zcenter)
+        view = list(_current_matrix())
+        _view_matrix[:] = view
+        return proj, view
+
+    def _draw_backplot(self):
+        count = len(self.plotdata)
+        if count < 2 or _gl33.flat is None:
+            return
+        if self._bp_vao is None:
+            self._bp_vao = glGenVertexArrays(1)
+            self._bp_vbo = glGenBuffers(1)
+            self._bp_cap = 0
+            self._bp_uploaded = 0
+            glBindVertexArray(self._bp_vao)
+            glBindBuffer(GL_ARRAY_BUFFER, self._bp_vbo)
+            glEnableVertexAttribArray(0)
+            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, ctypes.c_void_p(0))
+            glBindBuffer(GL_ARRAY_BUFFER, 0)
+            glBindVertexArray(0)
+
+        glBindVertexArray(self._bp_vao)
+        glBindBuffer(GL_ARRAY_BUFFER, self._bp_vbo)
+        needed_bytes = count * 12
+        if needed_bytes > self._bp_cap or count < self._bp_uploaded:
+            new_cap = max(needed_bytes, self.plotlen * 12)
+            glBufferData(GL_ARRAY_BUFFER, new_cap, None, GL_DYNAMIC_DRAW)
+            self._bp_cap = new_cap
+            self._bp_uploaded = 0
+
+        if self._bp_uploaded < count:
+            delta = self.plotdata[self._bp_uploaded:count]
+            floats = [float(c) for p in delta for c in p]
+            raw = struct.pack("<%df" % len(floats), *floats)
+            glBufferSubData(GL_ARRAY_BUFFER, self._bp_uploaded * 12, len(raw), raw)
+            self._bp_uploaded = count
+
+        mvp = _mat4_mul(_proj_matrix, _current_matrix())
+        _gl33.flat.use()
+        _gl33.flat.set_mat4("u_mvp", mvp)
+        _gl33.flat.set_vec4("u_color", 1.0, 0.5, 0.5, 1.0)
+        _gl33._last_flat_color = None
+        glDrawArrays(GL_LINE_STRIP, 0, count)
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        glBindVertexArray(0)
+
+    def render_frame(self, width=None, height=None):
+        """Renders one complete frame into the active OpenGL 3.3 Core context."""
+        global _stats_fresh, _render_pass, _has_transparent
+        if width is not None and height is not None:
+            self.resize(width, height)
+        w, h = self.get_viewport_size()
+        if w <= 1 or self.model is None:
+            return
+
+        glViewport(0, 0, w, h)
+        glClearColor(self.r_back, self.g_back, self.b_back, 1.0)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+
+        poll_all_stats()
+        proj, view = self.compute_camera_matrices(w, h)
+        _proj_matrix[:] = proj
+        _view_matrix[:] = view
+        _inv_view_matrix[:] = _mat4_invert(view)
+
+        try:
+            # Pass 1: Opaque geometry (also updates all Capture() transforms)
+            _render_pass = "opaque"
+            _has_transparent = False
+            _gl33.color = [1.0, 1.0, 1.0, 1.0]
+            _gl33.emission = [0.0, 0.0, 0.0]
+            glDepthMask(GL_TRUE)
+            glDisable(GL_BLEND)
+            self.model.traverse()
+
+            # Pass 2: Translucent geometry (only if any alpha < 1.0 was seen)
+            if _has_transparent:
+                _render_pass = "transparent"
+                _gl33.color = [1.0, 1.0, 1.0, 1.0]
+                _gl33.emission = [0.0, 0.0, 0.0]
+                glEnable(GL_BLEND)
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+                glDepthMask(GL_FALSE)
+                glEnable(GL_CULL_FACE)
+                glCullFace(GL_BACK)
+                self.model.traverse()
+        finally:
+            glDisable(GL_CULL_FACE)
+            glDepthMask(GL_TRUE)
+            glDisable(GL_BLEND)
+            _render_pass = None
+            _stats_fresh = False
+
+        if self.world2view is not None and self.work2view is not None and self.tool2view is not None:
+            view2world = invert(self.world2view.t)
+            view2work = invert(self.work2view.t)
+            tx, ty, tz = self.tool2view.t[3][:3]
+            wx = tx * view2work[0][0] + ty * view2work[1][0] + tz * view2work[2][0] + view2work[3][0]
+            wy = tx * view2work[0][1] + ty * view2work[1][1] + tz * view2work[2][1] + view2work[3][1]
+            wz = tx * view2work[0][2] + ty * view2work[1][2] + tz * view2work[2][2] + view2work[3][2]
+            if len(self.plotdata) == self.plotlen:
+                del self.plotdata[:self.plotlen // 10]
+                self._bp_uploaded = 0
+            point = [wx, wy, wz]
+            if not self.plotdata or point != self.plotdata[-1]:
+                self.plotdata.append(point)
+
+            _push_matrix()
+            _mult_matrix(_rows_to_mat4(view2world))
+            _mult_matrix(_rows_to_mat4(self.work2view.t))
+
+            if hasattr(self.hud, "draw"):
+                self.hud.draw()
+
+            self._draw_backplot()
+            _pop_matrix()
+        elif hasattr(self.hud, "draw"):
+            self.hud.draw()
+
+
+_SCENE_ATTRS = frozenset((
+    "r_back", "g_back", "b_back",
+    "perspective", "distance", "near", "far", "fovy",
+    "lat", "lon", "min_lat", "max_lat",
+    "xcenter", "ycenter", "zcenter", "rotation_vectors",
+    "model", "world2view", "work2view", "tool2view",
+    "plotdata", "plotlen", "hud",
+))
+
+
+class _GL33Canvas(tkinter.Frame):
+    """Tkinter widget hosting a true OpenGL 3.3 Core Profile child X11/GLX window."""
+    def __init__(self, master=None, **kw):
+        for opt in ("double", "depth", "rgba"):
+            kw.pop(opt, None)
+        super().__init__(master, bg="black", **kw)
+        object.__setattr__(self, "scene", VismachScene(host=self))
 
         self._x11 = None
         self._glx = None
@@ -2732,7 +3039,7 @@ class _GL33Canvas(tkinter.Frame):
                 self._dpy, parent_xid,
                 0, 0, w, h, 0,
                 vis.depth, 1, vis.visual,
-                (1 << 3) | (1 << 4) | (1 << 11) | (1 << 13),  # CWBorderPixel | CWBitGravity | CWEventMask | CWColormap
+                (1 << 3) | (1 << 4) | (1 << 11) | (1 << 13),
                 ctypes.byref(swa),
             )
             self._x11.XMapWindow(self._dpy, self._win_id)
@@ -2795,19 +3102,6 @@ class _GL33Canvas(tkinter.Frame):
     def _on_expose(self, _event=None):
         self._schedule_redraw()
 
-    def _on_configure(self, event):
-        w = max(1, int(event.width))
-        h = max(1, int(event.height))
-        self._vp_w = w
-        self._vp_h = h
-        if self._dpy and self._win_id:
-            self._x11.XResizeWindow(self._dpy, self._win_id, w, h)
-            self._x11.XFlush(self._dpy)
-            if self._ctx is not None:
-                self.tkRedraw()
-                return
-        self._schedule_redraw()
-
     def _on_destroy(self, _event=None):
         if self._dpy:
             self._glx.glXMakeCurrent(self._dpy, 0, None)
@@ -2820,46 +3114,11 @@ class _GL33Canvas(tkinter.Frame):
             self._x11.XCloseDisplay(self._dpy)
             self._dpy = None
 
-    def set_latitudelimits(self, min_lat, max_lat):
-        self.min_lat = float(min_lat)
-        self.max_lat = float(max_lat)
-
-    def set_viewangle(self, lat, lon, forcerotate=1):
-        self.lat = max(self.min_lat, min(self.max_lat, float(lat)))
-        self.lon = float(lon) % 360.0
-        self.tkRedraw()
-
     def _on_btn1_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
 
-    def _on_btn1_motion(self, event):
-        dx = event.x - self._last_mx
-        dy = event.y - self._last_my
-        self._last_mx, self._last_my = event.x, event.y
-        if event.state & 0x0001:  # Shift + Button-1 -> orbit rotate (matches glnav)
-            self.lon = (self.lon + dx * 0.5) % 360.0
-            self.lat = max(self.min_lat, min(self.max_lat, self.lat + dy * 0.5))
-        else:  # Button-1 drag -> screen-space pan
-            h = max(1.0, float(self.winfo_height()))
-            scale = (2.0 * self.distance * tan(radians(self.fovy) * 0.5)) / h
-            mv = _view_matrix
-            rx, ry, rz = mv[0], mv[4], mv[8]
-            ux, uy, uz = mv[1], mv[5], mv[9]
-            self.xcenter -= (dx * rx - dy * ux) * scale
-            self.ycenter -= (dx * ry - dy * uy) * scale
-            self.zcenter -= (dx * rz - dy * uz) * scale
-        self.tkRedraw()
-
     def _on_btn2_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
-
-    def _on_btn2_motion(self, event):
-        dx = event.x - self._last_mx
-        dy = event.y - self._last_my
-        self._last_mx, self._last_my = event.x, event.y
-        self.lon = (self.lon + dx * 0.5) % 360.0
-        self.lat = max(self.min_lat, min(self.max_lat, self.lat + dy * 0.5))
-        self.tkRedraw()
 
     def _on_btn3_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
@@ -2872,38 +3131,7 @@ class _GL33Canvas(tkinter.Frame):
     def _on_mousewheel(self, event):
         self._zoom(0.9 if event.delta > 0 else 1.1)
 
-    def _zoom(self, factor):
-        self.distance = max(1e-3, self.distance * factor)
-        self.tkRedraw()
-
-    def _compute_camera_matrices(self):
-        w = max(1, self._vp_w or self.winfo_width())
-        h = max(1, self._vp_h or self.winfo_height())
-        aspect = float(w) / float(h)
-        if self.perspective:
-            proj = _mat4_perspective(self.fovy, aspect, self.near, self.far)
-        else:
-            half_h = self.distance * tan(radians(self.fovy) * 0.5)
-            half_w = half_h * aspect
-            proj = _mat4_ortho(-half_w, half_w, -half_h, half_h, self.near, self.far)
-
-        _load_matrix(_IDENTITY_4X4)
-        _translate(0.0, 0.0, -self.distance)
-        if self.rotation_vectors and len(self.rotation_vectors) >= 2:
-            v1, v2 = self.rotation_vectors[0], self.rotation_vectors[1]
-            _rotate(self.lat, v1[0], v1[1], v1[2])
-            _rotate(self.lon, v2[0], v2[1], v2[2])
-        else:
-            _rotate(self.lat, 1.0, 0.0, 0.0)
-            _rotate(self.lon, 0.0, 0.0, 1.0)
-        _translate(-self.xcenter, -self.ycenter, -self.zcenter)
-        view = list(_current_matrix())
-        _view_matrix[:] = view
-        return proj, view
-
     def _sync_tk_bg(self):
-        # Match Tk frame and root window background to the OpenGL clear color
-        # so window resizing never flashes mismatched border strips.
         r = max(0, min(255, int(round(self.r_back * 255))))
         g = max(0, min(255, int(round(self.g_back * 255))))
         b = max(0, min(255, int(round(self.b_back * 255))))
@@ -2916,6 +3144,48 @@ class _GL33Canvas(tkinter.Frame):
                     self.master.configure(bg=bg_hex)
             except tkinter.TclError:
                 pass
+
+    def _on_configure(self, event):
+        w = max(1, int(event.width))
+        h = max(1, int(event.height))
+        self._vp_w = w
+        self._vp_h = h
+        self.scene.resize(w, h)
+        if self._dpy and self._win_id:
+            self._x11.XResizeWindow(self._dpy, self._win_id, w, h)
+            self._x11.XFlush(self._dpy)
+            if self._ctx is not None:
+                self.tkRedraw()
+                return
+        self._schedule_redraw()
+
+    def set_latitudelimits(self, min_lat, max_lat):
+        self.scene.set_latitudelimits(min_lat, max_lat)
+
+    def set_viewangle(self, lat, lon, forcerotate=1):
+        self.scene.set_viewangle(lat, lon)
+        self.tkRedraw()
+
+    def _on_btn1_motion(self, event):
+        dx = event.x - self._last_mx
+        dy = event.y - self._last_my
+        self._last_mx, self._last_my = event.x, event.y
+        if event.state & 0x0001:  # Shift + Button-1 -> orbit rotate (matches glnav)
+            self.scene.orbit(dx, dy)
+        else:  # Button-1 drag -> screen-space pan
+            self.scene.pan(dx, dy, self._vp_h or self.winfo_height())
+        self.tkRedraw()
+
+    def _on_btn2_motion(self, event):
+        dx = event.x - self._last_mx
+        dy = event.y - self._last_my
+        self._last_mx, self._last_my = event.x, event.y
+        self.scene.orbit(dx, dy)
+        self.tkRedraw()
+
+    def _zoom(self, factor):
+        self.scene.zoom(factor)
+        self.tkRedraw()
 
     def tkRedraw(self, *_args):
         self._redraw_scheduled = False
@@ -2931,153 +3201,38 @@ class _GL33Canvas(tkinter.Frame):
             self.basic_lighting()
         w = max(1, self._vp_w or self.winfo_width())
         h = max(1, self._vp_h or self.winfo_height())
-        glViewport(0, 0, w, h)
         self._sync_tk_bg()
-        glClearColor(self.r_back, self.g_back, self.b_back, 1.0)
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-        self.redraw()
+        self.render_frame(w, h)
         glFinish()
         self.swap_buffers()
 
-    def basic_lighting(self):
-        pass
+    def render_frame(self, width=None, height=None):
+        self.scene.render_frame(width, height)
 
-    def redraw(self):
-        pass
+
+for _attr in _SCENE_ATTRS:
+    setattr(
+        _GL33Canvas,
+        _attr,
+        property(
+            lambda self, a=_attr: getattr(self.scene, a),
+            lambda self, val, a=_attr: setattr(self.scene, a, val),
+        ),
+    )
 
 
 class O(_GL33Canvas):
-    def __init__(self, *args, **kw):
-        super().__init__(*args, **kw)
-        self.r_back = self.g_back = self.b_back = 0
-        self.plotdata = []
-        self.plotlen = 16000
-        self.hud = Hud()
-
     def basic_lighting(self):
-        global _active_prog
         self.activate()
-        _active_prog = 0
-        _gl33.lit = None
-        _gl33.flat = None
-        _gl33.hud = None
-        _gl33.unit_meshes.clear()
-        _grid_mesh_cache.clear()
-        _frustum_mesh_cache.clear()
-        _tri_prism_cache.clear()
-        _arc_mesh_cache.clear()
-        _gl33.init()
-        glDisable(GL_CULL_FACE)
-        glDepthFunc(GL_LESS)
-        glEnable(GL_DEPTH_TEST)
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-
-    def _draw_backplot(self):
-        count = len(self.plotdata)
-        if count < 2 or _gl33.flat is None:
-            return
-        if getattr(self, "_bp_vao", None) is None:
-            self._bp_vao = glGenVertexArrays(1)
-            self._bp_vbo = glGenBuffers(1)
-            self._bp_cap = 0
-            self._bp_uploaded = 0
-            glBindVertexArray(self._bp_vao)
-            glBindBuffer(GL_ARRAY_BUFFER, self._bp_vbo)
-            glEnableVertexAttribArray(0)
-            glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 12, ctypes.c_void_p(0))
-            glBindBuffer(GL_ARRAY_BUFFER, 0)
-            glBindVertexArray(0)
-
-        glBindVertexArray(self._bp_vao)
-        glBindBuffer(GL_ARRAY_BUFFER, self._bp_vbo)
-        needed_bytes = count * 12
-        if needed_bytes > self._bp_cap or count < self._bp_uploaded:
-            new_cap = max(needed_bytes, self.plotlen * 12)
-            glBufferData(GL_ARRAY_BUFFER, new_cap, None, GL_DYNAMIC_DRAW)
-            self._bp_cap = new_cap
-            self._bp_uploaded = 0
-
-        if self._bp_uploaded < count:
-            delta = self.plotdata[self._bp_uploaded:count]
-            floats = [float(c) for p in delta for c in p]
-            raw = struct.pack("<%df" % len(floats), *floats)
-            glBufferSubData(GL_ARRAY_BUFFER, self._bp_uploaded * 12, len(raw), raw)
-            self._bp_uploaded = count
-
-        mvp = _mat4_mul(_proj_matrix, _current_matrix())
-        _gl33.flat.use()
-        _gl33.flat.set_mat4("u_mvp", mvp)
-        _gl33.flat.set_vec4("u_color", 1.0, 0.5, 0.5, 1.0)
-        glLineWidth(2)
-        glDrawArrays(GL_LINE_STRIP, 0, count)
-        glLineWidth(1)
-        glBindBuffer(GL_ARRAY_BUFFER, 0)
-        glBindVertexArray(0)
+        self.scene.init_gl()
 
     def redraw(self, *args):
-        global _stats_fresh, _render_pass, _has_transparent
-        if self.winfo_width() <= 1:
-            return
-        poll_all_stats()
-        proj, view = self._compute_camera_matrices()
-        _proj_matrix[:] = proj
-        _view_matrix[:] = view
-        _inv_view_matrix[:] = _mat4_invert(view)
-
-        # Pass 1: Opaque geometry (also updates all Capture() transforms)
-        _render_pass = "opaque"
-        _has_transparent = False
-        _gl33.color = [1.0, 1.0, 1.0, 1.0]
-        _gl33.emission = [0.0, 0.0, 0.0]
-        glDepthMask(GL_TRUE)
-        glDisable(GL_BLEND)
-        self.model.traverse()
-
-        # Pass 2: Translucent geometry (only if any alpha < 1.0 was seen)
-        if _has_transparent:
-            _render_pass = "transparent"
-            _gl33.color = [1.0, 1.0, 1.0, 1.0]
-            _gl33.emission = [0.0, 0.0, 0.0]
-            glEnable(GL_BLEND)
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-            glDepthMask(GL_FALSE)
-            glEnable(GL_CULL_FACE)
-            glCullFace(GL_BACK)
-            self.model.traverse()
-            glDisable(GL_CULL_FACE)
-            glDepthMask(GL_TRUE)
-            glDisable(GL_BLEND)
-
-        _render_pass = "opaque"
-        _stats_fresh = False
-
-        view2world = invert(self.world2view.t)
-        view2work = invert(self.work2view.t)
-        tx, ty, tz = self.tool2view.t[3][:3]
-        wx = tx * view2work[0][0] + ty * view2work[1][0] + tz * view2work[2][0] + view2work[3][0]
-        wy = tx * view2work[0][1] + ty * view2work[1][1] + tz * view2work[2][1] + view2work[3][1]
-        wz = tx * view2work[0][2] + ty * view2work[1][2] + tz * view2work[2][2] + view2work[3][2]
-        if len(self.plotdata) == self.plotlen:
-            del self.plotdata[:self.plotlen // 10]
-            self._bp_uploaded = 0
-        point = [wx, wy, wz]
-        if not self.plotdata or point != self.plotdata[-1]:
-            self.plotdata.append(point)
-
-        _push_matrix()
-        _mult_matrix(_rows_to_mat4(view2world))
-        _mult_matrix(_rows_to_mat4(self.work2view.t))
-
-        if hasattr(self.hud, "draw"):
-            self.hud.draw()
-
-        self._draw_backplot()
-
-        _pop_matrix()
+        w = max(1, self._vp_w or self.winfo_width())
+        h = max(1, self._vp_h or self.winfo_height())
+        self.scene.render_frame(w, h)
 
     def plotclear(self):
-        del self.plotdata[:self.plotlen]
-        self._bp_uploaded = 0
+        self.scene.plotclear()
 
 
 old_plotclear = False
