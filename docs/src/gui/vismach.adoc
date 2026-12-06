@@ -492,5 +492,28 @@ expressions are compiled once when the model is constructed:
   polled once at the start of each redraw cycle (`poll_all_stats()`),
   avoiding redundant status polls across multiple model parts.
 
+=== Embedding with `VismachScene` (Toolkit-Agnostic Renderer)
+
+`VismachScene` encapsulates all OpenGL 3.3 Core rendering, camera controls,
+backplot buffering, and HUD drawing without depending on Tkinter or X11/GLX.
+External GUI toolkits can host any Vismach scene graph inside a native
+OpenGL 3.3 Core widget (for example `QOpenGLWidget` or `Gtk.GLArea`):
+
+* `scene = vismach.VismachScene(host=widget)` — Creates a standalone scene
+  controller with `model`, `world2view`, `work2view`, `tool2view`, camera
+  attributes (`lat`, `lon`, `distance`, `xcenter`, `ycenter`, `zcenter`,
+  `perspective`, `fovy`, `near`, `far`), `plotdata`, and `hud`.
+* `scene.init_gl()` — Compiles shaders and resets cached VBOs when the
+  OpenGL 3.3 Core context is initialized or recreated.
+* `scene.resize(width, height)` — Updates the viewport dimensions in device
+  pixels.
+* `scene.render_frame(width=None, height=None)` — Renders one complete frame
+  into the active OpenGL 3.3 Core context.
+* `scene.orbit(dx, dy)`, `scene.pan(dx, dy, viewport_height=None)`,
+  `scene.zoom(factor)`, and `scene.set_viewangle(lat, lon)` — Toolkit-agnostic
+  camera navigation helpers.
+* `scene.hud.atlas_builder = fn` — Optional callback `fn(family, pt_size)`
+  returning `(atlas_width, atlas_height, alpha_bytes)` to supply a custom
+  font glyph atlas when `libXft` is unavailable.
 
 // vim: set syntax=asciidoc:
