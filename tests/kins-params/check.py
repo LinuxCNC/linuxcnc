@@ -21,6 +21,8 @@ import sys
 import hal
 
 EMC2_HOME = os.environ.get("EMC2_HOME")
+# the realtime checker, built under its test's name
+CHECKER = os.environ.get("PARITYCHECK", "paritycheck")
 # local, the way a GUI holds them under the interpreter it loads: what a
 # module needs in scope, the HAL library and an out of tree module's core,
 # the loader puts there itself
@@ -109,9 +111,9 @@ def compare(what, ours, theirs):
     if not close(ours, theirs):
         fail("%s: loader %.12g, realtime %.12g" % (what, ours, theirs))
 
-rc_fwd = hal.get_value("paritycheck.rc-fwd")
-rc_inv = hal.get_value("paritycheck.rc-inv")
-rc_jac = hal.get_value("paritycheck.rc-jac")
+rc_fwd = hal.get_value(CHECKER + ".rc-fwd")
+rc_inv = hal.get_value(CHECKER + ".rc-inv")
+rc_jac = hal.get_value(CHECKER + ".rc-jac")
 
 q = Joints(*jnt_in)
 qi = Joints(*jnt_in)
@@ -135,14 +137,14 @@ for what, ours, theirs in (("forward", r_fwd, rc_fwd), ("inverse", r_inv, rc_inv
 
 if r_fwd == 0 and rc_fwd == 0:
     for n in "xyzabcuvw":
-        compare("forward %s" % n, getattr(F, n), hal.get_value("paritycheck.fwd-%s" % n))
+        compare("forward %s" % n, getattr(F, n), hal.get_value(CHECKER + ".fwd-%s" % n))
 if r_inv == 0 and rc_inv == 0:
     for j in range(joints):
-        compare("inverse joint %d" % j, qi[j], hal.get_value("paritycheck.inv-%d" % j))
+        compare("inverse joint %d" % j, qi[j], hal.get_value(CHECKER + ".inv-%d" % j))
 if r_jac == 0 and rc_jac == 0:
     for j in range(joints):
         for a, n in enumerate("xyzabcuvw"):
-            compare("jacobian [%d][%s]" % (j, n), J[j][a], hal.get_value("paritycheck.jac-%d-%s" % (j, n)))
+            compare("jacobian [%d][%s]" % (j, n), J[j][a], hal.get_value(CHECKER + ".jac-%d-%s" % (j, n)))
 
 # the caller's tool wins over the module's pin: for a module with a tool
 # entry, a length of the caller's must move the inverse, and handing the
