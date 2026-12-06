@@ -2010,10 +2010,11 @@ def all_homed():
 
 def go_home(num):
     s.poll()
-    for j in range(s.joints):
-        if s.joint[j]["homing"]:
-            print(_("Homing not possible until current homing process is finished."))
-            return
+    if any(s.joint[j]["homing"] for j in range(s.joints)):
+        # already in joint mode; waiting here would block until the
+        # homing joints stop
+        c.home(num)
+        return
     set_motion_teleop(0)
     c.home(num)
     c.wait_complete()
