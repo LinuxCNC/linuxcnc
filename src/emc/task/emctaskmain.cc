@@ -701,24 +701,36 @@ void readahead_waiting(void)
 }
 
 // The situation the planner decides by: the machine off (or in E-stop), or
-// on and in one of the modes, Auto split by what the interpreter does.
+// on and in one of the modes, Auto split by what the interpreter does. At
+// most one of the fields after 'on' is set.
+//
+// emcTaskPlan() takes it once, before it handles the command, and goes by
+// it for the rest of the cycle: handling a command can change task's state
+// (a run starts, an abort ends one), and what the planner does after it
+// (the readahead) must still go by the situation the command found.
 struct Situation {
-    bool on, manual, mdi, autoIdle, autoReading, autoPaused, autoWaiting;
+    bool on;            // the machine is on
+    bool manual;        // on, in Manual
+    bool mdi;           // on, in MDI
+    bool autoIdle;      // on, in Auto, the interpreter idle
+    bool autoReading;   // on, in Auto, the interpreter reading
+    bool autoPaused;    // on, in Auto, the interpreter paused
+    bool autoWaiting;   // on, in Auto, the interpreter waiting
 };
 
 static Situation situation()
 {
     const EMC_TASK_STAT &task = emcStatus->task;
-    const bool on = task.state == EMC_TASK_STATE::ON;
-    const bool autoMode = on && task.mode == EMC_TASK_MODE::AUTO;
+    const bool machineOn = task.state == EMC_TASK_STATE::ON;
+    const bool inAuto = machineOn && task.mode == EMC_TASK_MODE::AUTO;
     return {
-	on,
-	on && task.mode == EMC_TASK_MODE::MANUAL,
-	on && task.mode == EMC_TASK_MODE::MDI,
-	autoMode && task.interpState == EMC_TASK_INTERP::IDLE,
-	autoMode && task.interpState == EMC_TASK_INTERP::READING,
-	autoMode && task.interpState == EMC_TASK_INTERP::PAUSED,
-	autoMode && task.interpState == EMC_TASK_INTERP::WAITING,
+        .on = machineOn,
+        .manual = machineOn && task.mode == EMC_TASK_MODE::MANUAL,
+        .mdi = machineOn && task.mode == EMC_TASK_MODE::MDI,
+        .autoIdle = inAuto && task.interpState == EMC_TASK_INTERP::IDLE,
+        .autoReading = inAuto && task.interpState == EMC_TASK_INTERP::READING,
+        .autoPaused = inAuto && task.interpState == EMC_TASK_INTERP::PAUSED,
+        .autoWaiting = inAuto && task.interpState == EMC_TASK_INTERP::WAITING,
     };
 }
 
@@ -731,11 +743,8 @@ static Situation situation()
   */
 static bool isImmediate(NMLTYPE type, const Situation &s)
 {
-    const bool on = s.on, manual = s.manual, mdi = s.mdi, autoIdle = s.autoIdle,
-	autoPaused = s.autoPaused, autoWaiting = s.autoWaiting;
-
     switch (type) {
-	// in any state
+        // in any state
     case EMC_JOINT_SET_BACKLASH_TYPE:
     case EMC_JOINT_UNHOME_TYPE:
     case EMC_TRAJ_SET_SCALE_TYPE:
@@ -755,13 +764,13 @@ static bool isImmediate(NMLTYPE type, const Situation &s)
     case EMC_AUX_INPUT_WAIT_TYPE:
     case EMC_TRAJ_RIGID_TAP_TYPE:
     case EMC_SET_DEBUG_TYPE:
-	return true;
+        return true;
 
-	// only while the machine is off or in E-stop
+        // only while the machine is off or in E-stop
     case EMC_JOINT_LOAD_COMP_TYPE:
-	return !on;
+        return !s.on;
 
-	// once the machine is on, whatever runs
+        // once the machine is on, whatever runs
     case EMC_SPINDLE_INCREASE_TYPE:
     case EMC_SPINDLE_DECREASE_TYPE:
     case EMC_SPINDLE_CONSTANT_TYPE:
@@ -774,54 +783,54 @@ static bool isImmediate(NMLTYPE type, const Situation &s)
     case EMC_TASK_PLAN_FORWARD_TYPE:
     case EMC_TASK_PLAN_RESUME_TYPE:
     case EMC_TASK_PLAN_OPTIONAL_STOP_TYPE:
-	return on;
+        return s.on;
 
-	// once the machine is on, unless a program is reading or waiting
+        // once the machine is on, unless a program is reading or waiting
     case EMC_SPINDLE_SPEED_TYPE:
     case EMC_SPINDLE_ON_TYPE:
     case EMC_SPINDLE_OFF_TYPE:
     case EMC_SPINDLE_BRAKE_RELEASE_TYPE:
     case EMC_SPINDLE_BRAKE_ENGAGE_TYPE:
-	return manual || mdi || autoIdle || autoPaused;
+        return s.manual || s.mdi || s.autoIdle || s.autoPaused;
 
-	// the same, but not in Manual
+        // the same, but not in Manual
     case EMC_SPINDLE_ORIENT_TYPE:
     case EMC_SPINDLE_WAIT_ORIENT_COMPLETE_TYPE:
-	return mdi || autoIdle || autoPaused;
+        return s.mdi || s.autoIdle || s.autoPaused;
 
-	// unless a program runs
+        // unless a program runs
     case EMC_TASK_PLAN_INIT_TYPE:
     case EMC_TASK_PLAN_OPEN_TYPE:
     case EMC_TASK_PLAN_CLOSE_TYPE:
-	return !on || manual || mdi || autoIdle;
+        return !s.on || s.manual || s.mdi || s.autoIdle;
 
-	// not in Auto
+        // not in Auto
     case EMC_TASK_PLAN_SYNCH_TYPE:
     case EMC_MOTION_SET_DOUT_TYPE:
     case EMC_MOTION_SET_AOUT_TYPE:
     case EMC_MOTION_ADAPTIVE_TYPE:
-	return !on || manual || mdi;
+        return !s.on || s.manual || s.mdi;
 
-	// Auto only
+        // Auto only
     case EMC_TASK_PLAN_RUN_TYPE:
-	return autoIdle;
+        return s.autoIdle;
     case EMC_TASK_PLAN_EXECUTE_TYPE:
-	return autoIdle || autoPaused || autoWaiting;
+        return s.autoIdle || s.autoPaused || s.autoWaiting;
 
-	// Manual only
+        // Manual only
     case EMC_JOINT_SET_MAX_POSITION_LIMIT_TYPE:
     case EMC_JOINT_SET_MIN_POSITION_LIMIT_TYPE:
     case EMC_JOINT_HOME_TYPE:
     case EMC_JOINT_OVERRIDE_LIMITS_TYPE:
-	return manual;
+        return s.manual;
 
-	// jogs, and in Auto only while the interpreter is idle
+        // jogs, and in Auto only while the interpreter is idle
     case EMC_JOG_CONT_TYPE:
     case EMC_JOG_INCR_TYPE:
     case EMC_JOG_STOP_TYPE:
-	return manual || mdi || autoIdle;
+        return s.manual || s.mdi || s.autoIdle;
     case EMC_TRAJ_SET_TELEOP_ENABLE_TYPE:
-	return !on || manual || mdi || autoIdle;
+        return !s.on || s.manual || s.mdi || s.autoIdle;
     }
     return false;
 }
@@ -832,16 +841,16 @@ static void queueToolCommand(NMLmsg *cmd)
 {
     switch (cmd->_type) {
     case EMC_TOOL_LOAD_TOOL_TABLE_TYPE:
-	emcTaskQueueCommand(std::make_unique<EMC_TOOL_LOAD_TOOL_TABLE>(*static_cast<EMC_TOOL_LOAD_TOOL_TABLE*>(cmd)));
-	break;
+        emcTaskQueueCommand(std::make_unique<EMC_TOOL_LOAD_TOOL_TABLE>(*static_cast<EMC_TOOL_LOAD_TOOL_TABLE*>(cmd)));
+        break;
     case EMC_TOOL_SET_OFFSET_TYPE:
-	emcTaskQueueCommand(std::make_unique<EMC_TOOL_SET_OFFSET>(*static_cast<EMC_TOOL_SET_OFFSET*>(cmd)));
-	break;
+        emcTaskQueueCommand(std::make_unique<EMC_TOOL_SET_OFFSET>(*static_cast<EMC_TOOL_SET_OFFSET*>(cmd)));
+        break;
     case EMC_TOOL_SET_NUMBER_TYPE:
-	emcTaskQueueCommand(std::make_unique<EMC_TOOL_SET_NUMBER>(*static_cast<EMC_TOOL_SET_NUMBER*>(cmd)));
-	break;
+        emcTaskQueueCommand(std::make_unique<EMC_TOOL_SET_NUMBER>(*static_cast<EMC_TOOL_SET_NUMBER*>(cmd)));
+        break;
     default:
-	return;
+        return;
     }
     // signify no more reading
     emcTaskPlanSetWait();
@@ -855,111 +864,111 @@ static bool planSpecial(NMLmsg *cmd, const Situation &s, int &retval)
 {
     switch (cmd->_type) {
     case EMC_JOINT_OVERRIDE_LIMITS_TYPE:
-	// with the machine off: in manual mode only, ignored otherwise
-	if (s.on) {
-	    return false;
-	}
-	if (emcStatus->task.mode == EMC_TASK_MODE::MANUAL) {
-	    retval = emcTaskIssueCommand(cmd);
-	}
-	return true;
+        // with the machine off: in manual mode only, ignored otherwise
+        if (s.on) {
+            return false;
+        }
+        if (emcStatus->task.mode == EMC_TASK_MODE::MANUAL) {
+            retval = emcTaskIssueCommand(cmd);
+        }
+        return true;
 
     case EMC_TOOL_LOAD_TOOL_TABLE_TYPE:
     case EMC_TOOL_SET_OFFSET_TYPE:
     case EMC_TOOL_SET_NUMBER_TYPE:
-	if (!s.on || s.manual
-	    || ((s.autoIdle || s.mdi) && cmd->_type != EMC_TOOL_SET_NUMBER_TYPE)) {
-	    queueToolCommand(cmd);
-	    return true;
-	}
-	return false;
+        if (!s.on || s.manual
+            || ((s.autoIdle || s.mdi) && cmd->_type != EMC_TOOL_SET_NUMBER_TYPE)) {
+            queueToolCommand(cmd);
+            return true;
+        }
+        return false;
 
     case EMC_TASK_PLAN_EXECUTE_TYPE:
-	if (s.manual) {
-	    // resynch the interpreter, since we may have moved
-	    // externally
-	    emcTaskQueueTaskPlanSynchCmd();
-	    // and now call for interpreter execute
-	    retval = emcTaskIssueCommand(cmd);
-	    return true;
-	}
-	if (s.mdi) {
-	    // If there are no queued MDI commands, no commands in
-	    // interp_list, and waitFlag isn't set, then this new
-	    // incoming MDI command can just be issued directly.
-	    // Otherwise we need to queue it and deal with it
-	    // later.  A kinematics switch task still waits on ends
-	    // in a resynch: a line read before it is read under the
-	    // old kinematics.  The switch of an abort routine sets
-	    // no waitFlag, so ask for it here.
-	    if ((mdi_execute_queue.len() == 0)
-		&& (interp_list.len() == 0)
-		&& (emcTaskCommand == NULL)
-		&& (emcTaskPlanIsWait() == 0)
-		&& (emcStatus->task.execState != EMC_TASK_EXEC::WAITING_FOR_KINS_SWITCH)) {
-		retval = emcTaskIssueCommand(cmd);
-	    } else {
-		auto queued = std::make_unique<EMC_TASK_PLAN_EXECUTE>();
-		rtapi_strlcpy(queued->command, static_cast<EMC_TASK_PLAN_EXECUTE*>(cmd)->command, sizeof(queued->command));
-		mdi_execute_queue.append(std::move(queued));
-		emcStatus->task.queuedMDIcommands = mdi_execute_queue.len();
-		// not idle while an MDI waits its turn: the status
-		// that echoes it must not read as done
-		emcStatus->task.interpState = EMC_TASK_INTERP::READING;
-	    }
-	    return true;
-	}
-	return false;
+        if (s.manual) {
+            // resynch the interpreter, since we may have moved
+            // externally
+            emcTaskQueueTaskPlanSynchCmd();
+            // and now call for interpreter execute
+            retval = emcTaskIssueCommand(cmd);
+            return true;
+        }
+        if (s.mdi) {
+            // If there are no queued MDI commands, no commands in
+            // interp_list, and waitFlag isn't set, then this new
+            // incoming MDI command can just be issued directly.
+            // Otherwise we need to queue it and deal with it
+            // later.  A kinematics switch task still waits on ends
+            // in a resynch: a line read before it is read under the
+            // old kinematics.  The switch of an abort routine sets
+            // no waitFlag, so ask for it here.
+            if ((mdi_execute_queue.len() == 0)
+                && (interp_list.len() == 0)
+                && (emcTaskCommand == NULL)
+                && (emcTaskPlanIsWait() == 0)
+                && (emcStatus->task.execState != EMC_TASK_EXEC::WAITING_FOR_KINS_SWITCH)) {
+                retval = emcTaskIssueCommand(cmd);
+            } else {
+                auto queued = std::make_unique<EMC_TASK_PLAN_EXECUTE>();
+                rtapi_strlcpy(queued->command, static_cast<EMC_TASK_PLAN_EXECUTE*>(cmd)->command, sizeof(queued->command));
+                mdi_execute_queue.append(std::move(queued));
+                emcStatus->task.queuedMDIcommands = mdi_execute_queue.len();
+                // not idle while an MDI waits its turn: the status
+                // that echoes it must not read as done
+                emcStatus->task.interpState = EMC_TASK_INTERP::READING;
+            }
+            return true;
+        }
+        return false;
 
     case EMC_TASK_PLAN_RUN_TYPE:
-	if (!s.manual) {
-	    return false;
-	}
-	if (GET_EXTERNAL_OFFSET_APPLIED()) {
-	    // err here, fewer err reports
-	    retval = -1;
-	}
-	return true;
+        if (!s.manual) {
+            return false;
+        }
+        if (GET_EXTERNAL_OFFSET_APPLIED()) {
+            // err here, fewer err reports
+            retval = -1;
+        }
+        return true;
 
     case EMC_TASK_PLAN_STEP_TYPE:
-	if (s.autoIdle) {
-	    // handles case where first action is to step the program
-	    taskPlanRunCmd.line = 0;	// run from start
-	    /*! \todo FIXME-- can have GUI set this; send a run instead of a
-	       step */
-	    retval = emcTaskIssueCommand(&taskPlanRunCmd);
-	    if (retval != 0) {
-		return true;
-	    }
-	    emcTrajPause();
-	    if (emcStatus->task.interpState != EMC_TASK_INTERP::PAUSED) {
-		interpResumeState = emcStatus->task.interpState;
-	    }
-	    emcStatus->task.interpState = EMC_TASK_INTERP::PAUSED;
-	    emcStatus->task.task_paused = 1;
-	    return true;
-	}
-	if (s.autoReading || s.autoWaiting) {
-	    emcStatus->motion.traj.single_stepping = 1;
-	    stepping = 1;	// set stepping mode in case it's not
-	    steppingWait = 0;	// clear the wait
-	    return true;
-	}
-	if (s.autoPaused) {
-	    emcStatus->motion.traj.single_stepping = 1;
-	    stepping = 1;
-	    steppingWait = 0;
-	    if (emcStatus->motion.traj.paused &&
-		emcStatus->motion.traj.queue > 0) {
-		// there are pending motions paused; step them
-		emcTrajStep();
-	    } else {
-		emcStatus->task.interpState = interpResumeState;
-	    }
-	    emcStatus->task.task_paused = 1;
-	    return true;
-	}
-	return false;
+        if (s.autoIdle) {
+            // handles case where first action is to step the program
+            taskPlanRunCmd.line = 0;	// run from start
+            /*! \todo FIXME-- can have GUI set this; send a run instead of a
+               step */
+            retval = emcTaskIssueCommand(&taskPlanRunCmd);
+            if (retval != 0) {
+                return true;
+            }
+            emcTrajPause();
+            if (emcStatus->task.interpState != EMC_TASK_INTERP::PAUSED) {
+                interpResumeState = emcStatus->task.interpState;
+            }
+            emcStatus->task.interpState = EMC_TASK_INTERP::PAUSED;
+            emcStatus->task.task_paused = 1;
+            return true;
+        }
+        if (s.autoReading || s.autoWaiting) {
+            emcStatus->motion.traj.single_stepping = 1;
+            stepping = 1;	// set stepping mode in case it's not
+            steppingWait = 0;	// clear the wait
+            return true;
+        }
+        if (s.autoPaused) {
+            emcStatus->motion.traj.single_stepping = 1;
+            stepping = 1;
+            steppingWait = 0;
+            if (emcStatus->motion.traj.paused &&
+                emcStatus->motion.traj.queue > 0) {
+                // there are pending motions paused; step them
+                emcTrajStep();
+            } else {
+                emcStatus->task.interpState = interpResumeState;
+            }
+            emcStatus->task.task_paused = 1;
+            return true;
+        }
+        return false;
     }
     return false;
 }
@@ -968,19 +977,19 @@ static void refuse(NMLTYPE type, const Situation &s)
 {
     const char *name = emc_symbol_lookup(type);
     if (!s.on) {
-	emcOperatorError(_("command (%s) cannot be executed until the machine is out of E-stop and turned on"), name);
+        emcOperatorError(_("command (%s) cannot be executed until the machine is out of E-stop and turned on"), name);
     } else if (s.manual) {
-	emcOperatorError(_("can't do that (%s:%d) in manual mode"), name, (int) type);
+        emcOperatorError(_("can't do that (%s:%d) in manual mode"), name, (int) type);
     } else if (s.mdi) {
-	emcOperatorError(_("can't do that (%s:%d) in MDI mode"), name, (int) type);
+        emcOperatorError(_("can't do that (%s:%d) in MDI mode"), name, (int) type);
     } else if (s.autoIdle) {
-	emcOperatorError(_("can't do that (%s) in auto mode with the interpreter idle"), name);
+        emcOperatorError(_("can't do that (%s) in auto mode with the interpreter idle"), name);
     } else if (s.autoReading) {
-	emcOperatorError(_("can't do that (%s) in auto mode with the interpreter reading"), name);
+        emcOperatorError(_("can't do that (%s) in auto mode with the interpreter reading"), name);
     } else if (s.autoPaused) {
-	emcOperatorError(_("can't do that (%s) in auto mode with the interpreter paused"), name);
+        emcOperatorError(_("can't do that (%s) in auto mode with the interpreter paused"), name);
     } else if (s.autoWaiting) {
-	emcOperatorError(_("can't do that (%s) in auto mode with the interpreter waiting"), name);
+        emcOperatorError(_("can't do that (%s) in auto mode with the interpreter waiting"), name);
     }
 }
 
@@ -1004,38 +1013,38 @@ static int emcTaskPlan(NMLmsg *cmd)
     switch (type) {
     case 0:
     case EMC_NULL_TYPE:
-	// no command
-	break;
+        // no command
+        break;
 
-	// Always display messages
+        // Always display messages
     case EMC_OPERATOR_ERROR_TYPE:
     case EMC_OPERATOR_TEXT_TYPE:
     case EMC_OPERATOR_DISPLAY_TYPE:
-	return emcTaskIssueCommand(cmd);
+        return emcTaskIssueCommand(cmd);
 
     default:
-	if (planSpecial(cmd, s, retval)) {
-	    break;
-	}
-	if (isImmediate(type, s)) {
-	    retval = emcTaskIssueCommand(cmd);
-	    if (s.autoReading) {
-		// no readahead this cycle
-		return retval;
-	    }
-	    break;
-	}
-	refuse(type, s);
-	retval = -1;
-	break;
+        if (planSpecial(cmd, s, retval)) {
+            break;
+        }
+        if (isImmediate(type, s)) {
+            retval = emcTaskIssueCommand(cmd);
+            if (s.autoReading) {
+                // no readahead this cycle
+                return retval;
+            }
+            break;
+        }
+        refuse(type, s);
+        retval = -1;
+        break;
     }
 
     if (s.autoReading) {
-	readahead_reading();
+        readahead_reading();
     } else if (s.autoWaiting) {
-	readahead_waiting();
+        readahead_waiting();
     } else if (s.mdi) {
-	mdi_execute_hook();
+        mdi_execute_hook();
     }
 
     return retval;
@@ -1915,20 +1924,20 @@ static Waits commandWaits(NMLmsg *cmd)
     case EMC_TASK_PLAN_RUN_TYPE:
     case EMC_TASK_PLAN_SYNCH_TYPE:
     case EMC_TASK_PLAN_EXECUTE_TYPE:
-	return {ALL, DONE};
+        return {ALL, DONE};
 
     case EMC_SYSTEM_CMD_TYPE:
-	return {ALL, EMC_TASK_EXEC::WAITING_FOR_SYSTEM_CMD};
+        return {ALL, EMC_TASK_EXEC::WAITING_FOR_SYSTEM_CMD};
 
     case EMC_TRAJ_DELAY_TYPE:
     case EMC_AUX_INPUT_WAIT_TYPE:
-	return {ALL, EMC_TASK_EXEC::WAITING_FOR_DELAY};
+        return {ALL, EMC_TASK_EXEC::WAITING_FOR_DELAY};
 
     case EMC_SPINDLE_WAIT_ORIENT_COMPLETE_TYPE:
-	return {ALL, EMC_TASK_EXEC::WAITING_FOR_SPINDLE_ORIENTED};
+        return {ALL, EMC_TASK_EXEC::WAITING_FOR_SPINDLE_ORIENTED};
 
     case EMC_TRAJ_SELECT_KINS_TYPE:
-	return {ALL, EMC_TASK_EXEC::WAITING_FOR_KINS_SWITCH};
+        return {ALL, EMC_TASK_EXEC::WAITING_FOR_KINS_SWITCH};
 
     // moves, and what travels with them, queue up in motion
     case EMC_TRAJ_LINEAR_MOVE_TYPE:
@@ -1941,7 +1950,7 @@ static Waits commandWaits(NMLmsg *cmd)
     case EMC_TRAJ_SET_SO_ENABLE_TYPE:
     case EMC_TOOL_PREPARE_TYPE:
     case EMC_TOOL_SET_NUMBER_TYPE:
-	return {IO, DONE};
+        return {IO, DONE};
 
     // offsets apply after the motions before them
     case EMC_TRAJ_SET_OFFSET_TYPE:
@@ -1950,23 +1959,23 @@ static Waits commandWaits(NMLmsg *cmd)
     case EMC_TRAJ_SET_ROTATION_TYPE:
     case EMC_TRAJ_SET_G68_TYPE:
     case EMC_MOTION_ADAPTIVE_TYPE:
-	return {MOTION, DONE};
+        return {MOTION, DONE};
 
     // an output that is not set "now" is queued in motion with the moves
     case EMC_MOTION_SET_AOUT_TYPE:
-	return {static_cast<EMC_MOTION_SET_AOUT *>(cmd)->now ? MOTION : DONE, DONE};
+        return {static_cast<EMC_MOTION_SET_AOUT *>(cmd)->now ? MOTION : DONE, DONE};
     case EMC_MOTION_SET_DOUT_TYPE:
-	return {static_cast<EMC_MOTION_SET_DOUT *>(cmd)->now ? MOTION : DONE, DONE};
+        return {static_cast<EMC_MOTION_SET_DOUT *>(cmd)->now ? MOTION : DONE, DONE};
 
     // G28.2: drain the motion before it, then wait for the homing.
     // homingWaiting is set when it is issued, see issuingQueuedCommand.
     case EMC_JOINT_HOME_TYPE:
-	return {MOTION, homingWaiting ? EMC_TASK_EXEC::WAITING_FOR_HOMING : DONE};
+        return {MOTION, homingWaiting ? EMC_TASK_EXEC::WAITING_FOR_HOMING : DONE};
     }
 
     if (emc_debug & EMC_DEBUG_TASK_ISSUE) {
-	log_error("execute: unrecognized command {}:{}\n",
-	        (int)cmd->_type, emc_symbol_lookup(cmd->_type));
+        log_error("execute: unrecognized command {}:{}\n",
+                (int)cmd->_type, emc_symbol_lookup(cmd->_type));
     }
     return {EMC_TASK_EXEC::ERROR, DONE};
 }
@@ -1976,12 +1985,12 @@ static Waits commandWaits(NMLmsg *cmd)
 static bool steppingHolds()
 {
     if (!stepping) {
-	return false;
+        return false;
     }
     if (!steppingWait) {
-	steppingWait = 1;
-	steppedLine = emcStatus->task.currentLine;
-	return false;
+        steppingWait = 1;
+        steppedLine = emcStatus->task.currentLine;
+        return false;
     }
     return emcStatus->task.currentLine != steppedLine;
 }
@@ -2048,152 +2057,152 @@ static int emcTaskExecute(void)
 	break;
 
     case EMC_TASK_EXEC::DONE:
-	if (steppingHolds()) {
-	    break;
-	}
-	if (!emcStatus->motion.traj.queueFull &&
-	    emcStatus->task.interpState != EMC_TASK_INTERP::PAUSED) {
-	    if (NULL == emcTaskCommand) {
-		// need a new command
-		emcTaskCommand = interp_list.get();
-		// interp_list now has line number associated with this-- get
-		// it
-		if (NULL != emcTaskCommand) {
-		    emcTaskEager = 1;
-		    emcStatus->task.currentLine = interp_list.get_line_number();
-		    // callLevel is set by emcTaskUpdate() from the executing
-		    // move's StateTag; the interpreter's live level at dequeue
-		    // time leads motion by the whole read-ahead queue.
-		    // and set it for all subsystems which use queued ids
-		    emcTrajSetMotionId(emcStatus->task.currentLine);
-		    if (emcStatus->motion.traj.queueFull) {
-			emcStatus->task.execState =
-			    EMC_TASK_EXEC::WAITING_FOR_MOTION_QUEUE;
-		    } else {
-			emcStatus->task.execState = commandWaits(emcTaskCommand.get()).before;
-		    }
-		}
-	    } else {
-		// have an outstanding command
-		// This is the one emcTaskIssueCommand() call site followed by
-		// the wait commandWaits() names, i.e. the only one whose commands
-		// can reach a WAITING_FOR_* state. See issuingQueuedCommand.
-		issuingQueuedCommand = true;
-		queuedMdiAborted = false;
-		const int issue_retval = emcTaskIssueCommand(emcTaskCommand.get());
-		issuingQueuedCommand = false;
-		if (0 != issue_retval) {
-		    emcStatus->task.execState = queuedMdiAborted ?
-			EMC_TASK_EXEC::DONE : EMC_TASK_EXEC::ERROR;
-		    retval = -1;
-		} else {
-		    emcStatus->task.execState = commandWaits(emcTaskCommand.get()).after;
-		    emcTaskEager = 1;
-		}
-		emcTaskCommand = NULL;	// reset it
-	    }
-	}
-	break;
+        if (steppingHolds()) {
+            break;
+        }
+        if (!emcStatus->motion.traj.queueFull &&
+            emcStatus->task.interpState != EMC_TASK_INTERP::PAUSED) {
+            if (NULL == emcTaskCommand) {
+                // need a new command
+                emcTaskCommand = interp_list.get();
+                // interp_list now has line number associated with this-- get
+                // it
+                if (NULL != emcTaskCommand) {
+                    emcTaskEager = 1;
+                    emcStatus->task.currentLine = interp_list.get_line_number();
+                    // callLevel is set by emcTaskUpdate() from the executing
+                    // move's StateTag; the interpreter's live level at dequeue
+                    // time leads motion by the whole read-ahead queue.
+                    // and set it for all subsystems which use queued ids
+                    emcTrajSetMotionId(emcStatus->task.currentLine);
+                    if (emcStatus->motion.traj.queueFull) {
+                        emcStatus->task.execState =
+                            EMC_TASK_EXEC::WAITING_FOR_MOTION_QUEUE;
+                    } else {
+                        emcStatus->task.execState = commandWaits(emcTaskCommand.get()).before;
+                    }
+                }
+            } else {
+                // have an outstanding command
+                // This is the one emcTaskIssueCommand() call site followed by
+                // the wait commandWaits() names, i.e. the only one whose commands
+                // can reach a WAITING_FOR_* state. See issuingQueuedCommand.
+                issuingQueuedCommand = true;
+                queuedMdiAborted = false;
+                const int issue_retval = emcTaskIssueCommand(emcTaskCommand.get());
+                issuingQueuedCommand = false;
+                if (0 != issue_retval) {
+                    emcStatus->task.execState = queuedMdiAborted ?
+                        EMC_TASK_EXEC::DONE : EMC_TASK_EXEC::ERROR;
+                    retval = -1;
+                } else {
+                    emcStatus->task.execState = commandWaits(emcTaskCommand.get()).after;
+                    emcTaskEager = 1;
+                }
+                emcTaskCommand = NULL;	// reset it
+            }
+        }
+        break;
 
     case EMC_TASK_EXEC::WAITING_FOR_MOTION_QUEUE:
-	if (steppingHolds()) {
-	    break;
-	}
-	if (!emcStatus->motion.traj.queueFull) {
-	    if (NULL != emcTaskCommand) {
-		emcStatus->task.execState = commandWaits(emcTaskCommand.get()).before;
-		emcTaskEager = 1;
-	    } else {
-		emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-		emcTaskEager = 1;
-	    }
-	}
-	break;
+        if (steppingHolds()) {
+            break;
+        }
+        if (!emcStatus->motion.traj.queueFull) {
+            if (NULL != emcTaskCommand) {
+                emcStatus->task.execState = commandWaits(emcTaskCommand.get()).before;
+                emcTaskEager = 1;
+            } else {
+                emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+                emcTaskEager = 1;
+            }
+        }
+        break;
 
     case EMC_TASK_EXEC::WAITING_FOR_MOTION:
-	if (steppingHolds()) {
-	    break;
-	}
-	if (emcStatus->motion.status == RCS_STATUS::ERROR) {
-	    // emcOperatorError(0, "error in motion controller");
-	    emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	} else if (emcStatus->motion.status == RCS_STATUS::DONE) {
-	    emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-	    emcTaskEager = 1;
-	}
-	break;
+        if (steppingHolds()) {
+            break;
+        }
+        if (emcStatus->motion.status == RCS_STATUS::ERROR) {
+            // emcOperatorError(0, "error in motion controller");
+            emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+        } else if (emcStatus->motion.status == RCS_STATUS::DONE) {
+            emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+            emcTaskEager = 1;
+        }
+        break;
 
     case EMC_TASK_EXEC::WAITING_FOR_IO:
-	if (steppingHolds()) {
-	    break;
-	}
-	if (emcStatus->io.status == RCS_STATUS::ERROR) {
-	    // emcOperatorError(0, "error in IO controller");
-	    emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	} else if (emcStatus->io.status == RCS_STATUS::DONE) {
-	    emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-	    emcTaskEager = 1;
-	}
-	break;
+        if (steppingHolds()) {
+            break;
+        }
+        if (emcStatus->io.status == RCS_STATUS::ERROR) {
+            // emcOperatorError(0, "error in IO controller");
+            emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+        } else if (emcStatus->io.status == RCS_STATUS::DONE) {
+            emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+            emcTaskEager = 1;
+        }
+        break;
 
     case EMC_TASK_EXEC::WAITING_FOR_MOTION_AND_IO:
-	if (steppingHolds()) {
-	    break;
-	}
-	if (emcStatus->motion.status == RCS_STATUS::ERROR) {
-	    // emcOperatorError(0, "error in motion controller");
-	    emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	} else if (emcStatus->io.status == RCS_STATUS::ERROR) {
-	    // emcOperatorError(0, "error in IO controller");
-	    emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	} else if (emcStatus->motion.status == RCS_STATUS::DONE &&
-		   emcStatus->io.status == RCS_STATUS::DONE) {
-	    emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-	    emcTaskEager = 1;
-	}
-	break;
+        if (steppingHolds()) {
+            break;
+        }
+        if (emcStatus->motion.status == RCS_STATUS::ERROR) {
+            // emcOperatorError(0, "error in motion controller");
+            emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+        } else if (emcStatus->io.status == RCS_STATUS::ERROR) {
+            // emcOperatorError(0, "error in IO controller");
+            emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+        } else if (emcStatus->motion.status == RCS_STATUS::DONE &&
+                   emcStatus->io.status == RCS_STATUS::DONE) {
+            emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+            emcTaskEager = 1;
+        }
+        break;
 
     case EMC_TASK_EXEC::WAITING_FOR_SPINDLE_ORIENTED:
-	if (steppingHolds()) { // not sure
-	    break;
-	}
-	{int state = 0;
-		for (int n = 0; n < emcStatus->motion.traj.spindles; n++){
-			if (emcStatus->motion.spindle[n].orient_state > state)
-				state = emcStatus->motion.spindle[n].orient_state;
-		}
-	switch (state) {
-		case EMCMOT_ORIENT_NONE:
-		case EMCMOT_ORIENT_COMPLETE:
-			emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-			emcStatus->task.delayLeft = 0;
-			emcTaskEager = 1;
-			log_info("wait for orient complete: nothing to do\n");
-			break;
+        if (steppingHolds()) { // not sure
+            break;
+        }
+        {int state = 0;
+                for (int n = 0; n < emcStatus->motion.traj.spindles; n++){
+                        if (emcStatus->motion.spindle[n].orient_state > state)
+                                state = emcStatus->motion.spindle[n].orient_state;
+                }
+        switch (state) {
+                case EMCMOT_ORIENT_NONE:
+                case EMCMOT_ORIENT_COMPLETE:
+                        emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+                        emcStatus->task.delayLeft = 0;
+                        emcTaskEager = 1;
+                        log_info("wait for orient complete: nothing to do\n");
+                        break;
 
-		case EMCMOT_ORIENT_IN_PROGRESS:
-			emcStatus->task.delayLeft = taskExecDelayTimeout - etime();
-			if (etime() >= taskExecDelayTimeout) {
-			emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-			emcStatus->task.delayLeft = 0;
-			emcTaskEager = 1;
-			emcOperatorError("wait for orient complete: TIMED OUT");
-			}
-			break;
+                case EMCMOT_ORIENT_IN_PROGRESS:
+                        emcStatus->task.delayLeft = taskExecDelayTimeout - etime();
+                        if (etime() >= taskExecDelayTimeout) {
+                        emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+                        emcStatus->task.delayLeft = 0;
+                        emcTaskEager = 1;
+                        emcOperatorError("wait for orient complete: TIMED OUT");
+                        }
+                        break;
 
-		case EMCMOT_ORIENT_FAULTED:
-			// actually the code in main() should trap this before we get here
-			emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-			emcStatus->task.delayLeft = 0;
-			emcTaskEager = 1;
-			for (int n = 0; n < emcStatus->motion.traj.spindles; n++){
-				if (emcStatus->motion.spindle[n].orient_fault)
-						emcOperatorError("wait for orient complete: FAULTED code=%d",
-						emcStatus->motion.spindle[n].orient_fault);
-			}
-		}
-	}
-	break;
+                case EMCMOT_ORIENT_FAULTED:
+                        // actually the code in main() should trap this before we get here
+                        emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+                        emcStatus->task.delayLeft = 0;
+                        emcTaskEager = 1;
+                        for (int n = 0; n < emcStatus->motion.traj.spindles; n++){
+                                if (emcStatus->motion.spindle[n].orient_fault)
+                                                emcOperatorError("wait for orient complete: FAULTED code=%d",
+                                                emcStatus->motion.spindle[n].orient_fault);
+                        }
+                }
+        }
+        break;
 
     case EMC_TASK_EXEC::WAITING_FOR_KINS_SWITCH:
 	{
@@ -2208,286 +2217,286 @@ static int emcTaskExecute(void)
 	}
 
     case EMC_TASK_EXEC::WAITING_FOR_HOMING:
-	// G28.2 sequencing: wait for the joint home issued in
-	// emcTaskIssueCommand to actually run to completion (do_homing() only
-	// advances while motion is in FREE, which is why we dipped into it
-	// there), then restore the prior trajectory mode. See the
-	// homingWaiting block of static state near the top of this file.
-	if (steppingHolds()) {
-	    break;
-	}
-	{
-	    bool any_homing = false;
-	    bool all_target_homed = true;    // success criterion
-	    int lo = (homingWaitJoint < 0) ? 0 : homingWaitJoint;
-	    int hi = (homingWaitJoint < 0) ? (emcStatus->motion.traj.joints - 1) : homingWaitJoint;
-	    for (int j = lo; j <= hi; j++) {
-		if (emcStatus->motion.joint[j].homing) {
-		    any_homing = true;
-		}
-		if (!emcStatus->motion.joint[j].homed) {
-		    all_target_homed = false;
-		}
-	    }
+        // G28.2 sequencing: wait for the joint home issued in
+        // emcTaskIssueCommand to actually run to completion (do_homing() only
+        // advances while motion is in FREE, which is why we dipped into it
+        // there), then restore the prior trajectory mode. See the
+        // homingWaiting block of static state near the top of this file.
+        if (steppingHolds()) {
+            break;
+        }
+        {
+            bool any_homing = false;
+            bool all_target_homed = true;    // success criterion
+            int lo = (homingWaitJoint < 0) ? 0 : homingWaitJoint;
+            int hi = (homingWaitJoint < 0) ? (emcStatus->motion.traj.joints - 1) : homingWaitJoint;
+            for (int j = lo; j <= hi; j++) {
+                if (emcStatus->motion.joint[j].homing) {
+                    any_homing = true;
+                }
+                if (!emcStatus->motion.joint[j].homed) {
+                    all_target_homed = false;
+                }
+            }
 
-	    bool success;
-	    // "Is homing still running?" must come from motion's aggregate
-	    // homing_active, not from OR-ing the per-joint .homing flags. On a
-	    // machine that homes in several HOME_SEQUENCE groups the sequence
-	    // machine finishes one group and can spend a cycle or more before
-	    // the next group raises .homing, so there is a window in which
-	    // every joint reads .homing == false while the machine is still
-	    // homing. Task samples far coarser than the servo cycle, so it can
-	    // land in that window, conclude homing stopped, and score a
-	    // perfectly good home-all as "did not complete". motion/homing.c
-	    // documents the same deassertion lag in its own words ("The homing
-	    // status variable turns false before homing_active state turns
-	    // false") and guards against it internally for the same reason.
-	    //
-	    // Single-joint Pn and single-sequence machines never hit the gap,
-	    // which is why this only shows up on a multi-sequence home-all.
-	    // The per-joint OR is kept as a belt-and-braces term: it can only
-	    // extend the "still running" window, never shorten it.
-	    const bool homing_running = emcStatus->motion.homing_active || any_homing;
-	    if (homing_running) {
-		homingStarted = true;
-		break; // still running; no timeout once started (see HOMING_START_TIMEOUT comment)
-	    }
-	    // A short run (homing in place takes a few servo cycles) can start
-	    // and end between two of task's status reads. On a re-home the
-	    // joints read homed before and after it, so only motion's run
-	    // counter shows that it happened.
-	    if (emcStatus->motion.homing_runs != homingRunsAtIssue) {
-		homingStarted = true;
-	    }
-	    if (!homingStarted) {
-		// Never observed homing go active: motion silently rejected
-		// it (a guard like "must be in joint mode", or
-		// motion.homing-inhibit, reports an operator error but does
-		// not fail the NML command -- see emcJointHome's caller),
-		// or this is the same task cycle it was issued in. Give it
-		// HOMING_START_TIMEOUT before concluding it was rejected.
-		if (etime() - homingIssueTime < HOMING_START_TIMEOUT) {
-		    break;
-		}
-		emcOperatorError("G28.2 home did not start -- check machine mode, "
-				  "motion.homing-inhibit, and whether a homing "
-				  "cycle is already in progress");
-		emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-		emcTaskEager = 1;
-		homingWaiting = false;
-		// Nothing physically moved, so it's safe to restore the
-		// mode immediately instead of leaving the machine parked
-		// in FREE.
-		if (homingPriorMode != EMC_TRAJ_MODE::FREE) {
-		    emcTrajSetMode(homingPriorMode);
-		}
-		break;
-	    }
-	    // It ran and has now stopped; did it reach the expected end state?
-	    success = all_target_homed;
+            bool success;
+            // "Is homing still running?" must come from motion's aggregate
+            // homing_active, not from OR-ing the per-joint .homing flags. On a
+            // machine that homes in several HOME_SEQUENCE groups the sequence
+            // machine finishes one group and can spend a cycle or more before
+            // the next group raises .homing, so there is a window in which
+            // every joint reads .homing == false while the machine is still
+            // homing. Task samples far coarser than the servo cycle, so it can
+            // land in that window, conclude homing stopped, and score a
+            // perfectly good home-all as "did not complete". motion/homing.c
+            // documents the same deassertion lag in its own words ("The homing
+            // status variable turns false before homing_active state turns
+            // false") and guards against it internally for the same reason.
+            //
+            // Single-joint Pn and single-sequence machines never hit the gap,
+            // which is why this only shows up on a multi-sequence home-all.
+            // The per-joint OR is kept as a belt-and-braces term: it can only
+            // extend the "still running" window, never shorten it.
+            const bool homing_running = emcStatus->motion.homing_active || any_homing;
+            if (homing_running) {
+                homingStarted = true;
+                break; // still running; no timeout once started (see HOMING_START_TIMEOUT comment)
+            }
+            // A short run (homing in place takes a few servo cycles) can start
+            // and end between two of task's status reads. On a re-home the
+            // joints read homed before and after it, so only motion's run
+            // counter shows that it happened.
+            if (emcStatus->motion.homing_runs != homingRunsAtIssue) {
+                homingStarted = true;
+            }
+            if (!homingStarted) {
+                // Never observed homing go active: motion silently rejected
+                // it (a guard like "must be in joint mode", or
+                // motion.homing-inhibit, reports an operator error but does
+                // not fail the NML command -- see emcJointHome's caller),
+                // or this is the same task cycle it was issued in. Give it
+                // HOMING_START_TIMEOUT before concluding it was rejected.
+                if (etime() - homingIssueTime < HOMING_START_TIMEOUT) {
+                    break;
+                }
+                emcOperatorError("G28.2 home did not start -- check machine mode, "
+                                  "motion.homing-inhibit, and whether a homing "
+                                  "cycle is already in progress");
+                emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+                emcTaskEager = 1;
+                homingWaiting = false;
+                // Nothing physically moved, so it's safe to restore the
+                // mode immediately instead of leaving the machine parked
+                // in FREE.
+                if (homingPriorMode != EMC_TRAJ_MODE::FREE) {
+                    emcTrajSetMode(homingPriorMode);
+                }
+                break;
+            }
+            // It ran and has now stopped; did it reach the expected end state?
+            success = all_target_homed;
 
-	    homingWaiting = false;
-	    emcTaskEager = 1;
+            homingWaiting = false;
+            emcTaskEager = 1;
 
-	    // Is it legal to hand the machine back to the coordinated mode it
-	    // was in before the FREE dip? Motion refuses to (re-)enter TELEOP
-	    // or COORD on non-identity kinematics unless *every* joint is
-	    // homed -- switch_to_teleop_mode() (motion.c) and the EMCMOT_COORD
-	    // case (command.c) both gate on
-	    // "kinType != KINEMATICS_IDENTITY && !get_allhomed()".
-	    //
-	    // Restoring unconditionally means motion rejects the request, task
-	    // still reports DONE, and the machine is stranded in FREE with the
-	    // GUI's mode controls greyed out -- recoverable only by cycling the
-	    // controller (PR #4172: Sigma1912's "g28.3 p0" on a gantry gave
-	    // "all joints must be homed before going into coordinated mode",
-	    // then needed F2). Mirror motion's own condition here and abort
-	    // cleanly instead of wedging.
-	    //
-	    // With G28.3 gone from this PR the only command that reaches here
-	    // is a home, which ends with its joints referenced, so on
-	    // non-identity kinematics -- where a coordinated prior mode already
-	    // implies the machine was fully homed -- this gate now guards a
-	    // state no G-code can produce. It is kept because the alternative
-	    // failure is silent: motion defers the COORD/TELEOP transition to
-	    // its controller cycle, so a refused restore leaves no trace task
-	    // could notice, and the operator gets a dead UI with no message.
-	    //
-	    // Mirroring the condition rather than issuing the restore and
-	    // checking whether it took is deliberate: the COORD/TELEOP
-	    // transition is deferred to the controller cycle (see
-	    // "defer transition to controller cycle" in command.c), so an
-	    // immediate read-back would race exactly the way the old
-	    // .homing-based completion test did.
-	    //
-	    // Read the kinematics type from status, not from this file's
-	    // static emcmotConfig: that copy is filled in once just before
-	    // the main loop and never refreshed, while taskintf.cc re-reads
-	    // the motion config whenever config_num changes and republishes
-	    // it as traj.kinematics_type. The two agree today -- kinType is
-	    // written exactly once, in init_comm_buffers() (motion.c), and a
-	    // runtime switchkins change does not alter it (switchkins answers
-	    // KINEMATICS_BOTH for every selectable type) -- so this is a
-	    // matter of reading the copy that is maintained, not of avoiding
-	    // a divergence that exists now.
-	    const bool restore_ok = (homingPriorMode == EMC_TRAJ_MODE::FREE)
-				 || (emcStatus->motion.traj.kinematics_type
-					 == KINEMATICS_IDENTITY)
-				 || all_homed();
+            // Is it legal to hand the machine back to the coordinated mode it
+            // was in before the FREE dip? Motion refuses to (re-)enter TELEOP
+            // or COORD on non-identity kinematics unless *every* joint is
+            // homed -- switch_to_teleop_mode() (motion.c) and the EMCMOT_COORD
+            // case (command.c) both gate on
+            // "kinType != KINEMATICS_IDENTITY && !get_allhomed()".
+            //
+            // Restoring unconditionally means motion rejects the request, task
+            // still reports DONE, and the machine is stranded in FREE with the
+            // GUI's mode controls greyed out -- recoverable only by cycling the
+            // controller (PR #4172: Sigma1912's "g28.3 p0" on a gantry gave
+            // "all joints must be homed before going into coordinated mode",
+            // then needed F2). Mirror motion's own condition here and abort
+            // cleanly instead of wedging.
+            //
+            // With G28.3 gone from this PR the only command that reaches here
+            // is a home, which ends with its joints referenced, so on
+            // non-identity kinematics -- where a coordinated prior mode already
+            // implies the machine was fully homed -- this gate now guards a
+            // state no G-code can produce. It is kept because the alternative
+            // failure is silent: motion defers the COORD/TELEOP transition to
+            // its controller cycle, so a refused restore leaves no trace task
+            // could notice, and the operator gets a dead UI with no message.
+            //
+            // Mirroring the condition rather than issuing the restore and
+            // checking whether it took is deliberate: the COORD/TELEOP
+            // transition is deferred to the controller cycle (see
+            // "defer transition to controller cycle" in command.c), so an
+            // immediate read-back would race exactly the way the old
+            // .homing-based completion test did.
+            //
+            // Read the kinematics type from status, not from this file's
+            // static emcmotConfig: that copy is filled in once just before
+            // the main loop and never refreshed, while taskintf.cc re-reads
+            // the motion config whenever config_num changes and republishes
+            // it as traj.kinematics_type. The two agree today -- kinType is
+            // written exactly once, in init_comm_buffers() (motion.c), and a
+            // runtime switchkins change does not alter it (switchkins answers
+            // KINEMATICS_BOTH for every selectable type) -- so this is a
+            // matter of reading the copy that is maintained, not of avoiding
+            // a divergence that exists now.
+            const bool restore_ok = (homingPriorMode == EMC_TRAJ_MODE::FREE)
+                                 || (emcStatus->motion.traj.kinematics_type
+                                         == KINEMATICS_IDENTITY)
+                                 || all_homed();
 
-	    if (success && !restore_ok) {
-		// The command itself did what was asked, but it left the
-		// machine partially referenced and motion will not take
-		// TELEOP/COORD back in that state. Stay in FREE and fail the
-		// program rather than report DONE and strand the operator.
-		emcOperatorError(_("G28.2 home succeeded but left the machine not "
-				    "fully homed -- staying in joint mode, as "
-				    "non-identity kinematics cannot re-enter "
-				    "coordinated motion until every joint is homed"));
-		emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	    } else if (success) {
-		emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-		if (homingPriorMode != EMC_TRAJ_MODE::FREE) {
-		    emcTrajSetMode(homingPriorMode);
-		}
-	    } else {
-		// Homing stopped without reaching the target state (aborted,
-		// faulted, ESTOP mid-cycle, ...) -- abort the program rather
-		// than let it continue unreferenced. Deliberately NOT restored to
-		// homingPriorMode here: an unhomed/partially-homed machine may
-		// not legally re-enter TELEOP/COORD, and FREE is the safe
-		// state to leave it in for an operator to intervene from.
-		emcOperatorError("G28.2 home did not complete for joint %s",
-				  homingWaitJoint < 0 ? "ALL" : "requested");
-		emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	    }
-	}
-	break;
+            if (success && !restore_ok) {
+                // The command itself did what was asked, but it left the
+                // machine partially referenced and motion will not take
+                // TELEOP/COORD back in that state. Stay in FREE and fail the
+                // program rather than report DONE and strand the operator.
+                emcOperatorError(_("G28.2 home succeeded but left the machine not "
+                                    "fully homed -- staying in joint mode, as "
+                                    "non-identity kinematics cannot re-enter "
+                                    "coordinated motion until every joint is homed"));
+                emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+            } else if (success) {
+                emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+                if (homingPriorMode != EMC_TRAJ_MODE::FREE) {
+                    emcTrajSetMode(homingPriorMode);
+                }
+            } else {
+                // Homing stopped without reaching the target state (aborted,
+                // faulted, ESTOP mid-cycle, ...) -- abort the program rather
+                // than let it continue unreferenced. Deliberately NOT restored to
+                // homingPriorMode here: an unhomed/partially-homed machine may
+                // not legally re-enter TELEOP/COORD, and FREE is the safe
+                // state to leave it in for an operator to intervene from.
+                emcOperatorError("G28.2 home did not complete for joint %s",
+                                  homingWaitJoint < 0 ? "ALL" : "requested");
+                emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+            }
+        }
+        break;
 
     case EMC_TASK_EXEC::WAITING_FOR_DELAY:
-	if (steppingHolds()) {
-	    break;
-	}
-	// check if delay has passed
-	emcStatus->task.delayLeft = taskExecDelayTimeout - etime();
-	if (etime() >= taskExecDelayTimeout) {
-	    emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-	    emcStatus->task.delayLeft = 0;
-	    if (emcStatus->task.input_timeout != 0)
-		emcStatus->task.input_timeout = 1; // timeout occurred
-	    emcTaskEager = 1;
-	}
-	// delay can be also be because we wait for an input
-	// if the index is set (not -1)
-	if (emcAuxInputWaitIndex >= 0) {
-	    switch (emcAuxInputWaitType) {
-		case WAIT_MODE_HIGH:
-		    if (emcStatus->motion.synch_di[emcAuxInputWaitIndex] != 0) {
-			emcStatus->task.input_timeout = 0; // clear timeout flag
-			emcAuxInputWaitIndex = -1;
-			emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-			emcStatus->task.delayLeft = 0;
-		    }
-		    break;
+        if (steppingHolds()) {
+            break;
+        }
+        // check if delay has passed
+        emcStatus->task.delayLeft = taskExecDelayTimeout - etime();
+        if (etime() >= taskExecDelayTimeout) {
+            emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+            emcStatus->task.delayLeft = 0;
+            if (emcStatus->task.input_timeout != 0)
+                emcStatus->task.input_timeout = 1; // timeout occurred
+            emcTaskEager = 1;
+        }
+        // delay can be also be because we wait for an input
+        // if the index is set (not -1)
+        if (emcAuxInputWaitIndex >= 0) {
+            switch (emcAuxInputWaitType) {
+                case WAIT_MODE_HIGH:
+                    if (emcStatus->motion.synch_di[emcAuxInputWaitIndex] != 0) {
+                        emcStatus->task.input_timeout = 0; // clear timeout flag
+                        emcAuxInputWaitIndex = -1;
+                        emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+                        emcStatus->task.delayLeft = 0;
+                    }
+                    break;
 
-    		case WAIT_MODE_RISE:
-		    if (emcStatus->motion.synch_di[emcAuxInputWaitIndex] == 0) {
-			emcAuxInputWaitType = WAIT_MODE_HIGH;
-		    }
-		    break;
+                case WAIT_MODE_RISE:
+                    if (emcStatus->motion.synch_di[emcAuxInputWaitIndex] == 0) {
+                        emcAuxInputWaitType = WAIT_MODE_HIGH;
+                    }
+                    break;
 
-		case WAIT_MODE_LOW:
-		    if (emcStatus->motion.synch_di[emcAuxInputWaitIndex] == 0) {
-			emcStatus->task.input_timeout = 0; // clear timeout flag
-			emcAuxInputWaitIndex = -1;
-			emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-			emcStatus->task.delayLeft = 0;
-		    }
-		    break;
+                case WAIT_MODE_LOW:
+                    if (emcStatus->motion.synch_di[emcAuxInputWaitIndex] == 0) {
+                        emcStatus->task.input_timeout = 0; // clear timeout flag
+                        emcAuxInputWaitIndex = -1;
+                        emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+                        emcStatus->task.delayLeft = 0;
+                    }
+                    break;
 
-		case WAIT_MODE_FALL: //FIXME: implement different fall mode if needed
-		    if (emcStatus->motion.synch_di[emcAuxInputWaitIndex] != 0) {
-			emcAuxInputWaitType = WAIT_MODE_LOW;
-		    }
-		    break;
+                case WAIT_MODE_FALL: //FIXME: implement different fall mode if needed
+                    if (emcStatus->motion.synch_di[emcAuxInputWaitIndex] != 0) {
+                        emcAuxInputWaitType = WAIT_MODE_LOW;
+                    }
+                    break;
 
-		case WAIT_MODE_IMMEDIATE:
-		    emcStatus->task.input_timeout = 0; // clear timeout flag
-		    emcAuxInputWaitIndex = -1;
-		    emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-		    emcStatus->task.delayLeft = 0;
-		    break;
+                case WAIT_MODE_IMMEDIATE:
+                    emcStatus->task.input_timeout = 0; // clear timeout flag
+                    emcAuxInputWaitIndex = -1;
+                    emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+                    emcStatus->task.delayLeft = 0;
+                    break;
 
-		default:
-		    emcOperatorError("Unknown Wait Mode");
-	    }
-	}
-	break;
+                default:
+                    emcOperatorError("Unknown Wait Mode");
+            }
+        }
+        break;
 
     case EMC_TASK_EXEC::WAITING_FOR_SYSTEM_CMD:
-	if (steppingHolds()) {
-	    break;
-	}
+        if (steppingHolds()) {
+            break;
+        }
 
-	// if we got here without a system command pending, say we're done
-	if (0 == emcSystemCmdPid) {
-	    emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-	    break;
-	}
-	// check the status of the system command
-	pid = waitpid(emcSystemCmdPid, &status, WNOHANG);
+        // if we got here without a system command pending, say we're done
+        if (0 == emcSystemCmdPid) {
+            emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+            break;
+        }
+        // check the status of the system command
+        pid = waitpid(emcSystemCmdPid, &status, WNOHANG);
 
-	if (0 == pid) {
-	    // child is still executing
-	    break;
-	}
+        if (0 == pid) {
+            // child is still executing
+            break;
+        }
 
-	if (-1 == pid) {
-	    // execution error
-	    log_debug(EMC_DEBUG_TASK_ISSUE, "emcSystemCmd: error waiting for {}\n",
-	                                   emcSystemCmdPid);
-	    emcSystemCmdPid = 0;
-	    emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	    break;
-	}
+        if (-1 == pid) {
+            // execution error
+            log_debug(EMC_DEBUG_TASK_ISSUE, "emcSystemCmd: error waiting for {}\n",
+                                           emcSystemCmdPid);
+            emcSystemCmdPid = 0;
+            emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+            break;
+        }
 
-	if (emcSystemCmdPid != pid) {
-	    // somehow some other child finished, which is a coding error
-	    log_debug(EMC_DEBUG_TASK_ISSUE, "emcSystemCmd: error waiting for system command {}, we got {}\n",
-	                              emcSystemCmdPid, pid);
-	    emcSystemCmdPid = 0;
-	    emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	    break;
-	}
-	// else child has finished
-	if (WIFEXITED(status)) {
-	    if (0 == WEXITSTATUS(status)) {
-		// child exited normally
-		emcSystemCmdPid = 0;
-		emcStatus->task.execState = EMC_TASK_EXEC::DONE;
-		emcTaskEager = 1;
-	    } else {
-		// child exited with non-zero status
-		log_debug(EMC_DEBUG_TASK_ISSUE, "emcSystemCmd: system command {} exited abnormally with value {}\n",
-		                          emcSystemCmdPid, WEXITSTATUS(status));
-		emcSystemCmdPid = 0;
-		emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	    }
-	} else if (WIFSIGNALED(status)) {
-	    // child exited with an uncaught signal
-	    log_debug(EMC_DEBUG_TASK_ISSUE, "system command {} terminated with signal {}\n",
-	                                   emcSystemCmdPid, WTERMSIG(status));
-	    emcSystemCmdPid = 0;
-	    emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	} else if (WIFSTOPPED(status)) {
-	    // child is currently being traced, so keep waiting
-	} else {
-	    // some other status, we'll call this an error
-	    emcSystemCmdPid = 0;
-	    emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
-	}
-	break;
+        if (emcSystemCmdPid != pid) {
+            // somehow some other child finished, which is a coding error
+            log_debug(EMC_DEBUG_TASK_ISSUE, "emcSystemCmd: error waiting for system command {}, we got {}\n",
+                                      emcSystemCmdPid, pid);
+            emcSystemCmdPid = 0;
+            emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+            break;
+        }
+        // else child has finished
+        if (WIFEXITED(status)) {
+            if (0 == WEXITSTATUS(status)) {
+                // child exited normally
+                emcSystemCmdPid = 0;
+                emcStatus->task.execState = EMC_TASK_EXEC::DONE;
+                emcTaskEager = 1;
+            } else {
+                // child exited with non-zero status
+                log_debug(EMC_DEBUG_TASK_ISSUE, "emcSystemCmd: system command {} exited abnormally with value {}\n",
+                                          emcSystemCmdPid, WEXITSTATUS(status));
+                emcSystemCmdPid = 0;
+                emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+            }
+        } else if (WIFSIGNALED(status)) {
+            // child exited with an uncaught signal
+            log_debug(EMC_DEBUG_TASK_ISSUE, "system command {} terminated with signal {}\n",
+                                           emcSystemCmdPid, WTERMSIG(status));
+            emcSystemCmdPid = 0;
+            emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+        } else if (WIFSTOPPED(status)) {
+            // child is currently being traced, so keep waiting
+        } else {
+            // some other status, we'll call this an error
+            emcSystemCmdPid = 0;
+            emcStatus->task.execState = EMC_TASK_EXEC::ERROR;
+        }
+        break;
 
     default:
 	// coding error
@@ -2890,25 +2899,31 @@ int main(int argc, char *argv[])
         task_beat++;  // Task's heartbeat
 
         check_ini_hal_items(emcStatus->motion.traj.joints);
-	// read command
-	if (0 != emcCommandBuffer->read()) {
-	    // got a new command, so clear out errors
-	    taskPlanError = 0;
-	    taskExecuteError = 0;
-	    taskCommandDone = 0;
-	}
-	// run control cycle, with the new command if there is one
-	NMLmsg *newCommand = NULL;
-	if (emcCommand->serial_number != emcStatus->echo_serial_number) {
-	    newCommand = emcCommand;
-	}
-	if (0 != emcTaskPlan(newCommand)) {
-	    taskPlanError = 1;
-	}
-	if (0 != emcTaskExecute()) {
-	    taskExecuteError = 1;
-	}
-	emcAbortCleanupCheck();
+        // read command
+        if (0 != emcCommandBuffer->read()) {
+            // got a new command, so clear out errors
+            taskPlanError = 0;
+            taskExecuteError = 0;
+            taskCommandDone = 0;
+        }
+        // run control cycle, with the new command if there is one. This is
+        // the test emcTaskPlan() used to make itself: a command whose serial
+        // task has not echoed yet is new. The echo is set at the end of this
+        // cycle, so the planner sees each command once, in the cycle it
+        // arrives, and handles it then: issues it, queues it (MDI queue,
+        // interp_list) or refuses it. One command at most per cycle; nothing
+        // is still being planned when the next one is read.
+        NMLmsg *newCommand = NULL;
+        if (emcCommand->serial_number != emcStatus->echo_serial_number) {
+            newCommand = emcCommand;
+        }
+        if (0 != emcTaskPlan(newCommand)) {
+            taskPlanError = 1;
+        }
+        if (0 != emcTaskExecute()) {
+            taskExecuteError = 1;
+        }
+        emcAbortCleanupCheck();
 	// update subordinate status
 
 	emcMotionUpdate(&emcStatus->motion);
