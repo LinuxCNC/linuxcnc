@@ -6,7 +6,9 @@ import array, itertools
 from math import *
 
 # functions copied from glnav.py
-def use_pango_font(font, start, count, will_call_prepost=False):
+# scale: device pixels per logical pixel (HiDPI).  The glyphs are rendered
+# that much larger; the returned metrics stay in logical pixels.
+def use_pango_font(font, start, count, will_call_prepost=False, scale=1.0):
     import gi
     gi.require_version('Pango','1.0')
     gi.require_version('PangoCairo','1.0')
@@ -16,6 +18,11 @@ def use_pango_font(font, start, count, will_call_prepost=False):
     import cairo
 
     fontDesc = Pango.FontDescription(font)
+    if scale != 1.0:
+        if fontDesc.get_size_is_absolute():
+            fontDesc.set_absolute_size(fontDesc.get_size() * scale)
+        else:
+            fontDesc.set_size(int(fontDesc.get_size() * scale))
     a = array.array('b', itertools.repeat(0, 256*256))
     surface = cairo.ImageSurface.create_for_data(a, cairo.FORMAT_A8, 256, 256)
     context  = cairo.Context(surface)
@@ -80,7 +87,24 @@ def use_pango_font(font, start, count, will_call_prepost=False):
         GL.glEndList()
 
     GL.glPopClientAttrib()
-    return base, int(width / Pango.SCALE), int(linespace / Pango.SCALE)
+    width, linespace = int(width / Pango.SCALE), int(linespace / Pango.SCALE)
+    if scale != 1.0:
+        width, linespace = ceil(width / scale), ceil(linespace / scale)
+    return base, width, linespace
+
+def hud_font(hud):
+    '''(Re)build a HUD's font for its window's scale factor (HiDPI) and
+    return that factor.  The HUD is laid out in logical pixels; the window's
+    winfo_width/winfo_height are device pixels.  Needs the GL context.'''
+    winfo_scale = getattr(hud.app, 'winfo_scale', None)
+    scale = winfo_scale() if winfo_scale else 1.0
+    if not hud.fontbase or scale != getattr(hud, '_font_scale', None):
+        if hud.fontbase:
+            GL.glDeleteLists(hud.fontbase, 128)
+        hud.fontbase, hud._width, linespace = use_pango_font(
+            hud._font, 0, 128, scale=scale)
+        hud._font_scale = scale
+    return scale
 
 def pango_font_pre(rgba=(1., 1., 0., 1.)):
     GL.glPushAttrib(GL.GL_COLOR_BUFFER_BIT)
@@ -787,11 +811,10 @@ class Hud(object):
         GL.glPushMatrix()
         GL.glLoadIdentity()
 
-        if not self.fontbase:
-            self.fontbase, self._width, linespace = use_pango_font(self._font, 0, 128)
+        scale = hud_font(self)
         xmargin, ymargin = 5, 5
-        ypos = float(self.app.winfo_height())
-        winWidth = int(self.app.winfo_width())
+        ypos = self.app.winfo_height() / scale
+        winWidth = int(self.app.winfo_width() / scale)
 
         GL.glOrtho(0.0, winWidth, 0.0, ypos, -1.0, 1.0)
         GL.glMatrixMode(GL.GL_MODELVIEW)
@@ -937,12 +960,11 @@ class HalHud(object):
                 GL.glPushMatrix()
                 GL.glLoadIdentity()
                 
-                if not self.fontbase:
-                    self.fontbase, self._width, linespace = use_pango_font(self._font, 0, 128)
+                scale = hud_font(self)
 
                 xmargin,ymargin = 5,5
-                ypos = float(self.app.winfo_height())
-                winWidth = int(self.app.winfo_width())
+                ypos = self.app.winfo_height() / scale
+                winWidth = int(self.app.winfo_width() / scale)
 
                 GL.glOrtho(0.0, winWidth, 0.0, ypos, -1.0, 1.0)
                 GL.glMatrixMode(GL.GL_MODELVIEW)

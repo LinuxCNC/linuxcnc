@@ -365,7 +365,9 @@ class  GCodeGraphics(Lcnc_3dGraphics, _HalWidgetBase):
         x, y = self.select_primed
         self.select_primed = None
         self.makeCurrent()
-        self.select(x, y)
+        # Events are logical pixels, the pick target is device pixels.
+        scale = self.winfo_scale()
+        self.select(x * scale, y * scale)
 
     # override user plot -One could add gl commands to plot static objects here
     def user_plot(self):
