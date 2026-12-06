@@ -45,6 +45,7 @@ _IDENTITY_4X4 = (
 _matrix_stack = [list(_IDENTITY_4X4)]
 _proj_matrix = list(_IDENTITY_4X4)
 _view_matrix = list(_IDENTITY_4X4)
+_inv_view_matrix = list(_IDENTITY_4X4)
 
 
 def _mat4_mul(a, b):
@@ -58,6 +59,23 @@ def _mat4_mul(a, b):
         out[c4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3
         out[c4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3
     return out
+
+
+def _mat4_invert(m):
+    """Inverts an affine rigid/uniform-scale 4x4 column-major matrix."""
+    r00, r01, r02 = m[0], m[1], m[2]
+    r10, r11, r12 = m[4], m[5], m[6]
+    r20, r21, r22 = m[8], m[9], m[10]
+    tx, ty, tz = m[12], m[13], m[14]
+    return [
+        r00, r10, r20, 0.0,
+        r01, r11, r21, 0.0,
+        r02, r12, r22, 0.0,
+        -(tx * r00 + ty * r01 + tz * r02),
+        -(tx * r10 + ty * r11 + tz * r12),
+        -(tx * r20 + ty * r21 + tz * r22),
+        1.0,
+    ]
 
 
 def _mat4_to_rows(m):
@@ -1110,76 +1128,47 @@ def invert(src):
         ],
     ]
 
-class Track(Collection, ArgsBase):
-    """move and rotate an object to point from one capture()'d coordinate system to another.
-    We need "world" to convert coordinates from GL_MODELVIEW coordinates to our coordinate system
+
+class Track(Collection):
+    """
+    Translates parts to point1 and aligns their +Z axis toward point2
+    relative to the world Capture frame without camera-space jitter.
     Supports:
       - Track(parts, position, target, world)
       - Track(parts, prefix, position, target, world)
     """
     def __init__(self, parts, *args):
         self.parts = parts
-        comp, rest = _split_comp(args)
+        _, rest = _split_comp(args)
         if len(rest) != 3:
             raise TypeError("Track expects (parts, [prefix,] position, target, world)")
-
-        position, target, world = rest
-        self.world = world
-
-        expr_args = []
-        if isinstance(position, (list, tuple)):
-            if len(position) != 3:
-                raise ValueError("Track position list must have 3 coordinates")
-            self._pos_capture = None
-            self._pos_slice = (0, 3)
-            expr_args.extend(position)
-        else:
-            self._pos_capture = position
-            self._pos_slice = None
-
-        if isinstance(target, (list, tuple)):
-            if len(target) != 3:
-                raise ValueError("Track target list must have 3 coordinates")
-            self._tgt_capture = None
-            start = len(expr_args)
-            self._tgt_slice = (start, start + 3)
-            expr_args.extend(target)
-        else:
-            self._tgt_capture = target
-            self._tgt_slice = None
-
-        ArgsBase.__init__(self, comp, *expr_args)
-
-    def _resolve_endpoints(self, vals):
-        w_inv = invert(self.world.t)
-        if self._pos_capture is not None:
-            p = matmul(self._pos_capture.t, w_inv)
-            x1, y1, z1 = p[3][0], p[3][1], p[3][2]
-        else:
-            x1, y1, z1 = vals[self._pos_slice[0]:self._pos_slice[1]]
-
-        if self._tgt_capture is not None:
-            t = matmul(self._tgt_capture.t, w_inv)
-            x2, y2, z2 = t[3][0], t[3][1], t[3][2]
-        else:
-            x2, y2, z2 = vals[self._tgt_slice[0]:self._tgt_slice[1]]
-
-        return x1, y1, z1, x2, y2, z2
+        self.point1, self.point2, self.world = rest
 
     def apply(self):
-        vals = self.coords()
-        x1, y1, z1, x2, y2, z2 = self._resolve_endpoints(vals)
-        dx, dy, dz = x2 - x1, y2 - y1, z2 - z1
-        length = sqrt(dx * dx + dy * dy + dz * dz)
-        if length < 1e-9:
-            _push_matrix()
-            _translate(x1, y1, z1)
-            return
-        axis = (1, 0, 0) if hypot(dx, dy) < 0.001 else self.cross((dx, dy, dz), (0, 0, 1))
-        angle = -atan2(hypot(dx, dy), dz) * 180.0 / pi
+        # Compute point1 and point2 in pure world coordinates so camera pan/orbit
+        # cannot introduce floating-point cancellation or jitter.
+        w_inv = _mat4_invert(self.world.world_t)
+        p1 = _mat4_mul(w_inv, self.point1.world_t)
+        p2 = _mat4_mul(w_inv, self.point2.world_t)
+
+        dx = p2[12] - p1[12]
+        dy = p2[13] - p1[13]
+        dz = p2[14] - p1[14]
+        horiz = hypot(dx, dy)
+        length = hypot(horiz, dz)
+
         _push_matrix()
-        _translate(x1, y1, z1)
-        _rotate(angle, *axis)
+        # Move into the world Capture frame, then to point1
+        _mult_matrix(self.world.world_t)
+        _translate(p1[12], p1[13], p1[14])
+
+        if length > 1e-12:
+            # Align +Z axis with (dx, dy, dz) using atan2 for full precision near 0 and 180 deg
+            tilt_deg = degrees(atan2(horiz, dz))
+            if horiz > 1e-12:
+                _rotate(tilt_deg, -dy / horiz, dx / horiz, 0.0)
+            elif dz < 0.0:
+                _rotate(180.0, 1.0, 0.0, 0.0)
 
     def unapply(self):
         _pop_matrix()
@@ -1979,20 +1968,22 @@ AsciiOBJ = OBJ
 # note that this transforms from the current coordinate system
 # to the viewport system, NOT to the world system
 class Capture(object):
+    """Captures the current transform matrix in both view space and world space."""
     def __init__(self):
         self.t = _mat4_to_rows(_IDENTITY_4X4)
+        self.world_t = list(_IDENTITY_4X4)
 
     def capture(self):
-        self.t = _mat4_to_rows(_current_matrix())
+        cur = _current_matrix()
+        self.t = _mat4_to_rows(cur)
+        self.world_t = _mat4_mul(_inv_view_matrix, cur)
 
-    def world_pos(self, world=None):
-        if world is not None:
-            m = matmul(self.t, invert(world.t))
-            return [m[3][0], m[3][1], m[3][2]]
-        return [self.t[3][0], self.t[3][1], self.t[3][2]]
+    def apply(self):
+        self.capture()
 
-    def volume(self):
-        return 0.0
+    def unapply(self):
+        pass
+
 
 def _compile_hud_val(val, prefix_cache):
     """Compiles a HUD value/condition into a zero-arg callable with legacy hal.get_value fallback."""
@@ -3030,7 +3021,8 @@ class O(_GL33Canvas):
         poll_all_stats()
         proj, view = self._compute_camera_matrices()
         _proj_matrix[:] = proj
-        _load_matrix(view)
+        _view_matrix[:] = view
+        _inv_view_matrix[:] = _mat4_invert(view)
 
         # Pass 1: Opaque geometry (also updates all Capture() transforms)
         _render_pass = "opaque"
@@ -3061,7 +3053,6 @@ class O(_GL33Canvas):
 
         view2world = invert(self.world2view.t)
         view2work = invert(self.work2view.t)
-
         tx, ty, tz = self.tool2view.t[3][:3]
         wx = tx * view2work[0][0] + ty * view2work[1][0] + tz * view2work[2][0] + view2work[3][0]
         wy = tx * view2work[0][1] + ty * view2work[1][1] + tz * view2work[2][1] + view2work[3][1]
