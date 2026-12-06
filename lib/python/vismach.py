@@ -605,6 +605,46 @@ class _GL33Renderer:
             self.flat.set_vec4("u_color", *col)
         mesh.draw()
 
+    def get_unit_arc_ring(self, r_in=0.75, r_out=1.0, span_deg=27.0, segs=12):
+        key = ("ring", r_in, r_out, span_deg, segs)
+        m = self.unit_meshes.get(key)
+        if m is None:
+            floats = []
+            a0 = radians(-span_deg * 0.5)
+            da = radians(span_deg) / segs
+            for i in range(segs):
+                t0, t1 = a0 + i * da, a0 + (i + 1) * da
+                c0, s0, c1, s1 = cos(t0), sin(t0), cos(t1), sin(t1)
+                floats.extend([
+                    r_in * c0, r_in * s0, 0.0,  r_out * c0, r_out * s0, 0.0,  r_out * c1, r_out * s1, 0.0,
+                    r_in * c0, r_in * s0, 0.0,  r_out * c1, r_out * s1, 0.0,  r_in * c1, r_in * s1, 0.0,
+                ])
+            m = _VBOMesh(floats, stride_floats=3, mode=GL_TRIANGLES)
+            self.unit_meshes[key] = m
+        return m
+
+    def get_unit_pill(self, aspect=2.1, segs=12):
+        """Cached 2D rounded capsule in [-0.5*aspect..0.5*aspect] x [-0.5..0.5]."""
+        key = ("pill", aspect, segs)
+        m = self.unit_meshes.get(key)
+        if m is None:
+            r = 0.5
+            cx_off = max(0.0, aspect * 0.5 - r)
+            pts = []
+            for i in range(segs + 1):
+                a = radians(-90.0 + 180.0 * i / segs)
+                pts.append((cx_off + r * cos(a), r * sin(a)))
+            for i in range(segs + 1):
+                a = radians(90.0 + 180.0 * i / segs)
+                pts.append((-cx_off + r * cos(a), r * sin(a)))
+            floats = []
+            for i in range(len(pts)):
+                p0, p1 = pts[i], pts[(i + 1) % len(pts)]
+                floats.extend([0.0, 0.0, 0.0, p0[0], p0[1], 0.0, p1[0], p1[1], 0.0])
+            m = _VBOMesh(floats, stride_floats=3, mode=GL_TRIANGLES)
+            self.unit_meshes[key] = m
+        return m
+
     def get_unit_cylinder(self, slices=32):
         key = ("cyl", slices)
         m = self.unit_meshes.get(key)
@@ -2780,6 +2820,7 @@ class VismachScene(object):
         self.show_gizmo = True
         self.gizmo_size = 96
         self._gizmo_hover = None
+        self._track_hover = None
         self.show_shadow = True
         self.shadow_z = None       # None = auto-detect lowest Z from model bounds
         self.shadow_radius = None  # None = auto-detect XY radius from model bounds
@@ -2794,10 +2835,14 @@ class VismachScene(object):
         self.plotlen = 16000
         self._hud = Hud()
         self._hud.app = self
+        self.track_mode = "none"   # "none", "tool", or "work"
+        self.show_track_gizmo = True
         self._bp_vao = None
         self._bp_vbo = None
         self._bp_cap = 0
         self._bp_uploaded = 0
+        self._gizmo_vao = None
+        self._gizmo_vbo = None
 
     @property
     def hud(self):
@@ -2845,11 +2890,6 @@ class VismachScene(object):
         ("bottom", ( 0.0,  0.0, -1.0), (0.20, 0.35, 0.60, 1.0), False),
     )
 
-    def _gizmo_rect(self, w, h):
-        gs = min(int(self.gizmo_size), max(48, min(w, h) // 3))
-        margin = 10
-        return w - gs - margin, margin, gs  # gx, gy (OpenGL bottom-left), gs
-
     def _gizmo_rot_matrix(self):
         _load_matrix(_IDENTITY_4X4)
         if self.rotation_vectors and len(self.rotation_vectors) >= 2:
@@ -2861,8 +2901,30 @@ class VismachScene(object):
             _rotate(self.lon, 0.0, 0.0, 1.0)
         return list(_current_matrix())
 
+    def _has_track_ring(self):
+        return bool(self.show_track_gizmo and (self.tool2view is not None or self.work2view is not None))
+
+    _TRACK_SECTORS = (
+        ("none", "None", 195.0, (0.72, 0.77, 0.85, 0.92)),
+        ("tool", "Tool", 225.0, (0.95, 0.68, 0.22, 0.95)),
+        ("work", "Work", 255.0, (0.22, 0.78, 0.88, 0.95)),
+    )
+
+    def _gizmo_rect(self, w, h):
+        base = int(self.gizmo_size) + (32 if self._has_track_ring() else 20)
+        gs = min(base, max(64, min(w, h) // 3))
+        margin = 10
+        return w - gs - margin, margin, gs  # gx, gy (OpenGL bottom-left), gs
+
+    def _proj_pill_rect(self, gx, gy, gs):
+        pw = max(40.0, gs * 0.36)
+        ph = max(18.0, gs * 0.17)
+        px1 = gx + gs - 2.0
+        py1 = gy + gs - 2.0
+        return px1 - pw, py1 - ph, px1, py1
+
     def hit_test_gizmo(self, mx, my):
-        """Returns view name ('top', 'front', 'right', 'iso', ...) at top-left pixel (mx, my), or None."""
+        """Returns ('view', name), ('track', mode), or ('proj', 'toggle') at (mx, my), or None."""
         if not self.show_gizmo:
             return None
         w, h = self.get_viewport_size()
@@ -2872,18 +2934,35 @@ class VismachScene(object):
         if not (gx <= px_gl <= gx + gs and gy_gl <= py_gl <= gy_gl + gs):
             return None
 
-        hit_r2 = (gs * 0.14) ** 2
+        # 1. Upper-right Persp/Ortho pill button
+        px0, py0, px1, py1 = self._proj_pill_rect(gx, gy_gl, gs)
+        if px0 <= px_gl <= px1 and py0 <= py_gl <= py1:
+            return ("proj", "toggle")
 
-        # Corner Isometric/Home button (upper-left of gizmo box, never occluded by axes)
-        iso_x = gx + gs * 0.16
-        iso_y = gy_gl + gs * 0.84
-        if (px_gl - iso_x) ** 2 + (py_gl - iso_y) ** 2 <= hit_r2:
-            return "iso"
-
-        rot = self._gizmo_rot_matrix()
+        has_ring = self._has_track_ring()
         cx = gx + gs * 0.5
         cy = gy_gl + gs * 0.5
-        arm_px = gs * 0.34
+        dx_c = px_gl - cx
+        dy_c = py_gl - cy
+        dist_norm = hypot(dx_c, dy_c) / (gs * 0.5)
+
+        # 2. Lower-left 90-degree tracking arc (180..270 deg, radius 0.73..1.02)
+        if has_ring and 0.73 <= dist_norm <= 1.02:
+            ang = degrees(atan2(dy_c, dx_c)) % 360.0
+            for mode, _, mid_deg, _ in self._TRACK_SECTORS:
+                if abs(((ang - mid_deg + 180.0) % 360.0) - 180.0) <= 14.5:
+                    return ("track", mode)
+
+        # 3. Upper-left Isometric/Home badge (135 deg, clear of the tracking arc)
+        hit_r2 = (gs * 0.11) ** 2
+        iso_x = cx - gs * 0.31
+        iso_y = cy + gs * 0.31
+        if (px_gl - iso_x) ** 2 + (py_gl - iso_y) ** 2 <= hit_r2:
+            return ("view", "iso")
+
+        # 4. Inner 3D XYZ axis spheres
+        rot = self._gizmo_rot_matrix()
+        arm_px = gs * (0.24 if has_ring else 0.30)
         best_name = None
         best_z = -1e9
 
@@ -2898,18 +2977,29 @@ class VismachScene(object):
             if dx * dx + dy * dy <= hit_r2 and sz > best_z:
                 best_z = sz
                 best_name = name
-        return best_name
+        return ("view", best_name) if best_name is not None else None
 
     def hover_gizmo(self, mx, my):
-        hit = self.hit_test_gizmo(mx, my)
-        changed = (hit != self._gizmo_hover)
-        self._gizmo_hover = hit
+        res = self.hit_test_gizmo(mx, my)
+        vhit = res[1] if (res is not None and res[0] in ("view", "proj")) else None
+        thit = res[1] if (res is not None and res[0] == "track") else None
+        changed = (vhit != self._gizmo_hover) or (thit != self._track_hover)
+        self._gizmo_hover = vhit
+        self._track_hover = thit
         return changed
 
     def click_gizmo(self, mx, my):
-        hit = self.hit_test_gizmo(mx, my)
-        if hit is not None:
-            self.set_standard_view(hit)
+        res = self.hit_test_gizmo(mx, my)
+        if res is None:
+            return False
+        if res[0] == "view":
+            self.set_standard_view(res[1])
+            return True
+        if res[0] == "track":
+            self.set_track_mode(res[1])
+            return True
+        if res[0] == "proj":
+            self.toggle_perspective()
             return True
         return False
 
@@ -2917,6 +3007,9 @@ class VismachScene(object):
         if not self.show_gizmo or _gl33.lit is None:
             return
         gx, gy, gs = self._gizmo_rect(w, h)
+        has_ring = self._has_track_ring()
+        triad_scale = 0.72 if has_ring else 0.88
+
         glViewport(gx, gy, gs, gs)
         glClear(GL_DEPTH_BUFFER_BIT)
         glEnable(GL_DEPTH_TEST)
@@ -2927,6 +3020,7 @@ class VismachScene(object):
         _proj_matrix[:] = _mat4_ortho(-1.45, 1.45, -1.45, 1.45, -5.0, 5.0)
         _push_matrix()
         _load_matrix(self._gizmo_rot_matrix())
+        _scale(triad_scale, triad_scale, triad_scale)
 
         # Positive axis shafts (+X red, +Y green, +Z blue)
         for axis_rot, col in (
@@ -2943,7 +3037,7 @@ class VismachScene(object):
             _gl33.draw_lit(_gl33.get_unit_cylinder(16))
             _pop_matrix()
 
-        # Endpoint & center spheres (highlighted when hovered)
+        # Endpoint spheres (highlighted when hovered)
         for name, (vx, vy, vz), col, is_pos in self._GIZMO_TARGETS:
             hovered = (self._gizmo_hover == name)
             rad = 0.20 if hovered else (0.16 if is_pos else 0.11)
@@ -2957,12 +3051,12 @@ class VismachScene(object):
 
         _pop_matrix()
 
-        # Draw unrotated corner Isometric/Home badge in upper-left of gizmo box
+        # Unrotated upper-left Isometric/Home badge
         hovered_iso = (self._gizmo_hover == "iso")
-        iso_rad = 0.18 if hovered_iso else 0.14
+        iso_rad = 0.15 if hovered_iso else 0.12
         _push_matrix()
         _load_matrix(_IDENTITY_4X4)
-        _translate(-0.98, 0.98, 0.0)
+        _translate(-0.90, 0.90, 0.0)
         _scale(iso_rad, iso_rad, iso_rad)
         _gl33.color = [1.0, 1.0, 1.0, 1.0] if hovered_iso else [0.82, 0.84, 0.88, 1.0]
         _gl33.emission = [0.25, 0.25, 0.25] if hovered_iso else [0.0, 0.0, 0.0]
@@ -2971,6 +3065,137 @@ class VismachScene(object):
 
         _proj_matrix[:] = saved_proj
         glViewport(0, 0, w, h)
+
+        # Draw 2D overlays: upper-right Persp/Ortho pill + lower-left 90-deg tracking arc
+        if _gl33.hud is not None and self.hud is not None:
+            self._draw_gizmo_overlays(w, h, gx, gy, gs, has_ring)
+
+    def _draw_gizmo_overlays(self, w, h, gx, gy, gs, has_ring):
+        glDisable(GL_DEPTH_TEST)
+        glDepthMask(GL_FALSE)
+        glEnable(GL_BLEND)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
+
+        saved_proj = list(_proj_matrix)
+        _proj_matrix[:] = _mat4_ortho(0.0, float(w), 0.0, float(h), -1.0, 1.0)
+        cx, cy, rad = gx + gs * 0.5, gy + gs * 0.5, gs * 0.49
+
+        # 1. Lower-left 90-degree tracking arc sectors
+        if has_ring:
+            arc_mesh = _gl33.get_unit_arc_ring()
+            for mode, _, mid_deg, active_col in self._TRACK_SECTORS:
+                _push_matrix()
+                _load_matrix(_IDENTITY_4X4)
+                _translate(cx, cy, 0.0)
+                _rotate(mid_deg, 0.0, 0.0, 1.0)
+                _scale(rad, rad, 1.0)
+                if self.track_mode == mode:
+                    _gl33.color = list(active_col)
+                elif self._track_hover == mode:
+                    _gl33.color = [0.30, 0.35, 0.43, 0.82]
+                else:
+                    _gl33.color = [0.14, 0.17, 0.21, 0.62]
+                _gl33.draw_flat(arc_mesh)
+                _pop_matrix()
+
+        # 2. Upper-right Persp / Ortho rounded pill button
+        px0, py0, px1, py1 = self._proj_pill_rect(gx, gy, gs)
+        pw, ph = px1 - px0, py1 - py0
+        _push_matrix()
+        _load_matrix(_IDENTITY_4X4)
+        _translate((px0 + px1) * 0.5, (py0 + py1) * 0.5, 0.0)
+        _scale(ph, ph, 1.0)
+        if self._gizmo_hover == "toggle":
+            _gl33.color = [0.32, 0.56, 0.96, 0.95] if self.perspective else [0.30, 0.68, 0.62, 0.95]
+        elif self.perspective:
+            _gl33.color = [0.22, 0.46, 0.85, 0.88]
+        else:
+            _gl33.color = [0.20, 0.56, 0.52, 0.88]
+        _gl33.draw_flat(_gl33.get_unit_pill(pw / max(1.0, ph)))
+        _pop_matrix()
+
+        # 3. Labels for tracking arcs and projection pill (using dedicated _gizmo_vao/_gizmo_vbo)
+        self.hud._ensure_gl_resources()
+        if self.hud._tex is not None:
+            if self._gizmo_vao is None:
+                self._gizmo_vao = glGenVertexArrays(1)
+                self._gizmo_vbo = glGenBuffers(1)
+                glBindVertexArray(self._gizmo_vao)
+                glBindBuffer(GL_ARRAY_BUFFER, self._gizmo_vbo)
+                glEnableVertexAttribArray(0)
+                glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 16, ctypes.c_void_p(0))
+                glEnableVertexAttribArray(1)
+                glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 16, ctypes.c_void_p(8))
+            else:
+                glBindVertexArray(self._gizmo_vao)
+                glBindBuffer(GL_ARRAY_BUFFER, self._gizmo_vbo)
+
+            _gl33.hud.use()
+            _gl33.hud.set_mat4("u_proj", _proj_matrix)
+            _gl33.hud.set_int("u_tex", 0)
+            _gl33.hud.set_int("u_use_tex", 1)
+            glActiveTexture(GL_TEXTURE0)
+            glBindTexture(GL_TEXTURE_2D, self.hud._tex)
+
+            # Curved tracking labels inside the 3 lower-left 27-deg sectors
+            if has_ring:
+                sc = 0.58
+                cw, gw, gh = self.hud._char_step_x * sc, self.hud._glyph_w * sc, self.hud._glyph_h * sc
+                r_mid = rad * 0.875
+                step_deg = degrees(cw / max(1.0, r_mid))
+                for mode, label, mid_deg, _ in self._TRACK_SECTORS:
+                    a0 = mid_deg - step_deg * (len(label) - 1) * 0.5
+                    floats = []
+                    for i, ch in enumerate(label):
+                        a = radians(a0 + i * step_deg)
+                        ca, sa = cos(a), sin(a)
+                        px, py = cx + r_mid * ca, cy + r_mid * sa
+                        tx, ty = -sa, ca
+                        rx, ry = -ca, -sa
+                        hw, hh = gw * 0.5, gh * 0.5
+                        u0, u1 = ord(ch) / 256.0, (ord(ch) + 1) / 256.0
+                        floats.extend([
+                            px - tx * hw - rx * hh, py - ty * hw - ry * hh, u0, 1.0,
+                            px + tx * hw - rx * hh, py + ty * hw - ry * hh, u1, 1.0,
+                            px + tx * hw + rx * hh, py + ty * hw + ry * hh, u1, 0.0,
+                            px - tx * hw - rx * hh, py - ty * hw - ry * hh, u0, 1.0,
+                            px + tx * hw + rx * hh, py + ty * hw + ry * hh, u1, 0.0,
+                            px - tx * hw + rx * hh, py - ty * hw + ry * hh, u0, 0.0,
+                        ])
+                    raw = struct.pack("<%df" % len(floats), *floats)
+                    glBufferData(GL_ARRAY_BUFFER, len(raw), raw, GL_STREAM_DRAW)
+                    _gl33.hud.set_vec4(
+                        "u_color",
+                        *(0.07, 0.09, 0.12, 1.0) if self.track_mode == mode else (0.85, 0.88, 0.93, 1.0),
+                    )
+                    glDrawArrays(GL_TRIANGLES, 0, len(floats) // 4)
+
+            # Horizontal centered label for the Persp / Ortho pill
+            plabel = "Persp" if self.perspective else "Ortho"
+            psc = 0.72
+            pcw, pgw, pgh = self.hud._char_step_x * psc, self.hud._glyph_w * psc, self.hud._glyph_h * psc
+            ptx = px0 + (pw - len(plabel) * pcw) * 0.5
+            pty = py0 + (ph - pgh) * 0.5 + 1.0
+            pfloats = []
+            for ch in plabel:
+                u0, u1 = ord(ch) / 256.0, (ord(ch) + 1) / 256.0
+                pfloats.extend([
+                    ptx, pty, u0, 1.0,  ptx + pgw, pty, u1, 1.0,  ptx + pgw, pty + pgh, u1, 0.0,
+                    ptx, pty, u0, 1.0,  ptx + pgw, pty + pgh, u1, 0.0,  ptx, pty + pgh, u0, 0.0,
+                ])
+                ptx += pcw
+            raw = struct.pack("<%df" % len(pfloats), *pfloats)
+            glBufferData(GL_ARRAY_BUFFER, len(raw), raw, GL_STREAM_DRAW)
+            _gl33.hud.set_vec4("u_color", 0.96, 0.98, 1.0, 1.0)
+            glDrawArrays(GL_TRIANGLES, 0, len(pfloats) // 4)
+
+            glBindTexture(GL_TEXTURE_2D, 0)
+            glBindBuffer(GL_ARRAY_BUFFER, 0)
+            glBindVertexArray(0)
+
+        _proj_matrix[:] = saved_proj
+        glDepthMask(GL_TRUE)
+        glEnable(GL_DEPTH_TEST)
 
     def get_viewport_size(self):
         return max(1, int(self._vp_w)), max(1, int(self._vp_h))
@@ -3004,6 +3229,24 @@ class VismachScene(object):
     def zoom(self, factor):
         self.distance = max(1e-3, self.distance * factor)
 
+    def set_track_mode(self, mode):
+        m = str(mode).lower()
+        if m in ("none", "tool", "work"):
+            self.track_mode = m
+            self._apply_camera_tracking()
+
+    def _apply_camera_tracking(self):
+        target = None
+        if self.track_mode == "tool" and self.tool2view is not None:
+            target = self.tool2view
+        elif self.track_mode == "work" and self.work2view is not None:
+            target = self.work2view
+        if target is not None and hasattr(target, "world_t"):
+            wt = target.world_t
+            self.xcenter = wt[12]
+            self.ycenter = wt[13]
+            self.zcenter = wt[14]
+
     def plotclear(self):
         del self.plotdata[:self.plotlen]
         self._bp_uploaded = 0
@@ -3027,6 +3270,8 @@ class VismachScene(object):
         self._bp_vbo = None
         self._bp_cap = 0
         self._bp_uploaded = 0
+        self._gizmo_vao = None
+        self._gizmo_vbo = None
         if self.hud is not None and self.hud._tex is not None:
             self.hud._tex = None
             self.hud._vao = None
@@ -3120,6 +3365,8 @@ class VismachScene(object):
             _gl33.draw_gradient(self.bg_top, self.bg_bottom)
 
         poll_all_stats()
+        if self.track_mode != "none":
+            self._apply_camera_tracking()
         proj, view = self.compute_camera_matrices(w, h)
         _proj_matrix[:] = proj
         _view_matrix[:] = view
@@ -3197,6 +3444,7 @@ class VismachScene(object):
             self.hud.draw()
         self._draw_gizmo(w, h)
 
+
 _SCENE_ATTRS = frozenset((
     "r_back", "g_back", "b_back",
     "perspective", "distance", "near", "far", "fovy",
@@ -3206,6 +3454,7 @@ _SCENE_ATTRS = frozenset((
     "plotdata", "plotlen", "hud",
     "use_gradient", "bg_top", "bg_bottom", "show_gizmo", "gizmo_size",
     "show_shadow", "shadow_z", "shadow_radius", "shadow_opacity",
+    "track_mode", "show_track_gizmo",
 ))
 
 
@@ -3432,8 +3681,9 @@ class _GL33Canvas(tkinter.Frame):
             self.tkRedraw()
 
     def _on_leave(self, _event=None):
-        if self.scene._gizmo_hover is not None:
+        if self.scene._gizmo_hover is not None or self.scene._track_hover is not None:
             self.scene._gizmo_hover = None
+            self.scene._track_hover = None
             self.tkRedraw()
 
     def _on_btn1_press(self, event):
