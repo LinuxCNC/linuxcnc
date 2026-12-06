@@ -15,6 +15,22 @@ import re
 
 retval = 0
 
+# the G52 set from MDI below survives the abort unless the INI clears it
+ini = linuxcnc.ini(os.environ['INI_FILE_NAME'])
+persist = int(ini.find('RS274NGC', 'DISABLE_G92_PERSISTENCE') or 0) == 0
+g52 = 7.0 if persist else 0.0
+print("DISABLE_G92_PERSISTENCE = %d" % (0 if persist else 1))
+
+def wait_for(cond, what, timeout=30):
+    end = time.time() + timeout
+    while time.time() < end:
+        s.poll()
+        if cond():
+            return
+        time.sleep(0.01)
+    print("timed out waiting for %s: motion_line %d read_line %d" % (what, s.motion_line, s.read_line))
+    sys.exit(1)
+
 
 c = linuxcnc.command()
 s = linuxcnc.stat()
@@ -32,16 +48,18 @@ c.mdi('G10 L2 P2 X0 Y0 Z-5 (Set G55)')
 c.mdi('G10 L2 P3 X0 Y0 Z-6 (Set G56)')
 c.mdi('G54 (Use G54)')
 c.mdi('G0 X0 Y0 Z0 (Move to 0,0,0)')
+c.mdi('G52 X7 (the offset the machine has when the program runs)')
 c.wait_complete()
-
-# FIXME: this is lame
-time.sleep(1)
 
 c.mode(linuxcnc.MODE_AUTO)
 c.auto(linuxcnc.AUTO_RUN, 0)
 
-# FIXME: this is lame
-time.sleep(1)
+# abort in the slow move, once the read ahead has passed the G52 X3;
+# status counts lines from 0
+lines = open('test.ngc').read().splitlines()
+slow = [i for i, l in enumerate(lines) if l.startswith('G1 ')][0]
+buster = [i for i, l in enumerate(lines) if l.startswith('M66')][0]
+wait_for(lambda: s.motion_line == slow and s.read_line >= buster, "the slow move")
 
 c.abort()
 
@@ -62,8 +80,8 @@ c.mdi('G0 X0 Y0 Z0 (Move to 0,0,0)')
 c.wait_complete()
 s.poll()
 
-if math.fabs(s.position[0]) > 0.000001:
-    print("'G0 X0 Y0 Z0' took us to X=%.6f, should be 0" % s.position[0])
+if math.fabs(s.position[0] - g52) > 0.000001:
+    print("'G0 X0 Y0 Z0' took us to X=%.6f, should be %g" % (s.position[0], g52))
     retval = 1
 
 if math.fabs(s.position[1]) > 0.000001:
@@ -96,6 +114,18 @@ if math.fabs(s.g5x_offset[1]) > 0.000001:
 
 if math.fabs(s.g5x_offset[2] + 5) > 0.000001:
     print("g5x_offset.z is %.6f, should be -5" % s.g5x_offset[2])
+    retval = 1
+
+# the G52 X3 the read ahead reached never ran
+if math.fabs(s.g92_offset[0] - g52) > 0.000001:
+    print("g92_offset.x is %.6f, should be %g" % (s.g92_offset[0], g52))
+    retval = 1
+
+c.mdi('(debug,#5211)')
+c.wait_complete()
+err = e.poll()
+if not err or math.fabs(float(err[1]) - g52) > 0.000001:
+    print("#5211 is %s, should be %g" % (err and err[1], g52))
     retval = 1
 
 if retval == 0:
