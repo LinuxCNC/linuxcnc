@@ -337,6 +337,51 @@ void main() {
 }
 """
 
+_BG_VERT_SRC = """#version 330 core
+out vec2 v_uv;
+void main() {
+    vec2 pos = vec2((gl_VertexID == 1) ? 3.0 : -1.0,
+                    (gl_VertexID == 2) ? 3.0 : -1.0);
+    v_uv = pos * 0.5 + 0.5;
+    gl_Position = vec4(pos, 0.9999, 1.0);
+}
+"""
+
+_BG_FRAG_SRC = """#version 330 core
+in vec2 v_uv;
+uniform vec3 u_top_color;
+uniform vec3 u_bottom_color;
+out vec4 frag_color;
+void main() {
+    float t = clamp(v_uv.y, 0.0, 1.0);
+    frag_color = vec4(mix(u_bottom_color, u_top_color, t), 1.0);
+}
+"""
+
+_SHADOW_VERT_SRC = """#version 330 core
+layout(location = 0) in vec3 a_pos;
+uniform mat4 u_mvp;
+out vec2 v_uv;
+void main() {
+    v_uv = a_pos.xy * 2.0;  // maps [-0.5, 0.5]^2 to [-1, 1]^2
+    gl_Position = u_mvp * vec4(a_pos, 1.0);
+}
+"""
+
+_SHADOW_FRAG_SRC = """#version 330 core
+in vec2 v_uv;
+uniform float u_opacity;
+out vec4 frag_color;
+void main() {
+    float r = length(v_uv);
+    if (r > 1.0) {
+        discard;
+    }
+    float falloff = 1.0 - smoothstep(0.15, 1.0, r);
+    frag_color = vec4(0.0, 0.0, 0.0, u_opacity * falloff * falloff);
+}
+"""
+
 _active_prog = 0
 
 class _ShaderProgram:
@@ -402,6 +447,9 @@ class _ShaderProgram:
     def set_int(self, name, val):
         glUniform1i(self.loc(name), int(val))
 
+    def set_float(self, name, val):
+        glUniform1f(self.loc(name), float(val))
+
 
 class _VBOMesh:
     """Holds an OpenGL 3.3 Core VAO + VBO for interleaved (pos, normal) or pos-only geometry."""
@@ -411,9 +459,14 @@ class _VBOMesh:
         self.vertex_count = len(floats) // stride_floats
         self.vao = None
         self.vbo = None
+        self.aabb = None
         if self.vertex_count == 0:
             return
-
+        if self.vertex_count > 0:
+            xs = floats[0::stride_floats]
+            ys = floats[1::stride_floats]
+            zs = floats[2::stride_floats]
+            self.aabb = ((min(xs), max(xs)), (min(ys), max(ys)), (min(zs), max(zs)))
         self.vao = glGenVertexArrays(1)
         self.vbo = glGenBuffers(1)
         glBindVertexArray(self.vao)
@@ -459,6 +512,10 @@ class _GL33Renderer:
         self._last_lit_emission = None
         self._last_flat_color = None
         self.unit_meshes = {}
+        self.bg_grad = None
+        self._empty_vao = None
+        self.shadow = None
+        self._bounds = None
 
     def init(self):
         self._last_lit_color = None
@@ -469,6 +526,24 @@ class _GL33Renderer:
         self.lit = _ShaderProgram(_LIT_VERT_SRC, _LIT_FRAG_SRC)
         self.flat = _ShaderProgram(_FLAT_VERT_SRC, _FLAT_FRAG_SRC)
         self.hud = _ShaderProgram(_HUD_VERT_SRC, _HUD_FRAG_SRC)
+        self.bg_grad = _ShaderProgram(_BG_VERT_SRC, _BG_FRAG_SRC)
+        if self._empty_vao is None:
+            self._empty_vao = glGenVertexArrays(1)
+        self.shadow = _ShaderProgram(_SHADOW_VERT_SRC, _SHADOW_FRAG_SRC)
+
+    def draw_gradient(self, top_rgb, bottom_rgb):
+        if self.bg_grad is None or self._empty_vao is None:
+            return
+        glDepthMask(GL_FALSE)
+        glDisable(GL_DEPTH_TEST)
+        self.bg_grad.use()
+        self.bg_grad.set_vec3("u_top_color", *top_rgb)
+        self.bg_grad.set_vec3("u_bottom_color", *bottom_rgb)
+        glBindVertexArray(self._empty_vao)
+        glDrawArrays(GL_TRIANGLES, 0, 3)
+        glBindVertexArray(0)
+        glEnable(GL_DEPTH_TEST)
+        glDepthMask(GL_TRUE)
 
     def draw_lit(self, mesh):
         global _has_transparent
@@ -495,6 +570,21 @@ class _GL33Renderer:
         if em != self._last_lit_emission:
             self._last_lit_emission = em
             self.lit.set_vec3("u_emission", *em)
+        if self._bounds is not None and mesh.aabb is not None:
+            wm = _mat4_mul(_inv_view_matrix, mv)
+            (x0, x1), (y0, y1), (z0, z1) = mesh.aabb
+            b = self._bounds
+            for px in (x0, x1):
+                for py in (y0, y1):
+                    for pz in (z0, z1):
+                        wx = wm[0] * px + wm[4] * py + wm[8] * pz + wm[12]
+                        wy = wm[1] * px + wm[5] * py + wm[9] * pz + wm[13]
+                        wz = wm[2] * px + wm[6] * py + wm[10] * pz + wm[14]
+                        if b[0] is None or wz < b[0]:
+                            b[0] = wz
+                        r = hypot(wx, wy)
+                        if r > b[1]:
+                            b[1] = r
         mesh.draw()
 
     def draw_flat(self, mesh):
@@ -515,6 +605,26 @@ class _GL33Renderer:
             self._last_flat_color = col
             self.flat.set_vec4("u_color", *col)
         mesh.draw()
+
+    def get_unit_disc(self, segs=36):
+        m = self.unit_meshes.get(("disc", segs))
+        if m is None:
+            pts = [(cos(2*pi*i/segs), sin(2*pi*i/segs)) for i in range(segs + 1)]
+            f = [c for i in range(segs) for c in (0,0,0, *pts[i],0, *pts[i+1],0)]
+            m = self.unit_meshes[("disc", segs)] = _VBOMesh(f, stride_floats=3)
+        return m
+
+    def get_unit_pill(self, aspect=2.1, segs=12):
+        key = ("pill", aspect, segs)
+        m = self.unit_meshes.get(key)
+        if m is None:
+            r = 0.5
+            cx_off = max(0.0, aspect * 0.5 - r)
+            pts = [(cx_off + r * cos(radians(-90.0 + 180.0 * i / segs)), r * sin(radians(-90.0 + 180.0 * i / segs))) for i in range(segs + 1)]
+            pts += [(-cx_off + r * cos(radians(90.0 + 180.0 * i / segs)), r * sin(radians(90.0 + 180.0 * i / segs))) for i in range(segs + 1)]
+            floats = [c for i in range(len(pts)) for c in (0.0, 0.0, 0.0, pts[i][0], pts[i][1], 0.0, pts[(i + 1) % len(pts)][0], pts[(i + 1) % len(pts)][1], 0.0)]
+            m = self.unit_meshes[key] = _VBOMesh(floats, stride_floats=3, mode=GL_TRIANGLES)
+        return m
 
     def get_unit_cylinder(self, slices=32):
         key = ("cyl", slices)
@@ -621,6 +731,29 @@ class _GL33Renderer:
             self.unit_meshes[key] = m
         return m
 
+    def draw_floor_shadow(self, radius, z_offset=0.0, opacity=0.38):
+        if self.shadow is None:
+            return
+        _push_matrix()
+        _translate(0.0, 0.0, float(z_offset))
+        _scale(float(radius) * 2.0, float(radius) * 2.0, 1.0)
+        mvp = _mat4_mul(_proj_matrix, _current_matrix())
+        _pop_matrix()
+
+        glEnable(GL_BLEND)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
+        glDepthMask(GL_FALSE)
+        glEnable(GL_POLYGON_OFFSET_FILL)
+        glPolygonOffset(1.0, 1.0)
+
+        self.shadow.use()
+        self.shadow.set_mat4("u_mvp", mvp)
+        self.shadow.set_float("u_opacity", float(opacity))
+        self.get_unit_quad().draw()
+
+        glDisable(GL_POLYGON_OFFSET_FILL)
+        glDepthMask(GL_TRUE)
+        glDisable(GL_BLEND)
 
 _gl33 = _GL33Renderer()
 
@@ -2654,6 +2787,7 @@ class _XSetWindowAttributes(ctypes.Structure):
         ("cursor", ctypes.c_ulong),
     ]
 
+
 class VismachScene(object):
     """
     Toolkit-agnostic OpenGL 3.3 Core Profile scene, camera, backplot, and HUD renderer.
@@ -2678,6 +2812,17 @@ class VismachScene(object):
         self.ycenter = 0.0
         self.zcenter = 0.0
         self.rotation_vectors = None
+        self.use_gradient = True
+        self.bg_top = (0.11, 0.13, 0.16)
+        self.bg_bottom = (0.22, 0.25, 0.30)
+        self.show_gizmo = True
+        self.gizmo_size = 96
+        self._gizmo_hover = None
+        self._gizmo_vao = self._gizmo_vbo = None
+        self.show_shadow = True
+        self.shadow_z = None       # None = auto-detect lowest Z from model bounds
+        self.shadow_radius = None  # None = auto-detect XY radius from model bounds
+        self.shadow_opacity = 0.38
         self._vp_w = 1
         self._vp_h = 1
         self.model = None
@@ -2702,6 +2847,184 @@ class VismachScene(object):
         self._hud = value
         if value is not None:
             value.app = self
+
+    _STANDARD_VIEWS = {
+        "iso": (-55.0, -45.0),
+        "top": (0.0, 0.0),
+        "bottom": (180.0, 0.0),
+        "front": (-90.0, 0.0),
+        "back": (-90.0, 180.0),
+        "right": (-90.0, -90.0),
+        "left": (-90.0, 90.0),
+    }
+
+    def set_standard_view(self, name, step=1):
+        key = str(name).lower()
+        if key == "iso":
+            quads = (315.0, 225.0, 135.0, 45.0)  # -45, -135, 135, 45 deg
+            cur_lon = float(self.lon) % 360.0
+            if abs(float(self.lat) - (-55.0)) < 1.0:
+                for i, q in enumerate(quads):
+                    if abs(((cur_lon - q + 180.0) % 360.0) - 180.0) < 1.0:
+                        self.set_viewangle(-55.0, quads[(i + step) % 4])
+                        return
+            self.set_viewangle(-55.0, -45.0)
+            return
+        ang = self._STANDARD_VIEWS.get(key)
+        if ang is not None:
+            self.set_viewangle(ang[0], ang[1])
+
+    def toggle_perspective(self):
+        self.perspective = not self.perspective
+
+    def toggle_gizmo(self):
+        self.show_gizmo = not self.show_gizmo
+
+    def toggle_gradient(self):
+        self.use_gradient = not self.use_gradient
+
+    def toggle_shadow(self):
+        self.show_shadow = not self.show_shadow
+
+    _GIZMO_TARGETS = (
+        ("right",  ( 1.0,  0.0,  0.0), (0.92, 0.25, 0.25, 1.0), True),
+        ("left",   (-1.0,  0.0,  0.0), (0.55, 0.20, 0.20, 1.0), False),
+        ("back",   ( 0.0,  1.0,  0.0), (0.25, 0.85, 0.35, 1.0), True),
+        ("front",  ( 0.0, -1.0,  0.0), (0.20, 0.52, 0.25, 1.0), False),
+        ("top",    ( 0.0,  0.0,  1.0), (0.28, 0.55, 0.95, 1.0), True),
+        ("bottom", ( 0.0,  0.0, -1.0), (0.20, 0.35, 0.60, 1.0), False),
+    )
+
+    def _gizmo_pill_entries(self):
+        return [("iso", "Iso", (0.25,0.29,0.36,0.86), (0.35,0.41,0.50,0.95), (0.95,0.97,1.0,1.0), 0.0)]
+
+    def _gizmo_layout(self, w, h):
+        ts = min(int(self.gizmo_size) + 12, max(64, min(w, h) // 3))
+        step_x = self.hud._char_step_x if self.hud is not None else 9.0
+        pw, ph = max(78.0, len("Track: Work") * step_x * 0.72 + 16.0), max(18.0, ts * 0.19)
+        entries = self._gizmo_pill_entries()
+        total_h = len(entries) * ph + max(0, len(entries) - 1) * 4.0 + sum(e[5] for e in entries)
+        block_h = max(float(ts), total_h)
+        by0 = 10.0
+        cy_mid = by0 + block_h * 0.5
+        ty0 = cy_mid - ts * 0.5
+        ty1 = ty0 + ts
+        px1 = float(w) - 10.0
+        px0 = px1 - pw
+        tx0 = px0 - 6.0 - ts
+        pills, cur_y = [], cy_mid + total_h * 0.5
+        for pid, lbl, col, hcol, tcol, gap in entries:
+            y1 = cur_y - gap
+            y0 = y1 - ph
+            pills.append({"id": pid, "label": lbl, "rect": (px0, y0, px1, y1), "color": col, "hover_color": hcol, "text_color": tcol})
+            cur_y = y0 - 4.0
+        gy0 = min(ty0, pills[-1]["rect"][1]) if pills else ty0
+        gy1 = max(ty1, pills[0]["rect"][3]) if pills else ty1
+        return {"triad_box": (int(round(tx0)), int(round(ty0)), int(round(ts))), "pills": pills, "bounds": (tx0, gy0, px1, gy1)}
+
+    def hit_test_gizmo(self, mx, my):
+        if not self.show_gizmo: return None
+        w, h = self.get_viewport_size()
+        lay = self._gizmo_layout(w, h)
+        px, py = float(mx), float(h) - float(my)
+        bx0, by0, bx1, by1 = lay["bounds"]
+        if not (bx0 <= px <= bx1 and by0 <= py <= by1): return None
+        for pill in lay["pills"]:
+            x0, y0, x1, y1 = pill["rect"]
+            if x0 <= px <= x1 and y0 <= py <= y1: return ("pill", pill["id"])
+        tx0, ty0, ts = lay["triad_box"]
+        cx, cy, hit_r2, rot, arm = tx0 + ts*0.5, ty0 + ts*0.5, (ts*0.13)**2, self._gizmo_rot_matrix(), ts*0.30
+        best, best_z = None, -1e9
+        for name, (vx, vy, vz), _, _ in self._GIZMO_TARGETS:
+            sx = rot[0]*vx + rot[4]*vy + rot[8]*vz
+            sy = rot[1]*vx + rot[5]*vy + rot[9]*vz
+            sz = rot[2]*vx + rot[6]*vy + rot[10]*vz
+            if (px - (cx + sx*arm))**2 + (py - (cy + sy*arm))**2 <= hit_r2 and sz > best_z:
+                best, best_z = name, sz
+        return ("view", best) if best is not None else None
+
+    def hover_gizmo(self, mx, my):
+        res = self.hit_test_gizmo(mx, my)
+        nh = res[1] if res is not None else None
+        chg = (nh != self._gizmo_hover)
+        self._gizmo_hover = nh
+        return chg
+
+    def click_gizmo(self, mx, my, reverse=False):
+        res = self.hit_test_gizmo(mx, my) if self.show_gizmo else None
+        if res is None: return False
+        if res[0] == "view": self.set_standard_view(res[1]); return True
+        if res[1] == "iso": self.set_standard_view("iso", step=(-1 if reverse else 1)); return True
+        return False
+
+    def _draw_gizmo(self, w, h):
+        if not self.show_gizmo or _gl33.lit is None: return
+        lay = self._gizmo_layout(w, h)
+        tx0, ty0, ts = lay["triad_box"]
+        glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glEnable(GL_BLEND)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
+        saved = list(_proj_matrix)
+        _proj_matrix[:] = _mat4_ortho(0.0, float(w), 0.0, float(h), -1.0, 1.0)
+        _push_matrix(); _load_matrix(_IDENTITY_4X4); _translate(tx0+ts*0.5, ty0+ts*0.5, 0.0); _scale(ts*0.46, ts*0.46, 1.0)
+        _gl33.color = [0.11, 0.13, 0.17, 0.48]; _gl33.draw_flat(_gl33.get_unit_disc(36)); _pop_matrix()
+        for pill in lay["pills"]:
+            x0, y0, x1, y1 = pill["rect"]; pw, ph = x1-x0, y1-y0
+            _push_matrix(); _load_matrix(_IDENTITY_4X4); _translate((x0+x1)*0.5, (y0+y1)*0.5, 0.0); _scale(ph, ph, 1.0)
+            _gl33.color = list(pill["hover_color"] if self._gizmo_hover == pill["id"] else pill["color"])
+            _gl33.draw_flat(_gl33.get_unit_pill(pw / max(1.0, ph))); _pop_matrix()
+        _proj_matrix[:] = saved
+        glViewport(tx0, ty0, ts, ts); glClear(GL_DEPTH_BUFFER_BIT); glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); glDisable(GL_BLEND)
+        rot = self._gizmo_rot_matrix()
+        _proj_matrix[:] = _mat4_ortho(-1.45, 1.45, -1.45, 1.45, -5.0, 5.0)
+        _push_matrix(); _load_matrix(rot); _scale(0.88, 0.88, 0.88)
+        for arot, col in (((90,0,1,0),[0.92,0.25,0.25,1]),((-90,1,0,0),[0.25,0.85,0.35,1]),(None,[0.28,0.55,0.95,1])):
+            _push_matrix(); (arot and _rotate(*arot)); _scale(0.055, 0.055, 0.82)
+            _gl33.color, _gl33.emission = col, [0.0,0.0,0.0]; _gl33.draw_lit(_gl33.get_unit_cylinder(16)); _pop_matrix()
+        for name, (vx, vy, vz), col, is_pos in self._GIZMO_TARGETS:
+            hov = (self._gizmo_hover == name); rad = 0.21 if hov else (0.17 if is_pos else 0.11)
+            _push_matrix(); _translate(vx*0.92, vy*0.92, vz*0.92); _scale(rad, rad, rad)
+            _gl33.color = [min(1.0, c*1.35) for c in col[:3]]+[1.0] if hov else list(col)
+            _gl33.emission = [0.25,0.25,0.25] if hov else [0.0,0.0,0.0]; _gl33.draw_lit(_gl33.get_unit_sphere(16, 10)); _pop_matrix()
+        _pop_matrix(); _proj_matrix[:] = saved; glViewport(0, 0, w, h)
+        if _gl33.hud is not None and self.hud is not None:
+            self._draw_gizmo_labels(w, h, lay, rot)
+
+    def _draw_gizmo_labels(self, w, h, lay, rot):
+        self.hud._ensure_gl_resources()
+        if self.hud._tex is None: return
+        glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glEnable(GL_BLEND)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
+        saved = list(_proj_matrix); _proj_matrix[:] = _mat4_ortho(0.0, float(w), 0.0, float(h), -1.0, 1.0)
+        if self._gizmo_vao is None:
+            self._gizmo_vao, self._gizmo_vbo = glGenVertexArrays(1), glGenBuffers(1)
+            glBindVertexArray(self._gizmo_vao); glBindBuffer(GL_ARRAY_BUFFER, self._gizmo_vbo)
+            glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 16, ctypes.c_void_p(0))
+            glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 16, ctypes.c_void_p(8))
+        else:
+            glBindVertexArray(self._gizmo_vao); glBindBuffer(GL_ARRAY_BUFFER, self._gizmo_vbo)
+        _gl33.hud.use(); _gl33.hud.set_mat4("u_proj", _proj_matrix); _gl33.hud.set_int("u_tex", 0); _gl33.hud.set_int("u_use_tex", 1)
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, self.hud._tex)
+        def _lbl(txt, lx, ly, sc, rgba):
+            cw, gw, gh = self.hud._char_step_x*sc, self.hud._glyph_w*sc, self.hud._glyph_h*sc
+            tx, ty, fl = lx - len(txt)*cw*0.5, ly - gh*0.5, []
+            for ch in txt:
+                c = ord(ch)
+                if 32 <= c <= 255 and c != 127:
+                    u0, u1 = c/256.0, (c+1)/256.0
+                    fl.extend([tx,ty,u0,1, tx+gw,ty,u1,1, tx+gw,ty+gh,u1,0, tx,ty,u0,1, tx+gw,ty+gh,u1,0, tx,ty+gh,u0,0])
+                tx += cw
+            if fl:
+                raw = struct.pack("<%df" % len(fl), *fl)
+                glBufferData(GL_ARRAY_BUFFER, len(raw), raw, GL_STREAM_DRAW)
+                _gl33.hud.set_vec4("u_color", *rgba); glDrawArrays(GL_TRIANGLES, 0, len(fl)//4)
+        tx0, ty0, ts = lay["triad_box"]; cx, cy, tip = tx0+ts*0.5, ty0+ts*0.5, (0.92*0.88/1.45)*(ts*0.5)
+        pts = sorted((rot[2]*vx+rot[6]*vy+rot[10]*vz, l, cx+(rot[0]*vx+rot[4]*vy+rot[8]*vz)*tip, cy+(rot[1]*vx+rot[5]*vy+rot[9]*vz)*tip)
+                     for l,(vx,vy,vz) in (("X",(1,0,0)),("Y",(0,1,0)),("Z",(0,0,1))))
+        for _, l, lx, ly in pts: _lbl(l, lx, ly - 1.2, 0.64, (0.98, 0.99, 1.0, 1.0))
+        for pill in lay["pills"]:
+            x0, y0, x1, y1 = pill["rect"]; _lbl(pill["label"], (x0+x1)*0.5, (y0+y1)*0.5+1.0, 0.70, pill["text_color"])
+        glBindTexture(GL_TEXTURE_2D, 0); glBindBuffer(GL_ARRAY_BUFFER, 0); glBindVertexArray(0)
+        _proj_matrix[:] = saved; glDepthMask(GL_TRUE); glEnable(GL_DEPTH_TEST)
 
     def get_viewport_size(self):
         return max(1, int(self._vp_w)), max(1, int(self._vp_h))
@@ -2746,6 +3069,9 @@ class VismachScene(object):
         _gl33.lit = None
         _gl33.flat = None
         _gl33.hud = None
+        _gl33.bg_grad = None
+        _gl33.shadow = None
+        _gl33._empty_vao = None
         _gl33.unit_meshes.clear()
         _grid_mesh_cache.clear()
         _frustum_mesh_cache.clear()
@@ -2844,6 +3170,8 @@ class VismachScene(object):
         glViewport(0, 0, w, h)
         glClearColor(self.r_back, self.g_back, self.b_back, 1.0)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        if self.use_gradient and (self.r_back == 0.0 and self.g_back == 0.0 and self.b_back == 0.0):
+            _gl33.draw_gradient(self.bg_top, self.bg_bottom)
 
         poll_all_stats()
         proj, view = self.compute_camera_matrices(w, h)
@@ -2859,7 +3187,24 @@ class VismachScene(object):
             _gl33.emission = [0.0, 0.0, 0.0]
             glDepthMask(GL_TRUE)
             glDisable(GL_BLEND)
+            need_bounds = (
+                self.show_shadow
+                and (self.shadow_z is None or self.shadow_radius is None)
+                and getattr(self, "_cached_shadow_model", None) is not self.model
+            )
+            _gl33._bounds = [None, 0.0] if need_bounds else None
             self.model.traverse()
+            if need_bounds:
+                b_z, b_r = _gl33._bounds
+                _gl33._bounds = None
+                self._cached_shadow_model = self.model
+                self._auto_shadow_z = 0.0 if b_z is None else float(b_z)
+                self._auto_shadow_r = b_r * 1.15 if b_r > 1e-6 else float(self.distance) * 0.32
+
+            if self.show_shadow:
+                sz = float(self.shadow_z) if self.shadow_z is not None else getattr(self, "_auto_shadow_z", 0.0)
+                sr = float(self.shadow_radius) if self.shadow_radius is not None else getattr(self, "_auto_shadow_r", self.distance * 0.32)
+                _gl33.draw_floor_shadow(sr, z_offset=sz, opacity=self.shadow_opacity)
 
             # Pass 2: Translucent geometry (only if any alpha < 1.0 was seen)
             if _has_transparent:
@@ -2904,7 +3249,7 @@ class VismachScene(object):
             _pop_matrix()
         elif hasattr(self.hud, "draw"):
             self.hud.draw()
-
+        self._draw_gizmo(w, h)
 
 _SCENE_ATTRS = frozenset((
     "r_back", "g_back", "b_back",
@@ -2913,6 +3258,8 @@ _SCENE_ATTRS = frozenset((
     "xcenter", "ycenter", "zcenter", "rotation_vectors",
     "model", "world2view", "work2view", "tool2view",
     "plotdata", "plotlen", "hud",
+    "use_gradient", "bg_top", "bg_bottom", "show_gizmo", "gizmo_size",
+    "show_shadow", "shadow_z", "shadow_radius", "shadow_opacity",
 ))
 
 
@@ -2951,6 +3298,8 @@ class _GL33Canvas(tkinter.Frame):
         self.bind("<Button-4>", lambda e: self._zoom(0.9))
         self.bind("<Button-5>", lambda e: self._zoom(1.1))
         self.bind("<MouseWheel>", self._on_mousewheel)
+        self.bind("<Motion>", self._on_motion)
+        self.bind("<Leave>", self._on_leave)
 
     def _init_glx(self):
         if self._ctx is not None or getattr(self, "_initializing_glx", False):
@@ -3132,8 +3481,19 @@ class _GL33Canvas(tkinter.Frame):
             self._x11.XCloseDisplay(self._dpy)
             self._dpy = None
 
+    def _on_motion(self, event):
+        if self.scene.hover_gizmo(event.x, event.y):
+            self.tkRedraw()
+
+    def _on_leave(self, _event=None):
+        if self.scene._gizmo_hover is not None:
+            self.scene._gizmo_hover = None
+            self.tkRedraw()
+
     def _on_btn1_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
+        if self.scene.click_gizmo(event.x, event.y):
+            self.tkRedraw()
 
     def _on_btn2_press(self, event):
         self._last_mx, self._last_my = event.x, event.y

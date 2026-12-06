@@ -11,12 +11,6 @@ change.
 
 image::images/vismach.png["Vismach displays the model in a 3D viewport",align="center"]
 
-The Vismach viewport view can be manipulated as follows:
-
-* *zoom* by scroll wheel or right button drag,
-* *pan* by left button drag,
-* *rotate* by middle-button drag or shift-drag.
-
 A Vismach model takes the form of a Python script and can use standard
 Python syntax. This means that there is more than one way to lay out the
 script, but in the examples given in this document I will use the
@@ -28,6 +22,29 @@ The basic sequence in creating the Vismach model is
 * Create the parts.
 * Define how they move.
 * Assemble into movement groups.
+
+=== CAD Viewport Controls, Orientation Gizmo, & Backdrop
+
+`VismachScene` includes interactive CAD viewport controls that work across both
+the standalone Tkinter window and external OpenGL 3.3 Core hosts:
+
+* *Zoom* — Scroll wheel or right-button drag.
+* *Pan* — Left-button drag.
+* *Rotate* — Middle-button drag or Shift + left-button drag.
+* *Studio Gradient Backdrop* (`scene.use_gradient = True`, `scene.bg_top`,
+  `scene.bg_bottom`) — Renders a vertical studio gradient whenever no custom
+  solid background color (`r_back`, `g_back`, `b_back`) is set.
+* *Floor Contact Shadow* (`scene.show_shadow = True`, `scene.shadow_z`,
+  `scene.shadow_radius`, `scene.shadow_opacity`) — Draws a soft radial floor
+  shadow beneath the model, auto-sized from rendered world-space bounds when
+  `shadow_z` or `shadow_radius` is `None`.
+* *Interactive XYZ Orientation Gizmo* (`scene.show_gizmo = True`,
+  `scene.gizmo_size`) — Displays a clickable 3D RGB axis triad in the
+  bottom-right corner (`+X`, `-X`, `+Y`, `-Y`, `+Z`, `-Z`) with a corner
+  Isometric home badge. External hosts can forward pointer events to
+  `scene.hover_gizmo(x, y)` and `scene.click_gizmo(x, y)`.
+* *Standard Views* — `scene.set_standard_view(name)` snaps to
+  `"iso"`, `"top"`, `"bottom"`, `"front"`, `"back"`, `"right"`, or `"left"`.
 
 == Start the script
 
