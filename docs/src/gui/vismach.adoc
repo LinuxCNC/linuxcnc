@@ -11,12 +11,6 @@ change.
 
 image::images/vismach.png["Vismach displays the model in a 3D viewport",align="center"]
 
-The Vismach viewport view can be manipulated as follows:
-
-* *zoom* by scroll wheel or right button drag,
-* *pan* by left button drag,
-* *rotate* by middle-button drag or shift-drag.
-
 A Vismach model takes the form of a Python script and can use standard
 Python syntax. This means that there is more than one way to lay out the
 script, but in the examples given in this document I will use the
@@ -28,6 +22,33 @@ The basic sequence in creating the Vismach model is
 * Create the parts.
 * Define how they move.
 * Assemble into movement groups.
+
+=== CAD Viewport Controls, Orientation Gizmo, & Backdrop
+
+`VismachScene` includes interactive CAD viewport controls that work across both
+the standalone Tkinter window and external OpenGL 3.3 Core hosts:
+
+* *Zoom* — Scroll wheel or right-button drag.
+* *Pan* — Left-button drag.
+* *Rotate* — Middle-button drag or Shift + left-button drag.
+* *Studio Gradient Backdrop* (`scene.use_gradient = True`, `scene.bg_top`,
+  `scene.bg_bottom`) — Renders a vertical studio gradient whenever no custom
+  solid background color (`r_back`, `g_back`, `b_back`) is set.
+* *Floor Contact Shadow* (`scene.show_shadow = True`, `scene.shadow_z`,
+  `scene.shadow_radius`, `scene.shadow_opacity`) — Draws a soft radial floor
+  shadow beneath the model, auto-sized from rendered world-space bounds when
+  `shadow_z` or `shadow_radius` is `None`.
+* *Interactive XYZ Orientation Gizmo* (`scene.show_gizmo = True`,
+  `scene.gizmo_size`) — Displays a clickable 3D RGB axis triad in the
+  bottom-right corner (`+X`, `-X`, `+Y`, `-Y`, `+Z`, `-Z`) with an
+  upper-left Isometric home badge, an upper-right `Persp`/`Ortho` toggle
+  pill, a lower-left camera tracking arc (`None`, `Tool`, `Work`), and a
+  lower-right `Clear` pill button (shown automatically whenever a backplot
+  is active). External hosts can forward pointer events to
+  `scene.hover_gizmo(x, y)` and `scene.click_gizmo(x, y)` (or via
+  `scene.hover_pointer(x, y)` and `scene.press_pointer(x, y)`).
+* *Standard Views* — `scene.set_standard_view(name)` snaps to
+  `"iso"`, `"top"`, `"bottom"`, `"front"`, `"back"`, `"right"`, or `"left"`.
 
 == Start the script
 
@@ -495,6 +516,38 @@ expressions are compiled once when the model is constructed:
   polled once at the start of each redraw cycle (`poll_all_stats()`),
   avoiding redundant status polls across multiple model parts.
 
+=== CAD Viewport, Display Modes, and Gizmo Toolbar
+
+`VismachScene` (and the standard `vismach` window) provides a modern CAD-style
+viewport with studio lighting, edge rendering modes, floor grid, cursor-anchored
+zoom, and a lower-right gizmo toolbar:
+
+* *Display Styles (`scene.set_display_mode(mode)` / `scene.toggle_edges()`)*:
+  Supports `"shaded_edges"` (default studio lighting with crisp crease edges,
+  view-dependent silhouettes on curved meshes/cylinders, and cached primitive
+  intersection seams), `"shaded"` (smooth shaded surfaces without edges),
+  `"hlr"` (hidden lines removed via two-pass scene depth occlusion), and
+  `"wireframe"` (all edges and silhouettes).
+* *Studio Backdrop, Shadow, and Floor Grid*:
+  Controlled via `use_gradient` (`bg_top`, `bg_bottom`), `show_shadow`
+  (`shadow_z`, `shadow_radius`, `shadow_opacity`), and `show_grid`
+  (`toggle_grid()`), rendering a soft contact shadow and anti-aliased floor
+  grid beneath the machine.
+* *Camera Tracking (`scene.set_track_mode(mode)`)*:
+  Locks the orbit center to `"none"` (free orbit), `"tool"` (`tool2view`), or
+  `"work"` (`work2view`).
+* *Lower-Right Orientation Triad & Gizmo Toolbar (`show_gizmo`, `gizmo_size`)*:
+  Displays a live XYZ orientation triad (`Green = X`, `Red = Y`, `Blue = Z`)
+  paired with circular vector buttons and horizontal fold-out menus for
+  *Display Style*, *Perspective / Orthographic* (`toggle_perspective()`),
+  *Standard Views* (`Bottom`, `Top`, `Back`, `Front`, `Left`, `Right`, `Iso`
+  via `set_standard_view(name)`), *Zoom to Fit* (`zoom_to_fit()`), *Floor Grid*
+  (`toggle_grid()`), *Camera Track*, and *Clear Backplot* (`plotclear()`).
+* *Cursor-Anchored Zoom & Dynamic Clipping*:
+  Passing pointer pixel coordinates `(mx, my)` to `scene.zoom(factor, mx, my)`
+  anchors zoom operations to the 3D point under the cursor while dynamically
+  adjusting near/far clipping planes to prevent far-plane slicing.
+
 === Embedding with `VismachScene` (Toolkit-Agnostic Renderer)
 
 `VismachScene` encapsulates all OpenGL 3.3 Core rendering, camera controls,
@@ -513,8 +566,9 @@ OpenGL 3.3 Core widget (for example `QOpenGLWidget` or `Gtk.GLArea`):
 * `scene.render_frame(width=None, height=None)` — Renders one complete frame
   into the active OpenGL 3.3 Core context.
 * `scene.orbit(dx, dy)`, `scene.pan(dx, dy, viewport_height=None)`,
-  `scene.zoom(factor)`, and `scene.set_viewangle(lat, lon)` — Toolkit-agnostic
-  camera navigation helpers.
+  `scene.zoom(factor, mx=None, my=None)`, `scene.zoom_to_fit()`, and
+  `scene.set_viewangle(lat, lon)` — Toolkit-agnostic camera navigation helpers
+  (with optional cursor-anchored zoom when `mx, my` pixel coordinates are passed).
 * `scene.hud.atlas_builder = fn` — Optional callback `fn(family, pt_size)`
   returning `(atlas_width, atlas_height, alpha_bytes)` to supply a custom
   font glyph atlas when `libXft` is unavailable.

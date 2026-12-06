@@ -23,8 +23,10 @@ import operator
 import os
 import signal
 import struct
+import numpy as np
 import sys
 import threading
+import time
 import tkinter
 
 from OpenGL.GL import *
@@ -267,17 +269,24 @@ void main() {
         n = -n;
     }
 
-    // Two directional lights tuned halfway between legacy and bright shader
-    vec3 l0_dir = normalize(vec3(1.0, 0.0, 0.8));
-    vec3 l1_dir = normalize(vec3(-1.0, -1.0, 0.3));
+    // Hemisphere studio ambient (cool top sky, warm ground bounce)
+    float hemi = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);
+    vec3 ambient = mix(vec3(0.18, 0.17, 0.16), vec3(0.28, 0.31, 0.36), hemi) * u_color.rgb;
 
+    // Key & fill directional lights
+    vec3 l0_dir = normalize(vec3(0.75, 0.55, 0.85));
+    vec3 l1_dir = normalize(vec3(-0.85, -0.45, 0.35));
     float diff0 = max(dot(n, l0_dir), 0.0);
     float diff1 = max(dot(n, l1_dir), 0.0);
+    vec3 diffuse = (diff0 * vec3(0.66, 0.66, 0.62) + diff1 * vec3(0.22, 0.25, 0.34)) * u_color.rgb;
 
-    vec3 ambient = vec3(0.24) * u_color.rgb;
-    vec3 diffuse = (diff0 * vec3(0.68, 0.68, 0.58) + diff1 * vec3(0.22, 0.22, 0.42)) * u_color.rgb;
-    vec3 rgb = min(ambient + diffuse + u_emission, vec3(1.0));
+    // Subtle machined Blinn-Phong specular + grazing Fresnel rim
+    vec3 v_dir = vec3(0.0, 0.0, 1.0);
+    vec3 h0 = normalize(l0_dir + v_dir);
+    float spec = pow(max(dot(n, h0), 0.0), 36.0) * 0.18;
+    float fresnel = pow(1.0 - max(dot(n, v_dir), 0.0), 3.0) * 0.10;
 
+    vec3 rgb = min(ambient + diffuse + vec3(spec + fresnel) + u_emission, vec3(1.0));
     frag_color = vec4(rgb, u_color.a);
 }
 """
@@ -334,6 +343,65 @@ void main() {
     } else {
         frag_color = u_color;
     }
+}
+"""
+
+_BG_VERT_SRC = """#version 330 core
+out vec2 v_uv;
+void main() {
+    vec2 pos = vec2((gl_VertexID == 1) ? 3.0 : -1.0,
+                    (gl_VertexID == 2) ? 3.0 : -1.0);
+    v_uv = pos * 0.5 + 0.5;
+    gl_Position = vec4(pos, 0.9999, 1.0);
+}
+"""
+
+_BG_FRAG_SRC = """#version 330 core
+in vec2 v_uv;
+uniform vec3 u_top_color;
+uniform vec3 u_bottom_color;
+out vec4 frag_color;
+void main() {
+    float t = clamp(v_uv.y, 0.0, 1.0);
+    frag_color = vec4(mix(u_bottom_color, u_top_color, t), 1.0);
+}
+"""
+
+_SHADOW_VERT_SRC = """#version 330 core
+layout(location = 0) in vec3 a_pos;
+uniform mat4 u_mvp;
+out vec2 v_uv;
+void main() {
+    v_uv = a_pos.xy * 2.0;  // maps [-0.5, 0.5]^2 to [-1, 1]^2
+    gl_Position = u_mvp * vec4(a_pos, 1.0);
+}
+"""
+
+_SHADOW_FRAG_SRC = """#version 330 core
+in vec2 v_uv;
+uniform float u_opacity;
+uniform int u_show_grid;
+out vec4 frag_color;
+void main() {
+    float r = length(v_uv);
+    if (r > 1.0) {
+        discard;
+    }
+    float falloff = 1.0 - smoothstep(0.15, 1.0, r);
+    float shadow_a = u_opacity * falloff * falloff;
+
+    float grid_a = 0.0;
+    if (u_show_grid != 0) {
+        vec2 coord = v_uv * 10.0;
+        vec2 grid = abs(fract(coord - 0.5) - 0.5) / max(fwidth(coord), vec2(1e-4));
+        float line = 1.0 - min(min(grid.x, grid.y), 1.0);
+        float grid_fade = (1.0 - smoothstep(0.25, 0.95, r)) * 0.22;
+        grid_a = line * grid_fade;
+    }
+
+    float out_a = clamp(shadow_a + grid_a, 0.0, 1.0);
+    vec3 col = mix(vec3(0.0), vec3(0.55, 0.62, 0.72), grid_a / max(out_a, 1e-5));
+    frag_color = vec4(col, out_a);
 }
 """
 
@@ -402,6 +470,9 @@ class _ShaderProgram:
     def set_int(self, name, val):
         glUniform1i(self.loc(name), int(val))
 
+    def set_float(self, name, val):
+        glUniform1f(self.loc(name), float(val))
+
 
 class _VBOMesh:
     """Holds an OpenGL 3.3 Core VAO + VBO for interleaved (pos, normal) or pos-only geometry."""
@@ -411,14 +482,19 @@ class _VBOMesh:
         self.vertex_count = len(floats) // stride_floats
         self.vao = None
         self.vbo = None
+        self.aabb = None
         if self.vertex_count == 0:
             return
-
+        if self.vertex_count > 0:
+            xs = floats[0::stride_floats]
+            ys = floats[1::stride_floats]
+            zs = floats[2::stride_floats]
+            self.aabb = ((min(xs), max(xs)), (min(ys), max(ys)), (min(zs), max(zs)))
         self.vao = glGenVertexArrays(1)
         self.vbo = glGenBuffers(1)
         glBindVertexArray(self.vao)
         glBindBuffer(GL_ARRAY_BUFFER, self.vbo)
-        raw = struct.pack("<%df" % len(floats), *floats)
+        raw = floats.tobytes() if isinstance(floats, np.ndarray) else np.asarray(floats, dtype=np.float32).tobytes()
         glBufferData(GL_ARRAY_BUFFER, len(raw), raw, GL_STATIC_DRAW)
 
         stride_bytes = stride_floats * 4
@@ -459,6 +535,12 @@ class _GL33Renderer:
         self._last_lit_emission = None
         self._last_flat_color = None
         self.unit_meshes = {}
+        self.bg_grad = None
+        self._empty_vao = None
+        self.shadow = None
+        self._bounds = None
+        self._draw_seq = 0
+        self._in_edge_offset = False
 
     def init(self):
         self._last_lit_color = None
@@ -469,6 +551,24 @@ class _GL33Renderer:
         self.lit = _ShaderProgram(_LIT_VERT_SRC, _LIT_FRAG_SRC)
         self.flat = _ShaderProgram(_FLAT_VERT_SRC, _FLAT_FRAG_SRC)
         self.hud = _ShaderProgram(_HUD_VERT_SRC, _HUD_FRAG_SRC)
+        self.bg_grad = _ShaderProgram(_BG_VERT_SRC, _BG_FRAG_SRC)
+        if self._empty_vao is None:
+            self._empty_vao = glGenVertexArrays(1)
+        self.shadow = _ShaderProgram(_SHADOW_VERT_SRC, _SHADOW_FRAG_SRC)
+
+    def draw_gradient(self, top_rgb, bottom_rgb):
+        if self.bg_grad is None or self._empty_vao is None:
+            return
+        glDepthMask(GL_FALSE)
+        glDisable(GL_DEPTH_TEST)
+        self.bg_grad.use()
+        self.bg_grad.set_vec3("u_top_color", *top_rgb)
+        self.bg_grad.set_vec3("u_bottom_color", *bottom_rgb)
+        glBindVertexArray(self._empty_vao)
+        glDrawArrays(GL_TRIANGLES, 0, 3)
+        glBindVertexArray(0)
+        glEnable(GL_DEPTH_TEST)
+        glDepthMask(GL_TRUE)
 
     def draw_lit(self, mesh):
         global _has_transparent
@@ -495,6 +595,29 @@ class _GL33Renderer:
         if em != self._last_lit_emission:
             self._last_lit_emission = em
             self.lit.set_vec3("u_emission", *em)
+        if self._bounds is not None and mesh.aabb is not None:
+            wm = _mat4_mul(_inv_view_matrix, mv)
+            (x0, x1), (y0, y1), (z0, z1) = mesh.aabb
+            b = self._bounds
+            for px in (x0, x1):
+                for py in (y0, y1):
+                    for pz in (z0, z1):
+                        wx = wm[0] * px + wm[4] * py + wm[8] * pz + wm[12]
+                        wy = wm[1] * px + wm[5] * py + wm[9] * pz + wm[13]
+                        wz = wm[2] * px + wm[6] * py + wm[10] * pz + wm[14]
+                        if b[0] is None or wz < b[0]:
+                            b[0] = wz
+                        r = hypot(wx, wy)
+                        if r > b[1]:
+                            b[1] = r
+        if _render_pass == "opaque":
+            self._draw_seq += 1
+            if not self._in_edge_offset:
+                glEnable(GL_POLYGON_OFFSET_FILL)
+                glPolygonOffset(0.0, (self._draw_seq % 64) * 0.25)
+                mesh.draw()
+                glDisable(GL_POLYGON_OFFSET_FILL)
+                return
         mesh.draw()
 
     def draw_flat(self, mesh):
@@ -515,6 +638,37 @@ class _GL33Renderer:
             self._last_flat_color = col
             self.flat.set_vec4("u_color", *col)
         mesh.draw()
+
+    def get_unit_disc(self, segs=36):
+        m = self.unit_meshes.get(("disc", segs))
+        if m is None:
+            pts = [(cos(2*pi*i/segs), sin(2*pi*i/segs)) for i in range(segs + 1)]
+            f = [c for i in range(segs) for c in (0,0,0, *pts[i],0, *pts[i+1],0)]
+            m = self.unit_meshes[("disc", segs)] = _VBOMesh(f, stride_floats=3)
+        return m
+
+    def get_unit_pill(self, aspect=2.1, segs=12):
+        key = ("pill", aspect, segs)
+        m = self.unit_meshes.get(key)
+        if m is None:
+            r = 0.5
+            cx_off = max(0.0, aspect * 0.5 - r)
+            pts = [(cx_off + r * cos(radians(-90.0 + 180.0 * i / segs)), r * sin(radians(-90.0 + 180.0 * i / segs))) for i in range(segs + 1)]
+            pts += [(-cx_off + r * cos(radians(90.0 + 180.0 * i / segs)), r * sin(radians(90.0 + 180.0 * i / segs))) for i in range(segs + 1)]
+            floats = [c for i in range(len(pts)) for c in (0.0, 0.0, 0.0, pts[i][0], pts[i][1], 0.0, pts[(i + 1) % len(pts)][0], pts[(i + 1) % len(pts)][1], 0.0)]
+            m = self.unit_meshes[key] = _VBOMesh(floats, stride_floats=3, mode=GL_TRIANGLES)
+        return m
+
+    def get_unit_cylinder_edges(self, slices=32):
+        m = self.unit_meshes.get(("cyl_edges", slices))
+        if m is None:
+            fl = []
+            for i in range(slices):
+                a0, a1 = 2.0 * pi * i / slices, 2.0 * pi * (i + 1) / slices
+                c0, s0, c1, s1 = cos(a0), sin(a0), cos(a1), sin(a1)
+                fl.extend([c0, s0, 0.0, c1, s1, 0.0, c0, s0, 1.0, c1, s1, 1.0])
+            m = self.unit_meshes[("cyl_edges", slices)] = _VBOMesh(fl, stride_floats=3, mode=GL_LINES)
+        return m
 
     def get_unit_cylinder(self, slices=32):
         key = ("cyl", slices)
@@ -604,6 +758,43 @@ class _GL33Renderer:
             self.unit_meshes[key] = m
         return m
 
+    def get_unit_box_edges(self):
+        m = self.unit_meshes.get(("box_edges",))
+        if m is None:
+            pts = [(x, y, z) for z in (0.0, 1.0) for y in (0.0, 1.0) for x in (0.0, 1.0)]
+            idx = [(0,1),(1,3),(3,2),(2,0),(4,5),(5,7),(7,6),(6,4),(0,4),(1,5),(2,6),(3,7)]
+            m = self.unit_meshes[("box_edges",)] = _VBOMesh([c for i, j in idx for c in (*pts[i], *pts[j])], stride_floats=3, mode=GL_LINES)
+        return m
+
+    def get_unit_sil_lines(self):
+        m = self.unit_meshes.get(("sil_lines",))
+        if m is None:
+            m = self.unit_meshes[("sil_lines",)] = _VBOMesh(
+                [0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, -1.0, 0.0, 0.0, -1.0, 1.0],
+                stride_floats=3, mode=GL_LINES,
+            )
+        return m
+
+    def get_unit_circle_loop(self, slices=32):
+        m = self.unit_meshes.get(("circle_loop", slices))
+        if m is None:
+            pts = [(cos(2.0 * pi * i / slices), sin(2.0 * pi * i / slices), 0.0) for i in range(slices)]
+            m = self.unit_meshes[("circle_loop", slices)] = _VBOMesh([c for i in range(slices) for c in (*pts[i], *pts[(i + 1) % slices])], stride_floats=3, mode=GL_LINES)
+        return m
+
+    def get_unit_sphere_rings(self, slices=32):
+        m = self.unit_meshes.get(("sphere_rings", slices))
+        if m is None:
+            fl = []
+            for i in range(slices):
+                a0, a1 = 2.0 * pi * i / slices, 2.0 * pi * (i + 1) / slices
+                c0, s0, c1, s1 = cos(a0), sin(a0), cos(a1), sin(a1)
+                fl.extend([c0, s0, 0.0, c1, s1, 0.0])
+                fl.extend([c0, 0.0, s0, c1, 0.0, s1])
+                fl.extend([0.0, c0, s0, 0.0, c1, s1])
+            m = self.unit_meshes[("sphere_rings", slices)] = _VBOMesh(fl, stride_floats=3, mode=GL_LINES)
+        return m
+
     def get_unit_quad(self):
         key = ("quad",)
         m = self.unit_meshes.get(key)
@@ -621,6 +812,30 @@ class _GL33Renderer:
             self.unit_meshes[key] = m
         return m
 
+    def draw_floor_shadow(self, radius, z_offset=0.0, opacity=0.38, show_grid=True):
+        if self.shadow is None:
+            return
+        _push_matrix()
+        _translate(0.0, 0.0, float(z_offset))
+        _scale(float(radius) * 2.0, float(radius) * 2.0, 1.0)
+        mvp = _mat4_mul(_proj_matrix, _current_matrix())
+        _pop_matrix()
+
+        glEnable(GL_BLEND)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
+        glDepthMask(GL_FALSE)
+        glEnable(GL_POLYGON_OFFSET_FILL)
+        glPolygonOffset(1.0, 1.0)
+
+        self.shadow.use()
+        self.shadow.set_mat4("u_mvp", mvp)
+        self.shadow.set_float("u_opacity", float(opacity))
+        self.shadow.set_int("u_show_grid", 1 if show_grid else 0)
+        self.get_unit_quad().draw()
+
+        glDisable(GL_POLYGON_OFFSET_FILL)
+        glDepthMask(GL_TRUE)
+        glDisable(GL_BLEND)
 
 _gl33 = _GL33Renderer()
 
@@ -1345,7 +1560,8 @@ class Line(CoordsBase):
             _translate(x1, y1, z1)
             _rotate(angle, *axis)
             _scale(r, r, length)
-            _gl33.draw_lit(_gl33.get_unit_cylinder())
+            _draw_with_crease_edges(_gl33.get_unit_cylinder(), _gl33.get_unit_cylinder_edges())
+            _draw_cylinder_silhouette(1.0, 1.0, 1.0)
         finally:
             _pop_matrix()
 
@@ -1445,7 +1661,8 @@ class Coords(CoordsBase):
         _gl33.color = list(color)
         _push_matrix()
         _scale(r, r, 50.0 * stretch)
-        _gl33.draw_lit(_gl33.get_unit_cylinder())
+        _draw_with_crease_edges(_gl33.get_unit_cylinder(), _gl33.get_unit_cylinder_edges())
+        _draw_cylinder_silhouette(1.0, 1.0, 1.0)
         _pop_matrix()
         _gl33.color = prev_col
 
@@ -1502,6 +1719,15 @@ def _get_frustum_mesh(r1, r2, h, slices=32):
                 *p00, *n0, *p11, *n1, *p01, *n0,
             ])
         mesh = _VBOMesh(floats, stride_floats=6, mode=GL_TRIANGLES)
+        efl = []
+        for k in range(slices):
+            a0, a1 = 2.0 * pi * k / slices, 2.0 * pi * (k + 1) / slices
+            c0, s0, c1, s1 = cos(a0), sin(a0), cos(a1), sin(a1)
+            if r1 > 0.0:
+                efl.extend([r1 * c0, r1 * s0, 0.0, r1 * c1, r1 * s1, 0.0])
+            if r2 > 0.0:
+                efl.extend([r2 * c0, r2 * s0, h, r2 * c1, r2 * s1, h])
+        mesh._edge_vbo = _VBOMesh(efl, stride_floats=3, mode=GL_LINES)
         _frustum_mesh_cache[key] = mesh
     return mesh
 
@@ -1526,20 +1752,16 @@ class _CylinderAxis(CoordsBase):
             _rotate(*self._axis_rotation)
         _translate(0.0, 0.0, p1)
 
-        if abs(r1 - r2) < 1e-9:
-            _push_matrix()
-            _scale(r1, r1, h)
-            _gl33.draw_lit(_gl33.get_unit_cylinder())
-            _pop_matrix()
-        else:
-            _gl33.draw_lit(_get_frustum_mesh(r1, r2, h))
+        wm = _get_frustum_mesh(r1, r2, h)
+        _draw_with_crease_edges(wm, getattr(wm, "_edge_vbo", None))
+        _draw_cylinder_silhouette(r1, r2, h)
 
         # Bottom cap
         if r1 > 0.0:
             _push_matrix()
             _rotate(180.0, 1.0, 0.0, 0.0)
             _scale(r1, r1, 1.0)
-            _gl33.draw_lit(_gl33.get_unit_disk())
+            _draw_with_crease_edges(_gl33.get_unit_disk(), _gl33.get_unit_circle_loop())
             _pop_matrix()
 
         # Top cap
@@ -1547,7 +1769,7 @@ class _CylinderAxis(CoordsBase):
             _push_matrix()
             _translate(0.0, 0.0, h)
             _scale(r2, r2, 1.0)
-            _gl33.draw_lit(_gl33.get_unit_disk())
+            _draw_with_crease_edges(_gl33.get_unit_disk(), _gl33.get_unit_circle_loop())
             _pop_matrix()
 
         _pop_matrix()
@@ -1580,7 +1802,35 @@ class Sphere(CoordsBase):
         _push_matrix()
         _translate(x, y, z)
         _scale(r, r, r)
-        _gl33.draw_lit(_gl33.get_unit_sphere())
+        dmode = getattr(_gl33, "display_mode", "shaded_edges" if getattr(_gl33, "show_edges", True) else "shaded")
+        if _render_pass == "hlr_depth":
+            if _gl33.color[3] >= 0.99:
+                glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.0, 1.5)
+                _gl33.draw_flat(_gl33.get_unit_sphere())
+                glDisable(GL_POLYGON_OFFSET_FILL)
+        elif dmode in ("shaded_edges", "hlr", "wireframe"):
+            prev_c = list(_gl33.color); a = prev_c[3]
+            if dmode == "shaded_edges" and _render_pass == "opaque" and a >= 0.99:
+                glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(0.75, 1.0)
+                _gl33.draw_lit(_gl33.get_unit_sphere())
+                glDisable(GL_POLYGON_OFFSET_FILL)
+            elif dmode == "shaded_edges":
+                _gl33.draw_lit(_gl33.get_unit_sphere())
+            if not (dmode == "shaded_edges" and not (_render_pass == "opaque" and a >= 0.99)):
+                mv = _current_matrix()
+                sx, sy, sz = hypot(mv[0], mv[1], mv[2]), hypot(mv[4], mv[5], mv[6]), hypot(mv[8], mv[9], mv[10])
+                bill = [sx,0,0,0, 0,sy,0,0, 0,0,sz,0, mv[12],mv[13],mv[14],1.0]
+                _push_matrix(); _load_matrix(bill)
+                lum = 0.299*prev_c[0] + 0.587*prev_c[1] + 0.114*prev_c[2]
+                if dmode == "shaded_edges":
+                    _gl33.color = [min(1.0, prev_c[0]*1.45+0.07), min(1.0, prev_c[1]*1.45+0.07), min(1.0, prev_c[2]*1.45+0.07), 1.0] if lum < 0.22 else [prev_c[0]*0.62, prev_c[1]*0.62, prev_c[2]*0.62, 1.0]
+                else:
+                    _gl33.color = [min(1.0, prev_c[0]*1.15+0.15), min(1.0, prev_c[1]*1.15+0.15), min(1.0, prev_c[2]*1.15+0.15), a]
+                _gl33.draw_flat(_gl33.get_unit_circle_loop(36))
+                _pop_matrix()
+            _gl33.color = prev_c
+        else:
+            _gl33.draw_lit(_gl33.get_unit_sphere())
         _pop_matrix()
 
     def volume(self):
@@ -1633,7 +1883,13 @@ class TriangleXY(CoordsBase):
         super().__init__(prefix, *vals)
 
     def draw(self):
-        _gl33.draw_lit(_get_tri_prism_mesh(*self.coords()))
+        m = _get_tri_prism_mesh(*self.coords())
+        if getattr(m, "_edge_vbo", None) is None and m.vertex_count > 0:
+            x1, y1, x2, y2, x3, y3, z1, z2 = [float(v) for v in self.coords()]
+            pts = [(x1, y1, z1), (x2, y2, z1), (x3, y3, z1), (x1, y1, z2), (x2, y2, z2), (x3, y3, z2)]
+            e = [(0,1),(1,2),(2,0),(3,4),(4,5),(5,3),(0,3),(1,4),(2,5)]
+            m._edge_vbo = _VBOMesh([c for i, j in e for c in (*pts[i], *pts[j])], stride_floats=3, mode=GL_LINES)
+        _draw_with_crease_edges(m, getattr(m, "_edge_vbo", None))
 
     def volume(self):
         x1, y1, x2, y2, x3, y3, z1, z2 = self.coords()
@@ -1734,7 +1990,24 @@ class ArcX(CoordsBase):
         super().__init__(prefix, *vals)
 
     def draw(self):
-        _gl33.draw_lit(_get_arc_mesh(*self.coords()))
+        m = _get_arc_mesh(*self.coords())
+        if getattr(m, "_edge_vbo", None) is None and m.vertex_count > 0:
+            x1, x2, r1, r2, a1, a2, steps = self.coords()
+            steps = max(1, int(steps))
+            while a2 < a1: a2 += 360.0
+            angs = [radians(a1 + (a2 - a1) * i / steps) for i in range(steps + 1)]
+            fl = []
+            for x in (x1, x2):
+                for r in (r1, r2):
+                    for i in range(steps):
+                        fl.extend([x, r*cos(angs[i]), r*sin(angs[i]), x, r*cos(angs[i+1]), r*sin(angs[i+1])])
+                for a in (angs[0], angs[-1]):
+                    fl.extend([x, r1*cos(a), r1*sin(a), x, r2*cos(a), r2*sin(a)])
+            for a in (angs[0], angs[-1]):
+                for r in (r1, r2):
+                    fl.extend([x1, r*cos(a), r*sin(a), x2, r*cos(a), r*sin(a)])
+            m._edge_vbo = _VBOMesh(fl, stride_floats=3, mode=GL_LINES)
+        _draw_with_crease_edges(m, getattr(m, "_edge_vbo", None))
 
     def volume(self):
         x1, x2, r1, r2, a1, a2, steps = self.coords()
@@ -1763,7 +2036,7 @@ class Box(CoordsBase):
         _push_matrix()
         _translate(x1, y1, z1)
         _scale(x2 - x1, y2 - y1, z2 - z1)
-        _gl33.draw_lit(_gl33.get_unit_box())
+        _draw_with_crease_edges(_gl33.get_unit_box(), _gl33.get_unit_box_edges())
         _pop_matrix()
 
     def volume(self):
@@ -1824,6 +2097,164 @@ class BoxCenteredXY(Box):
         )
 
 
+def _draw_cylinder_silhouette(r1, r2, h):
+    """Draws the 2 view-dependent silhouette generator lines of a cylinder/frustum along local +Z."""
+    dmode = getattr(_gl33, "display_mode", "shaded_edges" if getattr(_gl33, "show_edges", True) else "shaded")
+    if _render_pass == "hlr_depth" or dmode not in ("shaded_edges", "hlr", "wireframe"):
+        return
+    mv = _current_matrix()
+    # Camera direction in local cylinder XY plane (handles both perspective and ortho)
+    if _proj_matrix[15] == 0.0:
+        vx, vy, vz = -mv[12], -mv[13], -mv[14]
+    else:
+        vx, vy, vz = 0.0, 0.0, 1.0
+    lx = mv[0]*vx + mv[1]*vy + mv[2]*vz
+    ly = mv[4]*vx + mv[5]*vy + mv[6]*vz
+    if hypot(lx, ly) < 1e-7:
+        return
+    ang = degrees(atan2(ly, lx))
+    prev_c = list(_gl33.color)
+    a = prev_c[3]
+    if dmode == "shaded_edges":
+        if not (_render_pass == "opaque" and a >= 0.99):
+            return
+        lum = 0.299 * prev_c[0] + 0.587 * prev_c[1] + 0.114 * prev_c[2]
+        _gl33.color = [min(1.0, prev_c[0]*1.45 + 0.07), min(1.0, prev_c[1]*1.45 + 0.07), min(1.0, prev_c[2]*1.45 + 0.07), 1.0] if lum < 0.22 else [prev_c[0]*0.62, prev_c[1]*0.62, prev_c[2]*0.62, 1.0]
+    else:
+        _gl33.color = [min(1.0, prev_c[0]*1.15 + 0.15), min(1.0, prev_c[1]*1.15 + 0.15), min(1.0, prev_c[2]*1.15 + 0.15), a]
+    _push_matrix()
+    _rotate(ang, 0.0, 0.0, 1.0)
+    if abs(r1 - r2) < 1e-9:
+        _scale(r1, r1, h)
+        _gl33.draw_flat(_gl33.get_unit_sil_lines())
+    else:
+        ck = ("cone_sil", round(float(r1), 5), round(float(r2), 5), round(float(h), 5))
+        m_cone = _gl33.unit_meshes.get(ck)
+        if m_cone is None:
+            m_cone = _gl33.unit_meshes[ck] = _VBOMesh([0.0, r1, 0.0, 0.0, r2, h, 0.0, -r1, 0.0, 0.0, -r2, h], stride_floats=3, mode=GL_LINES)
+        _gl33.draw_flat(m_cone)
+    _pop_matrix()
+    _gl33.color = prev_c
+
+def _draw_with_crease_edges(mesh, edge_vbo):
+    dmode = getattr(_gl33, "display_mode", "shaded_edges" if getattr(_gl33, "show_edges", True) else "shaded")
+    if _render_pass == "hlr_depth":
+        if _gl33.color[3] >= 0.99:
+            glEnable(GL_POLYGON_OFFSET_FILL)
+            glPolygonOffset(1.0, 1.5)
+            _gl33.draw_flat(mesh)
+            glDisable(GL_POLYGON_OFFSET_FILL)
+        return
+    if dmode in ("shaded_edges", "hlr", "wireframe") and edge_vbo is not None:
+        prev_c = list(_gl33.color)
+        a = prev_c[3]
+        if dmode == "shaded_edges":
+            if _render_pass == "opaque" and a >= 0.99:
+                _gl33._in_edge_offset = True
+                glEnable(GL_POLYGON_OFFSET_FILL)
+                glPolygonOffset(0.35, 0.5)
+                _gl33.draw_lit(mesh)
+                glDisable(GL_POLYGON_OFFSET_FILL)
+                _gl33._in_edge_offset = False
+                lum = 0.299 * prev_c[0] + 0.587 * prev_c[1] + 0.114 * prev_c[2]
+                _gl33.color = [min(1.0, prev_c[0]*1.45 + 0.07), min(1.0, prev_c[1]*1.45 + 0.07), min(1.0, prev_c[2]*1.45 + 0.07), 1.0] if lum < 0.22 else [prev_c[0]*0.62, prev_c[1]*0.62, prev_c[2]*0.62, 1.0]
+                _gl33.draw_flat(edge_vbo)
+            else:
+                _gl33.draw_lit(mesh)
+        else:
+            _gl33.color = [min(1.0, prev_c[0]*1.15 + 0.15), min(1.0, prev_c[1]*1.15 + 0.15), min(1.0, prev_c[2]*1.15 + 0.15), a]
+            _gl33.draw_flat(edge_vbo)
+        _gl33.color = prev_c
+    else:
+        _gl33.draw_lit(mesh)
+
+
+def _build_crease_edge_vbo(tri_floats, crease_deg=22.0):
+    """Extracts sharp crease/boundary edges + smooth interior edge data for view-dependent STL silhouettes."""
+    if not tri_floats or len(tri_floats) > 3000000:
+        return None, None
+    pts = np.asarray(tri_floats, dtype=np.float64).reshape(-1, 6)[:, :3]
+    n_tri = len(pts) // 3
+    if n_tri == 0:
+        return None, None
+    tris = pts[:n_tri * 3].reshape(n_tri, 3, 3)
+    fn = np.cross(tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0])
+    fl = np.linalg.norm(fn, axis=1)
+    ok = fl > 1e-10
+    if not np.any(ok):
+        return None, None
+    tris, fn = tris[ok], fn[ok] / fl[ok, None]
+    flat = tris.reshape(-1, 3)
+    q = np.round(flat * 10000.0).astype(np.int64)
+    _, inv = np.unique(q, axis=0, return_inverse=True)
+    inv = inv.reshape(-1, 3)
+    all_e = np.vstack([inv[:, [0, 1]], inv[:, [1, 2]], inv[:, [2, 0]]])
+    raw_pts = np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+    f_ids = np.tile(np.arange(len(tris)), 3)
+    ve = all_e[:, 0] != all_e[:, 1]
+    all_e, raw_pts, f_ids = all_e[ve], raw_pts[ve], f_ids[ve]
+    se = np.sort(all_e, axis=1)
+    order = np.lexsort((se[:, 1], se[:, 0]))
+    se_s, sf = se[order], f_ids[order]
+    diff = np.ones(len(se_s), dtype=bool)
+    diff[1:] = (se_s[1:, 0] != se_s[:-1, 0]) | (se_s[1:, 1] != se_s[:-1, 1])
+    gs = np.flatnonzero(diff)
+    gc = np.diff(np.append(gs, len(se_s)))
+    cth = cos(radians(float(crease_deg)))
+    two = gc == 2
+    sharp = ~two
+    s2 = gs[two]
+    n0_all, n1_all = fn[sf[s2]], fn[sf[s2 + 1]]
+    is_sharp_2 = np.einsum("ij,ij->i", n0_all, n1_all) < cth
+    sharp[two] = is_sharp_2
+    chosen = raw_pts[order[gs[sharp]]]
+    edge_vbo = _VBOMesh(chosen.astype(np.float32).ravel().tolist(), stride_floats=3, mode=GL_LINES) if len(chosen) > 0 else None
+    smooth_idx = s2[~is_sharp_2]
+    smooth_data = None
+    if 0 < len(smooth_idx) <= 80000:
+        smooth_data = (raw_pts[order[smooth_idx]].astype(np.float32), n0_all[~is_sharp_2], n1_all[~is_sharp_2])
+    return edge_vbo, smooth_data
+
+def _draw_mesh_smooth_silhouettes(mesh_node):
+    sdata = getattr(mesh_node, "_smooth_edge_data", None)
+    dmode = getattr(_gl33, "display_mode", "shaded_edges" if getattr(_gl33, "show_edges", True) else "shaded")
+    if sdata is None or _render_pass == "hlr_depth" or dmode not in ("shaded_edges", "hlr", "wireframe"):
+        return
+    prev_c = list(_gl33.color)
+    a = prev_c[3]
+    if dmode == "shaded_edges" and not (_render_pass == "opaque" and a >= 0.99):
+        return
+    mv = _current_matrix()
+    if _proj_matrix[15] == 0.0:
+        vx, vy, vz = -mv[12], -mv[13], -mv[14]
+    else:
+        vx, vy, vz = 0.0, 0.0, 1.0
+    v_loc = np.array([mv[0]*vx + mv[1]*vy + mv[2]*vz, mv[4]*vx + mv[5]*vy + mv[6]*vz, mv[8]*vx + mv[9]*vy + mv[10]*vz], dtype=np.float64)
+    vn = float(np.linalg.norm(v_loc))
+    if vn < 1e-9:
+        return
+    v_loc /= vn
+    v_key = tuple(np.round(v_loc, 3))
+    if getattr(mesh_node, "_sil_vkey", None) != v_key:
+        mesh_node._sil_vkey = v_key
+        if getattr(mesh_node, "_sil_vbo", None) is not None:
+            mesh_node._sil_vbo.delete()
+            mesh_node._sil_vbo = None
+        e_pts, n0, n1 = sdata
+        mask = (n0 @ v_loc > 0.0) != (n1 @ v_loc > 0.0)
+        if np.any(mask):
+            mesh_node._sil_vbo = _VBOMesh(e_pts[mask].ravel().tolist(), stride_floats=3, mode=GL_LINES)
+    svbo = getattr(mesh_node, "_sil_vbo", None)
+    if svbo is not None:
+        if dmode == "shaded_edges":
+            lum = 0.299 * prev_c[0] + 0.587 * prev_c[1] + 0.114 * prev_c[2]
+            _gl33.color = [min(1.0, prev_c[0]*1.45+0.07), min(1.0, prev_c[1]*1.45+0.07), min(1.0, prev_c[2]*1.45+0.07), 1.0] if lum < 0.22 else [prev_c[0]*0.62, prev_c[1]*0.62, prev_c[2]*0.62, 1.0]
+        else:
+            _gl33.color = [min(1.0, prev_c[0]*1.15+0.15), min(1.0, prev_c[1]*1.15+0.15), min(1.0, prev_c[2]*1.15+0.15), a]
+        _gl33.draw_flat(svbo)
+        _gl33.color = prev_c
+
+
 class _MeshBase:
     """Shared base for reloadable STL and OBJ mesh loaders (OpenGL 3.3 VBO/VAO)."""
     def __init__(self, filename=None, data=None):
@@ -1837,7 +2268,9 @@ class _MeshBase:
         self._data = data
         self._source_stamp = None
         self._vbo_mesh = None
+        self._edge_vbo = None
         self._stale_mesh = None
+        self._stale_edge_vbo = None
         self._pending_floats = []
         if self._filename is not None or self._data is not None:
             self.reload(self._filename, self._data, force=True)
@@ -1890,6 +2323,9 @@ class _MeshBase:
         if self._vbo_mesh is not None:
             self._stale_mesh = self._vbo_mesh
             self._vbo_mesh = None
+        if self._edge_vbo is not None:
+            self._stale_edge_vbo = self._edge_vbo
+            self._edge_vbo = None
         return True
 
     def draw(self):
@@ -1897,12 +2333,21 @@ class _MeshBase:
         if self._stale_mesh is not None:
             self._stale_mesh.delete()
             self._stale_mesh = None
+        if self._stale_edge_vbo is not None:
+            self._stale_edge_vbo.delete()
+            self._stale_edge_vbo = None
         if self._filename is None and self._data is None:
             return
         if self._vbo_mesh is None:
+            self._edge_vbo, self._smooth_edge_data = _build_crease_edge_vbo(self._pending_floats)
+            self._sil_vkey = None
+            if getattr(self, "_sil_vbo", None) is not None:
+                self._sil_vbo.delete()
+                self._sil_vbo = None
             self._vbo_mesh = _VBOMesh(self._pending_floats, stride_floats=6, mode=GL_TRIANGLES)
             self._pending_floats = []
-        _gl33.draw_lit(self._vbo_mesh)
+        _draw_with_crease_edges(self._vbo_mesh, self._edge_vbo)
+        _draw_mesh_smooth_silhouettes(self)
 
 
 class STL(_MeshBase):
@@ -2663,6 +3108,318 @@ class _XSetWindowAttributes(ctypes.Structure):
         ("cursor", ctypes.c_ulong),
     ]
 
+
+def _mat4_inv(m):
+    """Inverts a column-major 4x4 matrix; returns None if singular."""
+    inv = [0.0] * 16
+    inv[0] = m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] + m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10]
+    inv[4] = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] - m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10]
+    inv[8] = m[4]*m[9]*m[15] - m[4]*m[11]*m[13] - m[8]*m[5]*m[15] + m[8]*m[7]*m[13] + m[12]*m[5]*m[11] - m[12]*m[7]*m[9]
+    inv[12] = -m[4]*m[9]*m[14] + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] - m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9]
+    inv[1] = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15] - m[9]*m[3]*m[14] - m[13]*m[2]*m[11] + m[13]*m[3]*m[10]
+    inv[5] = m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15] + m[8]*m[3]*m[14] + m[12]*m[2]*m[11] - m[12]*m[3]*m[10]
+    inv[9] = -m[0]*m[9]*m[15] + m[0]*m[11]*m[13] + m[8]*m[1]*m[15] - m[8]*m[3]*m[13] - m[12]*m[1]*m[11] + m[12]*m[3]*m[9]
+    inv[13] = m[0]*m[9]*m[14] - m[0]*m[10]*m[13] - m[8]*m[1]*m[14] + m[8]*m[2]*m[13] + m[12]*m[1]*m[10] - m[12]*m[2]*m[9]
+    inv[2] = m[1]*m[6]*m[15] - m[1]*m[7]*m[14] - m[5]*m[2]*m[15] + m[5]*m[3]*m[14] + m[13]*m[2]*m[7] - m[13]*m[3]*m[6]
+    inv[6] = -m[0]*m[6]*m[15] + m[0]*m[7]*m[14] + m[4]*m[2]*m[15] - m[4]*m[3]*m[14] - m[12]*m[2]*m[7] + m[12]*m[3]*m[6]
+    inv[10] = m[0]*m[5]*m[15] - m[0]*m[7]*m[13] - m[4]*m[1]*m[15] + m[4]*m[3]*m[13] + m[12]*m[1]*m[7] - m[12]*m[3]*m[5]
+    inv[14] = -m[0]*m[5]*m[14] + m[0]*m[6]*m[13] + m[4]*m[1]*m[14] - m[4]*m[2]*m[13] - m[12]*m[1]*m[6] + m[12]*m[2]*m[5]
+    inv[3] = -m[1]*m[6]*m[11] + m[1]*m[7]*m[10] + m[5]*m[2]*m[11] - m[5]*m[3]*m[10] - m[9]*m[2]*m[7] + m[9]*m[3]*m[6]
+    inv[7] = m[0]*m[6]*m[11] - m[0]*m[7]*m[10] - m[4]*m[2]*m[11] + m[4]*m[3]*m[10] + m[8]*m[2]*m[7] - m[8]*m[3]*m[6]
+    inv[11] = -m[0]*m[5]*m[11] + m[0]*m[7]*m[9] + m[4]*m[1]*m[11] - m[4]*m[3]*m[9] - m[8]*m[1]*m[7] + m[8]*m[3]*m[5]
+    inv[15] = m[0]*m[5]*m[10] - m[0]*m[6]*m[9] - m[4]*m[1]*m[10] + m[4]*m[2]*m[9] + m[8]*m[1]*m[6] - m[8]*m[2]*m[5]
+    det = m[0]*inv[0] + m[1]*inv[4] + m[2]*inv[8] + m[3]*inv[12]
+    if abs(det) < 1e-18:
+        return None
+    inv_det = 1.0 / det
+    return [v * inv_det for v in inv]
+
+
+def _mat4_transform_pt(m, p):
+    w = m[3]*p[0] + m[7]*p[1] + m[11]*p[2] + m[15]
+    iw = 1.0 / w if abs(w) > 1e-18 else 1.0
+    return (
+        (m[0]*p[0] + m[4]*p[1] + m[8]*p[2] + m[12]) * iw,
+        (m[1]*p[0] + m[5]*p[1] + m[9]*p[2] + m[13]) * iw,
+        (m[2]*p[0] + m[6]*p[1] + m[10]*p[2] + m[14]) * iw,
+    )
+
+
+def mesh_triangles(node):
+    """Triangles of a loaded STL/OBJ node as a float64 array (N, 3, 3) in the node's own frame, or None."""
+    stamp = getattr(node, "_source_stamp", None)
+    cache = getattr(node, "_tri_array_cache", None)
+    if cache is not None and cache[0] == stamp:
+        return cache[1]
+    floats = getattr(node, "_pending_floats", None)
+    if not floats and hasattr(node, "_build_floats"):
+        path = getattr(node, "_abs_filename", None) or getattr(node, "_filename", None)
+        floats = node._build_floats(path, getattr(node, "_data", None))
+    if not floats:
+        return None
+    a = np.asarray(floats, dtype=np.float64).reshape(-1, 6)[:, :3]
+    tris = a[:(len(a) // 3) * 3].reshape(-1, 3, 3)
+    node._tri_array_cache = (stamp, tris)
+    return tris
+
+
+_gizmo_icon_cache = {}
+_gizmo_fill_cache = {}
+
+def _get_gizmo_icon_fill(kind):
+    """Builds cached shaded cube faces for display modes and oblique standard-view icons."""
+    oblique_quads = {
+        "view_front":  [(-0.50,-0.50), (0.24,-0.50), (0.24,0.24), (-0.50,0.24)],
+        "view_back":   [(-0.20,-0.20), (0.54,-0.20), (0.54,0.54), (-0.20,0.54)],
+        "view_right":  [(0.24,-0.50), (0.54,-0.20), (0.54,0.54), (0.24,0.24)],
+        "view_left":   [(-0.50,-0.50), (-0.20,-0.20), (-0.20,0.54), (-0.50,0.24)],
+        "view_top":    [(-0.50,0.24), (0.24,0.24), (0.54,0.54), (-0.20,0.54)],
+        "view_bottom": [(-0.50,-0.50), (0.24,-0.50), (0.54,-0.20), (-0.20,-0.20)],
+    }
+    if kind not in ("shaded", "shaded_edges", "iso", "ortho", "persp") and kind not in oblique_quads:
+        return None
+    m = _gizmo_fill_cache.get(kind)
+    if m is not None:
+        return m
+    to_f = lambda tris: [coord for p in tris for coord in (p[0], p[1], 0.0)]
+    if kind in oblique_quads:
+        q = oblique_quads[kind]
+        m = _gizmo_fill_cache[kind] = (_VBOMesh(to_f([q[0], q[1], q[2], q[0], q[2], q[3]]), stride_floats=3, mode=GL_TRIANGLES),)
+    elif kind == "ortho":
+        t, c, l, r, b, bl, br = (0.0,0.48), (0.0,0.00), (-0.34,0.24), (0.34,0.24), (0.0,-0.48), (-0.34,-0.24), (0.34,-0.24)
+        m = _gizmo_fill_cache[kind] = tuple(_VBOMesh(to_f(f), stride_floats=3, mode=GL_TRIANGLES) for f in ([t, r, c, t, c, l], [l, c, b, l, b, bl], [c, r, br, c, br, b]))
+    elif kind == "persp":
+        t, b, l, r, bl, br = (0.0,0.46), (0.0,-0.46), (-0.32,0.24), (0.32,0.24), (-0.32,-0.24), (0.32,-0.24)
+        m = _gizmo_fill_cache[kind] = (_VBOMesh(to_f([t, b, bl, t, bl, l]), stride_floats=3, mode=GL_TRIANGLES),
+                                       _VBOMesh(to_f([t, r, br, t, br, b]), stride_floats=3, mode=GL_TRIANGLES))
+    else:
+        f_front = [(-0.50,-0.50), (0.24,-0.50), (0.24,0.24), (-0.50,-0.50), (0.24,0.24), (-0.50,0.24)]
+        f_top   = [(-0.50,0.24), (0.24,0.24), (0.54,0.54), (-0.50,0.24), (0.54,0.54), (-0.20,0.54)]
+        f_right = [(0.24,-0.50), (0.54,-0.20), (0.54,0.54), (0.24,-0.50), (0.54,0.54), (0.24,0.24)]
+        m = _gizmo_fill_cache[kind] = tuple(_VBOMesh(to_f(f), stride_floats=3, mode=GL_TRIANGLES) for f in (f_top, f_front, f_right))
+    return m
+
+_gizmo_fg_cache = {}
+
+def _get_gizmo_icon_fg(kind):
+    """Returns foreground lines drawn over the shaded face (face border + front-most cube edges)."""
+    oblique_quads = {
+        "view_front":  [(-0.50,-0.50), (0.24,-0.50), (0.24,0.24), (-0.50,0.24)],
+        "view_back":   [(-0.20,-0.20), (0.54,-0.20), (0.54,0.54), (-0.20,0.54)],
+        "view_right":  [(0.24,-0.50), (0.54,-0.20), (0.54,0.54), (0.24,0.24)],
+        "view_left":   [(-0.50,-0.50), (-0.20,-0.20), (-0.20,0.54), (-0.50,0.24)],
+        "view_top":    [(-0.50,0.24), (0.24,0.24), (0.54,0.54), (-0.20,0.54)],
+        "view_bottom": [(-0.50,-0.50), (0.24,-0.50), (0.54,-0.20), (-0.20,-0.20)],
+    }
+    q = oblique_quads.get(kind)
+    if q is None:
+        return None
+    m = _gizmo_fg_cache.get(kind)
+    if m is None:
+        segs = [c for i in range(4) for c in (q[i][0], q[i][1], 0.0, q[(i+1)%4][0], q[(i+1)%4][1], 0.0)]
+        if kind in ("view_back", "view_left", "view_bottom"):
+            front_e = [
+                ((-0.50,-0.50),(0.24,-0.50)), ((0.24,-0.50),(0.24,0.24)), ((0.24,0.24),(-0.50,0.24)), ((-0.50,0.24),(-0.50,-0.50)),
+                ((-0.50,0.24),(-0.20,0.54)), ((0.24,0.24),(0.54,0.54)), ((0.24,-0.50),(0.54,-0.20)),
+                ((-0.20,0.54),(0.54,0.54)), ((0.54,0.54),(0.54,-0.20)),
+            ]
+            for a, b in front_e:
+                segs.extend([a[0], a[1], 0.0, b[0], b[1], 0.0])
+        m = _gizmo_fg_cache[kind] = _VBOMesh(segs, stride_floats=3, mode=GL_LINES)
+    return m
+
+def _get_gizmo_icon_mesh(kind):
+    """Builds and caches crisp normalized [-1, 1] vector GL_LINES icons for viewport gizmo buttons."""
+    m = _gizmo_icon_cache.get(kind)
+    if m is not None:
+        return m
+    segs = []
+    def _seg(x0, y0, x1, y1):
+        segs.extend([x0, y0, 0.0, x1, y1, 0.0])
+    def _poly(pts, closed=True):
+        n = len(pts)
+        for i in range(n if closed else n - 1):
+            a, b = pts[i], pts[(i + 1) % n]
+            _seg(a[0], a[1], b[0], b[1])
+
+    if kind == "persp":
+        t, b, l, r, bl, br = (0.0,0.46), (0.0,-0.46), (-0.32,0.24), (0.32,0.24), (-0.32,-0.24), (0.32,-0.24)
+        _poly([t, r, br, b, bl, l])
+        _seg(*t, *b)
+        _seg(*l, -0.60, 0.05); _seg(*bl, -0.60, -0.05)
+        _seg(*r, 0.60, 0.05); _seg(*br, 0.60, -0.05)
+    elif kind == "ortho":
+        t, c, l, r, b, bl, br = (0.0,0.48), (0.0,0.00), (-0.34,0.24), (0.34,0.24), (0.0,-0.48), (-0.34,-0.24), (0.34,-0.24)
+        _poly([t, r, br, b, bl, l])
+        _seg(*l, *c); _seg(*r, *c); _seg(*b, *c)
+        _seg(*l, -0.60, 0.42); _seg(*bl, -0.60, -0.06)
+        _seg(*r, 0.60, 0.42); _seg(*br, 0.60, -0.06)
+    elif kind in ("iso", "shaded_edges", "hlr"):
+        _poly([(-0.50,-0.50), (0.24,-0.50), (0.24,0.24), (-0.50,0.24)])
+        _seg(-0.50, 0.24, -0.20, 0.54); _seg(0.24, 0.24, 0.54, 0.54); _seg(0.24, -0.50, 0.54, -0.20)
+        _seg(-0.20, 0.54, 0.54, 0.54); _seg(0.54, 0.54, 0.54, -0.20)
+    elif kind == "wireframe":
+        _poly([(-0.50,-0.50), (0.24,-0.50), (0.24,0.24), (-0.50,0.24)])
+        _poly([(-0.20,-0.20), (0.54,-0.20), (0.54,0.54), (-0.20,0.54)])
+        for dx, dy in ((-0.50,-0.50), (0.24,-0.50), (0.24,0.24), (-0.50,0.24)):
+            _seg(dx, dy, dx + 0.30, dy + 0.30)
+    elif kind == "grid":
+        def _iso_g(u, v):
+            return ((u - v) * 0.37, (u + v) * 0.215)
+        for t in (-1.0, -1.0 / 3.0, 1.0 / 3.0, 1.0):
+            _seg(*_iso_g(t, -1.0), *_iso_g(t, 1.0))
+            _seg(*_iso_g(-1.0, t), *_iso_g(1.0, t))
+    elif kind in ("view_top", "view_front", "view_right", "view_bottom", "view_back", "view_left"):
+        _poly([(-0.50,-0.50), (0.24,-0.50), (0.24,0.24), (-0.50,0.24)])
+        _poly([(-0.20,-0.20), (0.54,-0.20), (0.54,0.54), (-0.20,0.54)])
+        for dx, dy in ((-0.50,-0.50), (0.24,-0.50), (0.24,0.24), (-0.50,0.24)):
+            _seg(dx, dy, dx + 0.30, dy + 0.30)
+    elif kind in ("track", "track_none"):
+        pts = [(0.44 * cos(2*pi*i/24), 0.44 * sin(2*pi*i/24)) for i in range(24)]
+        _poly(pts)
+        _seg(-0.64, 0.0, -0.24, 0.0); _seg(0.24, 0.0, 0.64, 0.0)
+        _seg(0.0, -0.64, 0.0, -0.24); _seg(0.0, 0.24, 0.0, 0.64)
+    elif kind == "track_tool":
+        _poly([(-0.22, 0.56), (0.22, 0.56), (0.22, -0.24), (0.0, -0.58), (-0.22, -0.24)])
+        _seg(-0.22, 0.24, 0.22, 0.24); _seg(-0.22, -0.02, 0.22, -0.02)
+    elif kind == "track_work":
+        _poly([(-0.54, -0.50), (0.54, -0.50), (0.54, -0.24), (-0.54, -0.24)])
+        _poly([(-0.34, -0.24), (0.34, -0.24), (0.34, 0.42), (-0.34, 0.42)])
+    elif kind == "fit":
+        cx, cy, r = 0.12, 0.12, 0.42
+        _poly([(cx + r * cos(2*pi*i/24), cy + r * sin(2*pi*i/24)) for i in range(24)])
+        _seg(cx - r * 0.72, cy - r * 0.72, -0.56, -0.56)
+        for dx, dy in ((0.0, 1.0), (0.0, -1.0), (-1.0, 0.0), (1.0, 0.0)):
+            px, py = cx + dx * 0.25, cy + dy * 0.25
+            _seg(px, py, px - (dx + dy) * 0.11, py - (dy - dx) * 0.11)
+            _seg(px, py, px - (dx - dy) * 0.11, py - (dy + dx) * 0.11)
+    elif kind == "eye":
+        # Isometric cube + 3 outward orientation arrows (up, down-left, down-right)
+        t, c, l, r, b, bl, br = (0.0,0.42), (0.0,0.02), (-0.34,0.22), (0.34,0.22), (0.0,-0.38), (-0.34,-0.18), (0.34,-0.18)
+        _poly([t, r, br, b, bl, l])
+        _seg(*l, *c); _seg(*r, *c); _seg(*b, *c)
+        def _arrow(x0, y0, x1, y1):
+            _seg(x0, y0, x1, y1)
+            dx, dy = x1 - x0, y1 - y0
+            ln = hypot(dx, dy)
+            if ln > 1e-6:
+                ux, uy = dx / ln, dy / ln
+                px, py = -uy, ux
+                _seg(x1, y1, x1 - ux * 0.13 + px * 0.10, y1 - uy * 0.13 + py * 0.10)
+                _seg(x1, y1, x1 - ux * 0.13 - px * 0.10, y1 - uy * 0.13 - py * 0.10)
+        _arrow(0.0, 0.48, 0.0, 0.74)
+        _arrow(-0.40, -0.22, -0.64, -0.36)
+        _arrow(0.40, -0.22, 0.64, -0.36)
+    elif kind == "clear":
+        # Sweeping brush / broom icon for clearing backplot trace
+        _seg(0.10, 0.14, 0.50, 0.56)
+        _poly([(-0.12, 0.24), (0.28, -0.14), (0.18, -0.24), (-0.22, 0.14)])
+        _poly([(-0.22, 0.14), (0.18, -0.24), (-0.08, -0.54), (-0.52, -0.12)])
+        _seg(-0.14, 0.02, -0.38, -0.24)
+        _seg(-0.02, -0.10, -0.24, -0.38)
+        _seg(0.08, -0.20, -0.14, -0.48)
+        _seg(-0.56, -0.54, 0.44, -0.54)
+
+    m = _gizmo_icon_cache[kind] = _VBOMesh(segs, stride_floats=3, mode=GL_LINES)
+    return m
+
+def _node_local_triangles(node):
+    """Returns (N, 3, 3) float64 local triangles for a visible solid primitive or STL/OBJ node."""
+    if isinstance(node, _MeshBase):
+        _ct = globals().get("CylindricalTool")
+        if _ct is not None and isinstance(node, _ct):
+            node.sync_dynamic()
+            fl = node._cached_floats
+        else:
+            return mesh_triangles(node)
+        if not fl:
+            return None
+        pts = np.asarray(fl, dtype=np.float64).reshape(-1, 6)[:, :3]
+        return pts[:(len(pts) // 3) * 3].reshape(-1, 3, 3)
+    if isinstance(node, Box):
+        x1, y1, z1, x2, y2, z2 = [float(v) for v in node.coords()]
+        v = np.array([[x1,y1,z1],[x2,y1,z1],[x2,y2,z1],[x1,y2,z1],[x1,y1,z2],[x2,y1,z2],[x2,y2,z2],[x1,y2,z2]], dtype=np.float64)
+        idx = [(0,2,1),(0,3,2),(4,5,6),(4,6,7),(0,1,5),(0,5,4),(2,3,7),(2,7,6),(0,4,7),(0,7,3),(1,2,6),(1,6,5)]
+        return v[np.array(idx, dtype=np.int64)]
+    if isinstance(node, (CylinderX, CylinderY, CylinderZ)):
+        p1, r1, p2, r2 = [float(v) for v in node.coords()]
+        if p1 > p2:
+            p1, p2, r1, r2 = p2, p1, r2, r1
+        h = p2 - p1
+        if h <= 1e-9:
+            return None
+        n_s = 32
+        ang = np.linspace(0.0, 2.0 * np.pi, n_s, endpoint=False)
+        ca, sa = np.cos(ang), np.sin(ang)
+        tris = []
+        for i in range(n_s):
+            j = (i + 1) % n_s
+            b0, b1 = [r1*ca[i], r1*sa[i], p1], [r1*ca[j], r1*sa[j], p1]
+            t0, t1 = [r2*ca[i], r2*sa[i], p2], [r2*ca[j], r2*sa[j], p2]
+            tris.extend([[b0, b1, t1], [b0, t1, t0]])
+            if r1 > 1e-9: tris.append([[0.0, 0.0, p1], b1, b0])
+            if r2 > 1e-9: tris.append([[0.0, 0.0, p2], t0, t1])
+        arr = np.asarray(tris, dtype=np.float64)
+        if isinstance(node, CylinderX):
+            arr = arr[:, :, [2, 1, 0]] * np.array([1.0, 1.0, -1.0])
+        elif isinstance(node, CylinderY):
+            arr = arr[:, :, [0, 2, 1]]
+        return arr
+    return None
+
+def _tri_tri_seam_segs(ta, tb):
+    """Exact pairwise triangle-triangle intersection segments between two triangle sets."""
+    if len(ta) == 0 or len(tb) == 0:
+        return []
+    pair_pts = {}
+    for flip, src_t, dst_t in ((False, ta, tb), (True, tb, ta)):
+        n_s = len(src_t)
+        e0 = np.vstack([src_t[:, 0], src_t[:, 1], src_t[:, 2]])
+        e1 = np.vstack([src_t[:, 1], src_t[:, 2], src_t[:, 0]])
+        s_idx = np.tile(np.arange(n_s, dtype=np.int32), 3)
+        d = e1 - e0
+        v0, v1, v2 = dst_t[:, 0], dst_t[:, 1], dst_t[:, 2]
+        ab, ac = v1 - v0, v2 - v0
+        for s in range(0, len(e0), 128):
+            p0, dv, si_sub = e0[s:s+128], d[s:s+128], s_idx[s:s+128]
+            h = np.cross(dv[:, None, :], ac[None, :, :])
+            det = np.sum(ab[None, :, :] * h, axis=2)
+            ok = np.abs(det) > 1e-10
+            if not np.any(ok):
+                continue
+            inv = np.where(ok, 1.0 / np.where(ok, det, 1.0), 0.0)
+            tv = p0[:, None, :] - v0[None, :, :]
+            u = np.sum(tv * h, axis=2) * inv
+            m = ok & (u >= -1e-6) & (u <= 1.0 + 1e-6)
+            if not np.any(m):
+                continue
+            q = np.cross(tv, ab[None, :, :])
+            v = np.sum(dv[:, None, :] * q, axis=2) * inv
+            m &= (v >= -1e-6) & ((u + v) <= 1.0 + 1e-6)
+            if not np.any(m):
+                continue
+            t = np.sum(ac[None, :, :] * q, axis=2) * inv
+            m &= (t >= -1e-6) & (t <= 1.0 + 1e-6)
+            ei, ti = np.nonzero(m)
+            if len(ei):
+                pts = p0[ei] + t[ei, ti, None] * dv[ei]
+                si_hit = si_sub[ei]
+                for k in range(len(ei)):
+                    key = (int(ti[k]), int(si_hit[k])) if flip else (int(si_hit[k]), int(ti[k]))
+                    pair_pts.setdefault(key, []).append(pts[k])
+    segs = []
+    for pts in pair_pts.values():
+        if len(pts) < 2:
+            continue
+        uniq = [pts[0]]
+        for p in pts[1:]:
+            if all(np.linalg.norm(p - u) > 1e-5 for u in uniq):
+                uniq.append(p)
+        if len(uniq) >= 2:
+            pA, pB = uniq[0], uniq[-1]
+            segs.extend([float(pA[0]), float(pA[1]), float(pA[2]), float(pB[0]), float(pB[1]), float(pB[2])])
+    return segs
+
 class VismachScene(object):
     """
     Toolkit-agnostic OpenGL 3.3 Core Profile scene, camera, backplot, and HUD renderer.
@@ -2687,6 +3444,22 @@ class VismachScene(object):
         self.ycenter = 0.0
         self.zcenter = 0.0
         self.rotation_vectors = None
+        self.use_gradient = True
+        self.bg_top = (0.11, 0.13, 0.16)
+        self.bg_bottom = (0.22, 0.25, 0.30)
+        self.show_gizmo = True
+        self.gizmo_size = 96
+        self._gizmo_hover = None
+        self._gizmo_vao = self._gizmo_vbo = None
+        self.show_shadow = True
+        self.show_edges = True
+        self.display_mode = "shaded_edges"
+        self._active_view_icon = "iso"
+        self._gizmo_menu = None
+        self.show_grid = True
+        self.shadow_z = None       # None = auto-detect lowest Z from model bounds
+        self.shadow_radius = None  # None = auto-detect XY radius from model bounds
+        self.shadow_opacity = 0.38
         self._vp_w = 1
         self._vp_h = 1
         self.model = None
@@ -2697,10 +3470,21 @@ class VismachScene(object):
         self.plotlen = 16000
         self._hud = Hud()
         self._hud.app = self
+        self.track_mode = "none"   # "none", "tool", or "work"
+        self.show_track_gizmo = True
         self._bp_vao = None
         self._bp_vbo = None
         self._bp_cap = 0
         self._bp_uploaded = 0
+        self._gizmo_vao = None
+        self._gizmo_vbo = None
+        self._seam_vbo = None
+        self._seam_key = None
+        self._seam_pair_cache = {}
+        self._clear_hover = False
+        self._plotters = []
+        self.node_names = {}
+        self._hook_errors = set()
 
     @property
     def hud(self):
@@ -2711,6 +3495,299 @@ class VismachScene(object):
         self._hud = value
         if value is not None:
             value.app = self
+
+    def _has_backplot(self):
+        return bool(
+            (self.world2view is not None and self.work2view is not None and self.tool2view is not None)
+            or self.plotdata
+        )
+
+    _STANDARD_VIEWS = {
+        "iso": (-55.0, -45.0),
+        "top": (0.0, 0.0),
+        "bottom": (180.0, 0.0),
+        "front": (-90.0, 0.0),
+        "back": (-90.0, 180.0),
+        "right": (-90.0, -90.0),
+        "left": (-90.0, 90.0),
+    }
+
+    def set_standard_view(self, name, step=1):
+        key = str(name).lower()
+        if key == "iso":
+            quads = (315.0, 225.0, 135.0, 45.0)  # -45, -135, 135, 45 deg
+            cur_lon = float(self.lon) % 360.0
+            if abs(float(self.lat) - (-55.0)) < 1.0:
+                for i, q in enumerate(quads):
+                    if abs(((cur_lon - q + 180.0) % 360.0) - 180.0) < 1.0:
+                        self.set_viewangle(-55.0, quads[(i + step) % 4])
+                        return
+            self.set_viewangle(-55.0, -45.0)
+            return
+        ang = self._STANDARD_VIEWS.get(key)
+        if ang is not None:
+            self.set_viewangle(ang[0], ang[1])
+
+    def toggle_perspective(self):
+        self.perspective = not self.perspective
+
+    def toggle_gizmo(self):
+        self.show_gizmo = not self.show_gizmo
+
+    def toggle_gradient(self):
+        self.use_gradient = not self.use_gradient
+
+    def toggle_shadow(self):
+        self.show_shadow = not self.show_shadow
+
+    def set_display_mode(self, mode):
+        self.display_mode = str(mode)
+        self.show_edges = (self.display_mode != "shaded")
+
+    def toggle_edges(self):
+        self.set_display_mode("shaded" if self.display_mode == "shaded_edges" else "shaded_edges")
+
+    def toggle_grid(self):
+        self.show_grid = not self.show_grid
+
+    _GIZMO_TARGETS = (
+        ("right",  ( 1.0,  0.0,  0.0), (0.25, 0.85, 0.35, 1.0), True),
+        ("left",   (-1.0,  0.0,  0.0), (0.20, 0.52, 0.25, 1.0), False),
+        ("back",   ( 0.0,  1.0,  0.0), (0.92, 0.25, 0.25, 1.0), True),
+        ("front",  ( 0.0, -1.0,  0.0), (0.55, 0.20, 0.20, 1.0), False),
+        ("top",    ( 0.0,  0.0,  1.0), (0.28, 0.55, 0.95, 1.0), True),
+        ("bottom", ( 0.0,  0.0, -1.0), (0.20, 0.35, 0.60, 1.0), False),
+    )
+
+    def _gizmo_rot_matrix(self):
+        _load_matrix(_IDENTITY_4X4)
+        if self.rotation_vectors and len(self.rotation_vectors) >= 2:
+            v1, v2 = self.rotation_vectors[0], self.rotation_vectors[1]
+            _rotate(self.lat, *v1); _rotate(self.lon, *v2)
+        else:
+            _rotate(self.lat, 1.0, 0.0, 0.0); _rotate(self.lon, 0.0, 0.0, 1.0)
+        return list(_current_matrix())
+
+    _TRACK_META = {
+        "none": ("Track: Off",  (0.28,0.33,0.41,0.86), (0.37,0.43,0.53,0.95), (0.94,0.96,1.0,1.0)),
+        "tool": ("Track: Tool", (0.90,0.63,0.18,0.92), (0.98,0.72,0.25,0.98), (0.08,0.09,0.12,1.0)),
+        "work": ("Track: Work", (0.18,0.72,0.84,0.92), (0.24,0.82,0.94,0.98), (0.08,0.09,0.12,1.0)),
+    }
+
+    def _available_track_modes(self):
+        if not self.show_track_gizmo: return []
+        modes = ["none"]
+        if self.tool2view is not None: modes.append("tool")
+        if self.work2view is not None: modes.append("work")
+        return modes if len(modes) > 1 else []
+
+    def _cycle_track_mode(self, step=1):
+        modes = self._available_track_modes()
+        if not modes: return
+        cur = self.track_mode if self.track_mode in modes else "none"
+        self.set_track_mode(modes[(modes.index(cur) + step) % len(modes)])
+
+    def _gizmo_pill_entries(self):
+        bg_norm, bg_hov = (0.14, 0.16, 0.20, 0.80), (0.24, 0.28, 0.35, 0.94)
+        fg_on, fg_off = (0.96, 0.98, 1.0, 1.0), (0.64, 0.69, 0.77, 0.92)
+        dmode = getattr(self, "display_mode", "shaded_edges")
+        grid_on = bool(getattr(self, "show_grid", True)) and bool(getattr(self, "show_shadow", True))
+        disp_sub = [
+            (f"disp:{m}", m, bg_norm, bg_hov, fg_on if dmode == m else fg_off, dmode == m)
+            for m in ("shaded_edges", "shaded", "hlr", "wireframe")
+        ]
+        cur_v = getattr(self, "_active_view_icon", "iso")
+        view_sub = [
+            (f"view:{v}", "iso" if v == "iso" else f"view_{v}", bg_norm, bg_hov, fg_on, cur_v == v)
+            for v in ("iso", "right", "left", "front", "back", "top", "bottom")
+        ]
+        entries = [
+            ("display_menu", dmode, bg_norm, bg_hov, fg_on, 0.0, disp_sub, self._gizmo_menu == "display_menu"),
+            ("proj", "persp" if self.perspective else "ortho", bg_norm, bg_hov, fg_on, 0.0, None, False),
+            ("view_menu", "eye", bg_norm, bg_hov, fg_on, 0.0, view_sub, self._gizmo_menu == "view_menu"),
+            ("fit", "fit", bg_norm, bg_hov, fg_on, 0.0, None, False),
+            ("grid", "grid", bg_norm, bg_hov, fg_on if grid_on else fg_off, 0.0, None, grid_on),
+        ]
+        t_modes = self._available_track_modes()
+        if t_modes:
+            cur = self.track_mode if self.track_mode in t_modes else "none"
+            t_cols = {"none": fg_off, "tool": (0.96, 0.70, 0.24, 1.0), "work": (0.28, 0.82, 0.94, 1.0)}
+            trk_sub = [(f"track:{m}", f"track_{m}", bg_norm, bg_hov, t_cols[m], cur == m) for m in t_modes]
+            entries.append(("track_menu", f"track_{cur}", bg_norm, bg_hov, t_cols[cur], 0.0, trk_sub, (cur != "none" or self._gizmo_menu == "track_menu")))
+        if self._has_backplot():
+            has_pts = len(self.plotdata) >= 2
+            c_txt = (0.94, 0.72, 0.34, 1.0) if has_pts else (0.55, 0.58, 0.64, 0.70)
+            entries.append(("clear", "clear", bg_norm, bg_hov, c_txt, 4.0, None, False))
+        return entries
+
+    def _gizmo_layout(self, w, h):
+        ts = min(int(self.gizmo_size * 1.9), max(96, min(w, h) // 2))
+        btn_d = max(26.0, round(self.gizmo_size * 0.30))
+        tx1 = float(w) - 10.0
+        tx0 = tx1 - ts
+        ty0 = 10.0
+        ty1 = ty0 + ts
+        px1 = float(w) - 14.0
+        px0 = px1 - btn_d
+        entries = self._gizmo_pill_entries()
+        pills, cur_y = [], ty1 + 8.0
+        bx0_min = tx0
+        for pid, icon, col, hcol, tcol, gap, sub, act in reversed(entries):
+            y0 = cur_y + gap
+            y1 = y0 + btn_d
+            pills.append({"id": pid, "icon": icon, "rect": (px0, y0, px1, y1), "color": col, "hover_color": hcol, "text_color": tcol, "active": act})
+            if sub and self._gizmo_menu == pid:
+                sx1 = px0 - 6.0
+                for sid, sicon, scol, shcol, stcol, sact in sub:
+                    sx0 = sx1 - btn_d
+                    pills.append({"id": sid, "icon": sicon, "rect": (sx0, y0, sx1, y1), "color": scol, "hover_color": shcol, "text_color": stcol, "active": sact})
+                    bx0_min = min(bx0_min, sx0)
+                    sx1 = sx0 - 4.0
+            cur_y = y1 + 5.0
+        gy1 = pills[-1]["rect"][3] if pills else ty1
+        return {"triad_box": (int(round(tx0)), int(round(ty0)), int(round(ts))), "pills": pills, "bounds": (bx0_min, ty0, tx1, gy1)}
+
+    def hit_test_gizmo(self, mx, my):
+        if not self.show_gizmo: return None
+        w, h = self.get_viewport_size()
+        lay = self._gizmo_layout(w, h)
+        px, py = float(mx), float(h) - float(my)
+        bx0, by0, bx1, by1 = lay["bounds"]
+        if not (bx0 <= px <= bx1 and by0 <= py <= by1): return None
+        for pill in lay["pills"]:
+            x0, y0, x1, y1 = pill["rect"]
+            if x0 <= px <= x1 and y0 <= py <= y1: return ("pill", pill["id"])
+        return None
+
+    def hover_gizmo(self, mx, my):
+        res = self.hit_test_gizmo(mx, my)
+        nh = res[1] if res is not None else None
+        chg = (nh != self._gizmo_hover) or self._clear_hover
+        self._gizmo_hover = nh
+        self._clear_hover = (nh == "clear")
+        return chg
+
+    def click_gizmo(self, mx, my, reverse=False):
+        res = self.hit_test_gizmo(mx, my) if self.show_gizmo else None
+        if res is None:
+            if self._gizmo_menu is not None:
+                self._gizmo_menu = None
+                return True
+            return False
+        kind, target = res
+        if target in ("display_menu", "view_menu", "track_menu"):
+            self._gizmo_menu = None if self._gizmo_menu == target else target
+            return True
+        self._gizmo_menu = None
+        if kind == "view": self.set_standard_view(target); return True
+        if target.startswith("disp:"): self.set_display_mode(target.split(":", 1)[1]); return True
+        if target.startswith("view:"):
+            vname = target.split(":", 1)[1]
+            self._active_view_icon = vname
+            self.set_standard_view(vname, step=(-1 if reverse else 1))
+            return True
+        if target.startswith("track:"): self.set_track_mode(target.split(":", 1)[1]); return True
+        if target == "proj": self.toggle_perspective(); return True
+        if target == "fit": self.zoom_to_fit(); return True
+        if target == "grid":
+            if not self.show_shadow:
+                self.show_shadow = True
+                self.show_grid = True
+            else:
+                self.toggle_grid()
+            return True
+        if target == "clear": self.plotclear(); return True
+        return False
+
+    def _draw_gizmo(self, w, h):
+        if not self.show_gizmo or _gl33.lit is None: return
+        lay = self._gizmo_layout(w, h)
+        tx0, ty0, ts = lay["triad_box"]
+        glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glEnable(GL_BLEND)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
+        saved = list(_proj_matrix)
+        _proj_matrix[:] = _mat4_ortho(0.0, float(w), 0.0, float(h), -1.0, 1.0)
+        glEnable(GL_LINE_SMOOTH)
+        for pill in lay["pills"]:
+            x0, y0, x1, y1 = pill["rect"]; rad = (x1 - x0) * 0.5; cx_p, cy_p = (x0 + x1) * 0.5, (y0 + y1) * 0.5
+            _push_matrix(); _load_matrix(_IDENTITY_4X4); _translate(cx_p, cy_p, 0.0); _scale(rad, rad, 1.0)
+            _gl33.color = list(pill["hover_color"] if self._gizmo_hover == pill["id"] else pill["color"])
+            _gl33.draw_flat(_gl33.get_unit_disc(32))
+            _gl33.color = [0.46, 0.68, 0.96, 0.92] if pill.get("active") else [0.32, 0.36, 0.44, 0.65]
+            _gl33.draw_flat(_gl33.get_unit_circle_loop(32))
+            ic = pill["icon"]
+            fills = _get_gizmo_icon_fill(ic)
+            fg_mesh = _get_gizmo_icon_fg(ic)
+            line_col = [0.74, 0.78, 0.84, 1.0] if (ic in ("persp", "ortho", "eye", "iso") or ic.startswith("view_")) else list(pill["text_color"])
+            if fg_mesh is not None:
+                _gl33.color = line_col
+                _gl33.draw_flat(_get_gizmo_icon_mesh(ic))
+                _gl33.color = [0.28, 0.64, 0.98, 1.0]
+                _gl33.draw_flat(fills[0])
+                _gl33.color = line_col
+                _gl33.draw_flat(fg_mesh)
+            else:
+                if fills is not None:
+                    f_cols = ([0.28, 0.64, 0.98, 1.0],) if len(fills) == 1 else ([0.54, 0.76, 0.98, 1.0], [0.34, 0.55, 0.80, 1.0], [0.20, 0.36, 0.58, 1.0])
+                    for f_mesh, f_col in zip(fills, f_cols):
+                        _gl33.color = f_col
+                        _gl33.draw_flat(f_mesh)
+                if ic != "shaded":
+                    _gl33.color = [0.06, 0.08, 0.11, 1.0] if ic == "shaded_edges" else line_col
+                    _gl33.draw_flat(_get_gizmo_icon_mesh(ic))
+            _pop_matrix()
+        glDisable(GL_LINE_SMOOTH)
+        _proj_matrix[:] = saved
+        glDisable(GL_SCISSOR_TEST); glDepthMask(GL_TRUE); glDepthFunc(GL_LESS); glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); glViewport(tx0, ty0, ts, ts); glClear(GL_DEPTH_BUFFER_BIT)
+        rot = self._gizmo_rot_matrix()
+        _proj_matrix[:] = _mat4_ortho(-1.45, 1.45, -1.45, 1.45, -5.0, 5.0)
+        _push_matrix(); _load_matrix(rot); _scale(0.88, 0.88, 0.88)
+        for arot, col in (((90,0,1,0),[0.25,0.85,0.35,1]),((-90,1,0,0),[0.92,0.25,0.25,1]),(None,[0.28,0.55,0.95,1])):
+            _push_matrix(); (arot and _rotate(*arot))
+            _gl33.color, _gl33.emission = col, [0.0,0.0,0.0]
+            _push_matrix(); _scale(0.036, 0.036, 0.72); _gl33.draw_lit(_gl33.get_unit_cylinder(16)); _pop_matrix()
+            _push_matrix(); _translate(0.0, 0.0, 0.72); _gl33.draw_lit(_get_frustum_mesh(0.10, 0.0, 0.24, 16)); _pop_matrix()
+            _pop_matrix()
+        _pop_matrix(); _proj_matrix[:] = saved; glViewport(0, 0, w, h)
+        if _gl33.hud is not None and self.hud is not None:
+            self._draw_gizmo_labels(w, h, lay, rot)
+
+    def _draw_gizmo_labels(self, w, h, lay, rot):
+        self.hud._ensure_gl_resources()
+        if self.hud._tex is None: return
+        glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); glEnable(GL_BLEND)
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
+        saved = list(_proj_matrix); _proj_matrix[:] = _mat4_ortho(0.0, float(w), 0.0, float(h), -1.0, 1.0)
+        if self._gizmo_vao is None:
+            self._gizmo_vao, self._gizmo_vbo = glGenVertexArrays(1), glGenBuffers(1)
+            glBindVertexArray(self._gizmo_vao); glBindBuffer(GL_ARRAY_BUFFER, self._gizmo_vbo)
+            glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 16, ctypes.c_void_p(0))
+            glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 16, ctypes.c_void_p(8))
+        else:
+            glBindVertexArray(self._gizmo_vao); glBindBuffer(GL_ARRAY_BUFFER, self._gizmo_vbo)
+        _gl33.hud.use(); _gl33.hud.set_mat4("u_proj", _proj_matrix); _gl33.hud.set_int("u_tex", 0); _gl33.hud.set_int("u_use_tex", 1)
+        glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, self.hud._tex)
+        def _lbl(txt, lx, ly, sc, rgba):
+            cw, gw, gh = self.hud._char_step_x*sc, self.hud._glyph_w*sc, self.hud._glyph_h*sc
+            tx, ty, fl = lx - len(txt)*cw*0.5, ly - gh*0.5, []
+            for ch in txt:
+                c = ord(ch)
+                if 32 <= c <= 255 and c != 127:
+                    u0, u1 = c/256.0, (c+1)/256.0
+                    fl.extend([tx,ty,u0,1, tx+gw,ty,u1,1, tx+gw,ty+gh,u1,0, tx,ty,u0,1, tx+gw,ty+gh,u1,0, tx,ty+gh,u0,0])
+                tx += cw
+            if fl:
+                raw = struct.pack("<%df" % len(fl), *fl)
+                glBufferData(GL_ARRAY_BUFFER, len(raw), raw, GL_STREAM_DRAW)
+                _gl33.hud.set_vec4("u_color", *rgba); glDrawArrays(GL_TRIANGLES, 0, len(fl)//4)
+        tx0, ty0, ts = lay["triad_box"]; cx, cy, tip = tx0+ts*0.5, ty0+ts*0.5, (1.06*0.88/1.45)*(ts*0.5)
+        pts = sorted((rot[2]*vx+rot[6]*vy+rot[10]*vz, l, cx+(rot[0]*vx+rot[4]*vy+rot[8]*vz)*tip, cy+(rot[1]*vx+rot[5]*vy+rot[9]*vz)*tip)
+                     for l,(vx,vy,vz) in (("X",(1,0,0)),("Y",(0,1,0)),("Z",(0,0,1))))
+        for _, l, lx, ly in pts: _lbl(l, lx, ly - 1.2, 0.64, (0.98, 0.99, 1.0, 1.0))
+
+        glBindTexture(GL_TEXTURE_2D, 0); glBindBuffer(GL_ARRAY_BUFFER, 0); glBindVertexArray(0)
+        _proj_matrix[:] = saved; glDepthMask(GL_TRUE); glEnable(GL_DEPTH_TEST)
+
 
     def get_viewport_size(self):
         return max(1, int(self._vp_w)), max(1, int(self._vp_h))
@@ -2741,8 +3818,148 @@ class VismachScene(object):
         self.ycenter -= (dx * ry - dy * uy) * scale
         self.zcenter -= (dx * rz - dy * uz) * scale
 
-    def zoom(self, factor):
-        self.distance = max(1e-3, self.distance * factor)
+    def _scene_bound_radius(self):
+        bmin, bmax, found = [1e18, 1e18, 1e18], [-1e18, -1e18, -1e18], [False]
+        def _upd(wm, x0, x1, y0, y1, z0, z1):
+            found[0] = True
+            for px in (x0, x1):
+                for py in (y0, y1):
+                    for pz in (z0, z1):
+                        wx = wm[0]*px + wm[4]*py + wm[8]*pz + wm[12]
+                        wy = wm[1]*px + wm[5]*py + wm[9]*pz + wm[13]
+                        wz = wm[2]*px + wm[6]*py + wm[10]*pz + wm[14]
+                        if wx < bmin[0]: bmin[0] = wx
+                        if wy < bmin[1]: bmin[1] = wy
+                        if wz < bmin[2]: bmin[2] = wz
+                        if wx > bmax[0]: bmax[0] = wx
+                        if wy > bmax[1]: bmax[1] = wy
+                        if wz > bmax[2]: bmax[2] = wz
+        def _visit(node, _chain, frames):
+            wm = frames[-1][1]
+            if isinstance(node, _MeshBase) and getattr(node, "_vbo_mesh", None) is not None and node._vbo_mesh.aabb is not None:
+                (x0, x1), (y0, y1), (z0, z1) = node._vbo_mesh.aabb
+                _upd(wm, x0, x1, y0, y1, z0, z1)
+            elif isinstance(node, Box):
+                x1, y1, z1, x2, y2, z2 = node.coords()
+                _upd(wm, min(x1,x2), max(x1,x2), min(y1,y2), max(y1,y2), min(z1,z2), max(z1,z2))
+            elif isinstance(node, (CylinderX, CylinderY, CylinderZ)):
+                p1, r1, p2, r2 = node.coords()
+                r, lo, hi = max(abs(r1), abs(r2)), min(p1, p2), max(p1, p2)
+                if isinstance(node, CylinderX): _upd(wm, lo, hi, -r, r, -r, r)
+                elif isinstance(node, CylinderY): _upd(wm, -r, r, lo, hi, -r, r)
+                else: _upd(wm, -r, r, -r, r, lo, hi)
+            elif isinstance(node, Sphere):
+                x, y, z, r = node.coords(); r = abs(r)
+                _upd(wm, x - r, x + r, y - r, y + r, z - r, z + r)
+        self.walk(_visit)
+        if not found[0]:
+            return max(1.0, float(getattr(self, "size", 100.0)) * 0.5)
+        return max(1.0, 0.5 * hypot(hypot(bmax[0] - bmin[0], bmax[1] - bmin[1]), bmax[2] - bmin[2]))
+
+    def _ray_orbit_plane_hit(self, mx, my):
+        ray = self.screen_ray(mx, my)
+        if ray is None:
+            return None
+        ro, rd = ray
+        _, view, _, _ = self._camera()
+        # Camera forward axis in world space is -Z_eye = (-view[2], -view[6], -view[10])
+        fn = (-view[2], -view[6], -view[10])
+        den = rd[0]*fn[0] + rd[1]*fn[1] + rd[2]*fn[2]
+        if abs(den) < 1e-9:
+            return None
+        t = ((self.xcenter - ro[0])*fn[0] + (self.ycenter - ro[1])*fn[1] + (self.zcenter - ro[2])*fn[2]) / den
+        return (ro[0] + t*rd[0], ro[1] + t*rd[1], ro[2] + t*rd[2])
+
+    def zoom(self, factor, mx=None, my=None):
+        rad = getattr(self, "_cached_bound_rad", None)
+        if rad is None or rad <= 0.0:
+            rad = self._cached_bound_rad = self._scene_bound_radius()
+        d_min = max(1e-3, rad * 0.015)
+        d_max = max(d_min * 10.0, rad * 12.0)
+        old_d = self.distance
+        new_d = min(d_max, max(d_min, old_d * factor))
+        if mx is not None and my is not None and abs(new_d - old_d) > 1e-9:
+            p0 = self._ray_orbit_plane_hit(mx, my)
+            self.distance = new_d
+            p1 = self._ray_orbit_plane_hit(mx, my)
+            if p0 is not None and p1 is not None:
+                self.xcenter += p0[0] - p1[0]
+                self.ycenter += p0[1] - p1[1]
+                self.zcenter += p0[2] - p1[2]
+        else:
+            self.distance = new_d
+
+    def zoom_to_fit(self):
+        """Computes the visible model's world AABB and frames it in the viewport."""
+        bmin = [1e18, 1e18, 1e18]
+        bmax = [-1e18, -1e18, -1e18]
+        found = [False]
+        def _upd(wm, x0, x1, y0, y1, z0, z1):
+            found[0] = True
+            for px in (x0, x1):
+                for py in (y0, y1):
+                    for pz in (z0, z1):
+                        wx = wm[0]*px + wm[4]*py + wm[8]*pz + wm[12]
+                        wy = wm[1]*px + wm[5]*py + wm[9]*pz + wm[13]
+                        wz = wm[2]*px + wm[6]*py + wm[10]*pz + wm[14]
+                        if wx < bmin[0]: bmin[0] = wx
+                        if wy < bmin[1]: bmin[1] = wy
+                        if wz < bmin[2]: bmin[2] = wz
+                        if wx > bmax[0]: bmax[0] = wx
+                        if wy > bmax[1]: bmax[1] = wy
+                        if wz > bmax[2]: bmax[2] = wz
+
+        def _visit(node, _chain, frames):
+            wm = frames[-1][1]
+            if isinstance(node, _MeshBase) and getattr(node, "_vbo_mesh", None) is not None and node._vbo_mesh.aabb is not None:
+                (x0, x1), (y0, y1), (z0, z1) = node._vbo_mesh.aabb
+                _upd(wm, x0, x1, y0, y1, z0, z1)
+            elif isinstance(node, Box):
+                x1, y1, z1, x2, y2, z2 = node.coords()
+                _upd(wm, min(x1,x2), max(x1,x2), min(y1,y2), max(y1,y2), min(z1,z2), max(z1,z2))
+            elif isinstance(node, (CylinderX, CylinderY, CylinderZ)):
+                p1, r1, p2, r2 = node.coords()
+                r = max(abs(r1), abs(r2))
+                lo, hi = min(p1, p2), max(p1, p2)
+                if isinstance(node, CylinderX): _upd(wm, lo, hi, -r, r, -r, r)
+                elif isinstance(node, CylinderY): _upd(wm, -r, r, lo, hi, -r, r)
+                else: _upd(wm, -r, r, -r, r, lo, hi)
+            elif isinstance(node, Sphere):
+                x, y, z, r = node.coords()
+                r = abs(r)
+                _upd(wm, x - r, x + r, y - r, y + r, z - r, z + r)
+
+        self.walk(_visit)
+        if not found[0]:
+            return
+        self.xcenter = 0.5 * (bmin[0] + bmax[0])
+        self.ycenter = 0.5 * (bmin[1] + bmax[1])
+        self.zcenter = 0.5 * (bmin[2] + bmax[2])
+        rad = max(1e-2, 0.5 * hypot(hypot(bmax[0] - bmin[0], bmax[1] - bmin[1]), bmax[2] - bmin[2]))
+        w, h = self.get_viewport_size()
+        aspect = max(0.2, float(w) / float(h))
+        half_fov = radians(self.fovy) * 0.5
+        tan_lim = tan(half_fov) * min(1.0, aspect)
+        self._cached_bound_rad = rad
+        self.distance = max(1e-2, (rad * 1.18) / max(1e-4, tan_lim))
+
+    def set_track_mode(self, mode):
+        m = str(mode).lower()
+        if m in ("none", "tool", "work"):
+            self.track_mode = m
+            self._apply_camera_tracking()
+
+    def _apply_camera_tracking(self):
+        target = None
+        if self.track_mode == "tool" and self.tool2view is not None:
+            target = self.tool2view
+        elif self.track_mode == "work" and self.work2view is not None:
+            target = self.work2view
+        if target is not None and hasattr(target, "world_t"):
+            wt = target.world_t
+            self.xcenter = wt[12]
+            self.ycenter = wt[13]
+            self.zcenter = wt[14]
 
     def plotclear(self):
         del self.plotdata[:self.plotlen]
@@ -2755,15 +3972,23 @@ class VismachScene(object):
         _gl33.lit = None
         _gl33.flat = None
         _gl33.hud = None
+        _gl33.bg_grad = None
+        _gl33.shadow = None
+        _gl33._empty_vao = None
         _gl33.unit_meshes.clear()
         _grid_mesh_cache.clear()
         _frustum_mesh_cache.clear()
         _tri_prism_cache.clear()
         _arc_mesh_cache.clear()
+        self._seam_vbo = None
+        self._seam_key = None
+        self._seam_pair_cache.clear()
         self._bp_vao = None
         self._bp_vbo = None
         self._bp_cap = 0
         self._bp_uploaded = 0
+        self._gizmo_vao = None
+        self._gizmo_vbo = None
         if self.hud is not None and self.hud._tex is not None:
             self.hud._tex = None
             self.hud._vao = None
@@ -2779,12 +4004,15 @@ class VismachScene(object):
         w = max(1, int(width or self._vp_w or 1))
         h = max(1, int(height or self._vp_h or 1))
         aspect = float(w) / float(h)
+        rad = getattr(self, "_cached_bound_rad", None) or max(1.0, float(self.far) * 0.1)
+        far_c = max(float(self.far), self.distance + rad * 4.0)
+        near_c = max(0.05, self.distance * 0.005, far_c * 1e-4)
         if self.perspective:
-            proj = _mat4_perspective(self.fovy, aspect, self.near, self.far)
+            proj = _mat4_perspective(self.fovy, aspect, near_c, far_c)
         else:
             half_h = self.distance * tan(radians(self.fovy) * 0.5)
             half_w = half_h * aspect
-            proj = _mat4_ortho(-half_w, half_w, -half_h, half_h, self.near, self.far)
+            proj = _mat4_ortho(-half_w, half_w, -half_h, half_h, near_c, far_c)
 
         _load_matrix(_IDENTITY_4X4)
         _translate(0.0, 0.0, -self.distance)
@@ -2841,6 +4069,283 @@ class VismachScene(object):
         glBindBuffer(GL_ARRAY_BUFFER, 0)
         glBindVertexArray(0)
 
+    # ------------------------------------------------------------------
+    # Add-on hooks
+    #
+    # The scene draws and animates the model. Selecting, measuring, editing and anything else
+    # that needs to *understand* the model belongs in an add-on application, which uses:
+    #
+    #   walk(visit)            every node with its chain and world matrices
+    #   screen_ray / project   pixel <-> world, in the pointer API's pixel coordinates
+    #   pixel_size             world length of one pixel (constant-size markers)
+    #   set_highlight          tint nodes (selection feedback)
+    #   node.vm_hidden / vm_suppressed / vm_alpha    per-node visibility and opacity overrides
+    #   on_scene_rendered / on_frame_end             callbacks(scene, width, height)
+    #   set_model / node_names / invalidate_gl       swapping models and GL contexts
+    #   mesh_triangles(node)   triangles of a loaded STL/OBJ as a numpy array
+    # ------------------------------------------------------------------
+    def walk(self, visit, include_hidden=False):
+        """
+        Depth-first walk of self.model, applying each node's transform as rendering does.
+        visit(node, chain, frames) is called for every node; chain is [root, ..., node] and
+        frames[i] = (before, after): column-major 4x4 matrices (local -> world) of the frame
+        chain[i]'s own arguments live in, and of the frame inside it.
+        Nodes flagged vm_hidden / vm_suppressed, and Show nodes currently at scale 0, are
+        skipped with their children unless include_hidden is True.
+        """
+        if self.model is None:
+            return
+
+        def _walk(node, chain, frames):
+            if node is None:
+                return
+            if not include_hidden:
+                if getattr(node, "vm_hidden", False) or getattr(node, "vm_suppressed", False):
+                    return
+                if isinstance(node, Show):
+                    const, var, sc_true, sc_false = node.coords()
+                    if (sc_true if const == var else sc_false) == 0:
+                        return
+            before = list(_current_matrix())
+            pushed = False
+            if hasattr(node, "apply"):
+                node.apply()
+                pushed = True
+            after = list(_current_matrix())
+            cur_chain = chain + [node]
+            cur_frames = frames + [(before, after)]
+            try:
+                visit(node, cur_chain, cur_frames)
+                for child in getattr(node, "parts", None) or ():
+                    _walk(child, cur_chain, cur_frames)
+            finally:
+                if pushed and hasattr(node, "unapply"):
+                    node.unapply()
+
+        saved_inv_view = list(_inv_view_matrix)
+        _inv_view_matrix[:] = _IDENTITY_4X4
+        _push_matrix()
+        _load_matrix(_IDENTITY_4X4)
+        try:
+            _walk(self.model, [], [])
+        finally:
+            _pop_matrix()
+            _inv_view_matrix[:] = saved_inv_view
+
+    def _camera(self, width=None, height=None):
+        """(proj, view, w, h) for the current camera without disturbing the matrix stack."""
+        w, h = (int(width), int(height)) if width and height else self.get_viewport_size()
+        saved = list(_current_matrix())
+        try:
+            proj, view = self.compute_camera_matrices(w, h)
+        finally:
+            _load_matrix(saved)
+        return proj, view, w, h
+
+    def screen_ray(self, mx, my):
+        """World-space ray (origin, unit direction) through pixel (mx, my), origin top-left; None if degenerate."""
+        proj, view, w, h = self._camera()
+        if w <= 1 or h <= 1:
+            return None
+        inv_vp = _mat4_inv(_mat4_mul(proj, view))
+        if inv_vp is None:
+            return None
+        ndc_x = (2.0 * float(mx) / float(w)) - 1.0
+        ndc_y = 1.0 - (2.0 * float(my) / float(h))
+        p_near = _mat4_transform_pt(inv_vp, (ndc_x, ndc_y, -1.0))
+        p_far = _mat4_transform_pt(inv_vp, (ndc_x, ndc_y, 1.0))
+        d = (p_far[0] - p_near[0], p_far[1] - p_near[1], p_far[2] - p_near[2])
+        n = hypot(d[0], d[1], d[2])
+        if n < 1e-12:
+            return None
+        return p_near, (d[0] / n, d[1] / n, d[2] / n)
+
+    def project(self, points):
+        """
+        World points (N,3) -> (xy, ndc_z, ok): pixel positions (N,2) with origin top-left, normalised
+        depth (-1 near .. 1 far) and a mask that is False for points behind the camera.
+        """
+        proj, view, w, h = self._camera()
+        vp = np.array(_mat4_mul(proj, view), dtype=np.float64).reshape(4, 4).T
+        P = np.atleast_2d(np.asarray(points, dtype=np.float64))
+        clip = np.c_[P, np.ones(len(P))] @ vp.T
+        cw = clip[:, 3]
+        ok = cw > 1e-9
+        inv = np.where(ok, 1.0 / np.where(ok, cw, 1.0), 0.0)
+        xy = np.c_[(clip[:, 0] * inv * 0.5 + 0.5) * w, (1.0 - (clip[:, 1] * inv * 0.5 + 0.5)) * h]
+        return xy, clip[:, 2] * inv, ok
+
+    def pixel_size(self, world_point=None):
+        """World-space length of one screen pixel at `world_point` (default: the orbit centre)."""
+        _, view, _, h = self._camera()
+        if not self.perspective:
+            return 2.0 * self.distance * tan(radians(self.fovy) * 0.5) / h
+        if world_point is None:
+            depth = self.distance
+        else:
+            x, y, z = world_point
+            depth = -(view[2] * x + view[6] * y + view[10] * z + view[14])
+        return 2.0 * max(depth, 1e-9) * tan(radians(self.fovy) * 0.5) / h
+
+    def set_model(self, model, names=None):
+        """Show `model` (wrapped with the world Capture), reset selection feedback and backplot."""
+        world = Capture()
+        self.model = Collection([world, model])
+        self._cached_bound_rad = None
+        self.world2view = world
+        self.node_names = dict(names or {})
+        self.set_highlight(())
+        del self.plotdata[:]
+        self._bp_uploaded = 0
+        return world
+
+    def set_highlight(self, nodes):
+        """Draw these nodes (and everything inside them) with a highlight tint; () clears it."""
+        _gl33.highlight = frozenset(id(n) for n in nodes)
+
+    def invalidate_gl(self):
+        """
+        Call after the GL context was re-created: mesh nodes still hold buffer ids from the dead
+        context. They are dropped (not deleted) and file meshes are queued for re-upload.
+        Returns the number of meshes re-queued.
+        """
+        count = 0
+        stack = [self.model]
+        seen = set()
+        while stack:
+            node = stack.pop()
+            if node is None or id(node) in seen:
+                continue
+            seen.add(id(node))
+            stack.extend(getattr(node, "parts", None) or ())
+            if hasattr(node, "_vbo_mesh") and hasattr(node, "reload"):
+                node._vbo_mesh = None
+                node._edge_vbo = None
+                node._sil_vbo = None
+                node._sil_vkey = None
+                node._stale_mesh = None
+                if getattr(node, "_filename", None) or getattr(node, "_data", None):
+                    path = None
+                    if getattr(node, "_filename_tmpl", None) is None:
+                        path = getattr(node, "_abs_filename", None)      # survives a changed working directory
+                    try:
+                        node.reload(path, force=True)
+                        count += 1
+                    except Exception:
+                        pass
+        return count
+
+    def _run_hooks(self, hooks, w, h):
+        for fn in list(hooks):
+            try:
+                fn(self, w, h)
+            except Exception:
+                if id(fn) not in self._hook_errors:          # report once, keep rendering
+                    self._hook_errors.add(id(fn))
+                    import traceback
+                    sys.stderr.write("Vismach hook %r failed:\n%s" % (fn, traceback.format_exc()))
+
+    def clear_plotters(self):
+        """Clears the backplot history on all Plotter nodes in the scene."""
+        for p in self._plotters:
+            if hasattr(p, "clear"):
+                p.clear()
+
+    def _draw_intersection_seams(self):
+        dmode = getattr(_gl33, "display_mode", "shaded_edges" if getattr(_gl33, "show_edges", True) else "shaded")
+        if dmode not in ("shaded_edges", "hlr", "wireframe") or self.model is None:
+            return
+        solids, key_parts = [], []
+        def _collect(node, chain, frames):
+            if any(getattr(c, "vm_alpha", 1.0) < 0.99 for c in chain):
+                return
+            t_loc = _node_local_triangles(node)
+            if t_loc is None or len(t_loc) == 0 or len(t_loc) > 1500:
+                return
+            rgba = (1.0, 1.0, 1.0, 1.0)
+            for c in reversed(chain):
+                if isinstance(c, Color):
+                    cv = c._legacy_color if getattr(c, "_legacy_mode", False) else c.coords()
+                    rgba = (round(float(cv[0]), 3), round(float(cv[1]), 3), round(float(cv[2]), 3), 1.0)
+                    break
+            wm = frames[-1][1]
+            if (wm[0]*wm[0] + wm[1]*wm[1] + wm[2]*wm[2] < 1e-18 or
+                wm[4]*wm[4] + wm[5]*wm[5] + wm[6]*wm[6] < 1e-18 or
+                wm[8]*wm[8] + wm[9]*wm[9] + wm[10]*wm[10] < 1e-18):
+                return
+            stamp = getattr(node, "_source_stamp", None) or tuple(round(float(v), 4) for v in getattr(node, "coords", lambda: ())())
+            wm_r = tuple(round(float(v), 3) for v in wm)
+            key_parts.append((id(node), stamp, rgba, wm_r))
+            solids.append((id(node), stamp, t_loc, wm, wm_r, rgba))
+
+        self.walk(_collect)
+        key = tuple(key_parts)
+        now_t = time.monotonic()
+        if key != getattr(self, "_seam_pending_key", None):
+            self._seam_pending_key = key
+            self._seam_move_ts = now_t
+        if key != self._seam_key:
+            if self._seam_key is not None and (now_t - getattr(self, "_seam_move_ts", 0.0)) <= 0.12:
+                return
+            self._seam_key = key
+            if self._seam_vbo is not None:
+                for vm_old in self._seam_vbo.values():
+                    vm_old.delete()
+                self._seam_vbo = None
+            world_items = [[nid, stp, t_loc, np.asarray(wm, dtype=np.float64).reshape(4, 4).T, rgba, None] for nid, stp, t_loc, wm, wm_r, rgba in solids]
+            def _ensure_w(item):
+                if item[5] is None:
+                    tw = item[2] @ item[3][:3, :3].T + item[3][:3, 3]
+                    item[5] = (tw, tw.min(axis=(0, 1)), tw.max(axis=(0, 1)), tw.min(axis=1), tw.max(axis=1))
+                return item[5]
+            by_col = {}
+            for i in range(len(world_items)):
+                nid_a, stp_a, tloc_a, Ma, col_a, _ = world_items[i]
+                Minv_a = None
+                for j in range(i + 1, len(world_items)):
+                    nid_b, stp_b, tloc_b, Mb, col_b, _ = world_items[j]
+                    if Minv_a is None:
+                        try:
+                            Minv_a = np.linalg.inv(Ma)
+                        except np.linalg.LinAlgError:
+                            break
+                    Mrel = Minv_a @ Mb
+                    rel_k = (nid_a, nid_b, stp_a, stp_b, tuple(np.round(Mrel[:3, :].ravel(), 3)))
+                    loc_segs = self._seam_pair_cache.get(rel_k)
+                    if loc_segs is None:
+                        ta, bmin_a, bmax_a, tmin_a, tmax_a = _ensure_w(world_items[i])
+                        tb, bmin_b, bmax_b, tmin_b, tmax_b = _ensure_w(world_items[j])
+                        if np.any(bmax_a < bmin_b - 1e-4) or np.any(bmin_a > bmax_b + 1e-4):
+                            loc_segs = np.empty((0, 3), dtype=np.float64)
+                        else:
+                            ov0, ov1 = np.maximum(bmin_a, bmin_b) - 1e-4, np.minimum(bmax_a, bmax_b) + 1e-4
+                            ma = np.all((tmax_a >= ov0) & (tmin_a <= ov1), axis=1)
+                            mb = np.all((tmax_b >= ov0) & (tmin_b <= ov1), axis=1)
+                            w_segs = _tri_tri_seam_segs(ta[ma], tb[mb]) if (np.any(ma) and np.any(mb)) else []
+                            loc_segs = (np.asarray(w_segs, dtype=np.float64).reshape(-1, 3) @ Minv_a[:3, :3].T + Minv_a[:3, 3]) if w_segs else np.empty((0, 3), dtype=np.float64)
+                        if len(self._seam_pair_cache) > 512:
+                            self._seam_pair_cache.clear()
+                        self._seam_pair_cache[rel_k] = loc_segs
+                    if len(loc_segs) > 0:
+                        w_pts = loc_segs @ Ma[:3, :3].T + Ma[:3, 3]
+                        by_col.setdefault(col_a, []).extend(w_pts.astype(np.float32).ravel().tolist())
+            if by_col:
+                self._seam_vbo = {c: _VBOMesh(fl, stride_floats=3, mode=GL_LINES) for c, fl in by_col.items()}
+
+        if self._seam_vbo:
+            mvp = _mat4_mul(_proj_matrix, _view_matrix)
+            _gl33.flat.use()
+            _gl33.flat.set_mat4("u_mvp", mvp)
+            _gl33._last_flat_color = None
+            for rgba, vbo in self._seam_vbo.items():
+                if dmode == "shaded_edges":
+                    lum = 0.299 * rgba[0] + 0.587 * rgba[1] + 0.114 * rgba[2]
+                    ec = (min(1.0, rgba[0]*1.45+0.07), min(1.0, rgba[1]*1.45+0.07), min(1.0, rgba[2]*1.45+0.07), 1.0) if lum < 0.22 else (rgba[0]*0.62, rgba[1]*0.62, rgba[2]*0.62, 1.0)
+                else:
+                    ec = (min(1.0, rgba[0]*1.15+0.15), min(1.0, rgba[1]*1.15+0.15), min(1.0, rgba[2]*1.15+0.15), 1.0)
+                _gl33.flat.set_vec4("u_color", *ec)
+                vbo.draw()
+
     def render_frame(self, width=None, height=None):
         """Renders one complete frame into the active OpenGL 3.3 Core context."""
         global _stats_fresh, _render_pass, _has_transparent
@@ -2853,8 +4358,12 @@ class VismachScene(object):
         glViewport(0, 0, w, h)
         glClearColor(self.r_back, self.g_back, self.b_back, 1.0)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        if self.use_gradient and (self.r_back == 0.0 and self.g_back == 0.0 and self.b_back == 0.0):
+            _gl33.draw_gradient(self.bg_top, self.bg_bottom)
 
         poll_all_stats()
+        if self.track_mode != "none":
+            self._apply_camera_tracking()
         proj, view = self.compute_camera_matrices(w, h)
         _proj_matrix[:] = proj
         _view_matrix[:] = view
@@ -2864,11 +4373,39 @@ class VismachScene(object):
             # Pass 1: Opaque geometry (also updates all Capture() transforms)
             _render_pass = "opaque"
             _has_transparent = False
+            _gl33._draw_seq = 0
+            _gl33.display_mode = getattr(self, "display_mode", "shaded_edges" if getattr(self, "show_edges", True) else "shaded")
+            _gl33.show_edges = (_gl33.display_mode != "shaded")
             _gl33.color = [1.0, 1.0, 1.0, 1.0]
             _gl33.emission = [0.0, 0.0, 0.0]
             glDepthMask(GL_TRUE)
             glDisable(GL_BLEND)
+            need_bounds = (
+                self.show_shadow
+                and (self.shadow_z is None or self.shadow_radius is None)
+                and getattr(self, "_cached_shadow_model", None) is not self.model
+            )
+            _gl33._bounds = [None, 0.0] if need_bounds else None
+            if _gl33.display_mode == "hlr":
+                _render_pass = "hlr_depth"
+                glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE)
+                self.model.traverse()
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)
+                _render_pass = "opaque"
+                _gl33._bounds = None
             self.model.traverse()
+            self._draw_intersection_seams()
+            if need_bounds:
+                b_z, b_r = _gl33._bounds
+                _gl33._bounds = None
+                self._cached_shadow_model = self.model
+                self._auto_shadow_z = 0.0 if b_z is None else float(b_z)
+                self._auto_shadow_r = b_r * 1.15 if b_r > 1e-6 else float(self.distance) * 0.32
+
+            if self.show_shadow:
+                sz = float(self.shadow_z) if self.shadow_z is not None else getattr(self, "_auto_shadow_z", 0.0)
+                sr = float(self.shadow_radius) if self.shadow_radius is not None else getattr(self, "_auto_shadow_r", self.distance * 0.32)
+                _gl33.draw_floor_shadow(sr, z_offset=sz, opacity=self.shadow_opacity, show_grid=getattr(self, "show_grid", True))
 
             # Pass 2: Translucent geometry (only if any alpha < 1.0 was seen)
             if _has_transparent:
@@ -2913,6 +4450,7 @@ class VismachScene(object):
             _pop_matrix()
         elif hasattr(self.hud, "draw"):
             self.hud.draw()
+        self._draw_gizmo(w, h)
 
 
 _SCENE_ATTRS = frozenset((
@@ -2922,6 +4460,9 @@ _SCENE_ATTRS = frozenset((
     "xcenter", "ycenter", "zcenter", "rotation_vectors",
     "model", "world2view", "work2view", "tool2view",
     "plotdata", "plotlen", "hud",
+    "use_gradient", "bg_top", "bg_bottom", "show_gizmo", "gizmo_size",
+    "show_shadow", "show_edges", "show_grid", "shadow_z", "shadow_radius", "shadow_opacity",
+    "track_mode", "show_track_gizmo",
 ))
 
 
@@ -2957,9 +4498,11 @@ class _GL33Canvas(tkinter.Frame):
         self.bind("<B2-Motion>", self._on_btn2_motion)
         self.bind("<ButtonPress-3>", self._on_btn3_press)
         self.bind("<B3-Motion>", self._on_btn3_motion)
-        self.bind("<Button-4>", lambda e: self._zoom(0.9))
-        self.bind("<Button-5>", lambda e: self._zoom(1.1))
+        self.bind("<Button-4>", lambda e: self._zoom(0.9, e.x, e.y))
+        self.bind("<Button-5>", lambda e: self._zoom(1.1, e.x, e.y))
         self.bind("<MouseWheel>", self._on_mousewheel)
+        self.bind("<Motion>", self._on_motion)
+        self.bind("<Leave>", self._on_leave)
 
     def _init_glx(self):
         if self._ctx is not None or getattr(self, "_initializing_glx", False):
@@ -3141,14 +4684,27 @@ class _GL33Canvas(tkinter.Frame):
             self._x11.XCloseDisplay(self._dpy)
             self._dpy = None
 
+    def _on_motion(self, event):
+        if self.scene.hover_gizmo(event.x, event.y):
+            self.tkRedraw()
+
+    def _on_leave(self, _event=None):
+        if self.scene._gizmo_hover is not None:
+            self.scene._gizmo_hover = None
+            self.tkRedraw()
+
     def _on_btn1_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
+        if self.scene.click_gizmo(event.x, event.y, reverse=bool(event.state & 0x0001)):
+            self.tkRedraw()
 
     def _on_btn2_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
 
     def _on_btn3_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
+        if self.scene.click_gizmo(event.x, event.y, reverse=True):
+            self.tkRedraw()
 
     def _on_btn3_motion(self, event):
         dy = event.y - self._last_my
@@ -3156,7 +4712,7 @@ class _GL33Canvas(tkinter.Frame):
         self._zoom(1.0 + dy * 0.005)
 
     def _on_mousewheel(self, event):
-        self._zoom(0.9 if event.delta > 0 else 1.1)
+        self._zoom(0.9 if event.delta > 0 else 1.1, event.x, event.y)
 
     def _sync_tk_bg(self):
         r = max(0, min(255, int(round(self.r_back * 255))))
@@ -3210,8 +4766,8 @@ class _GL33Canvas(tkinter.Frame):
         self.scene.orbit(dx, dy)
         self.tkRedraw()
 
-    def _zoom(self, factor):
-        self.scene.zoom(factor)
+    def _zoom(self, factor, mx=None, my=None):
+        self.scene.zoom(factor, mx, my)
         self.tkRedraw()
 
     def tkRedraw(self, *_args):
