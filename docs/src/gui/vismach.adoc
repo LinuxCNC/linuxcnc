@@ -355,7 +355,10 @@ model = Collection([base, saddle, head, carousel])
   Aligns `part` along the vector from `position` to `target` in `world`
   space. `position` and `target` may each be a `Capture()` object or a
   3-element `[x, y, z]` list containing static numbers, `"prefix.attr"`,
-  or `"{prefix.attr}"` expressions.
+  or `"{prefix.attr}"` expressions. +
+  Calling `track.point1.world_pos()` or `track.point2.world_pos()` returns
+  the current `[x, y, z]` coordinates regardless of whether the endpoint is
+  a `Capture()` or a static/dynamic `[x, y, z]` coordinate list.
 * `myhud = Hud()` +
   Creates a heads-up display in the Vismach GUI to display text, HAL
   pins, `linuxcnc.stat` values, and `{prefix.attr}` expressions.
