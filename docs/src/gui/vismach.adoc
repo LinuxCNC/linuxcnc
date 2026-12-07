@@ -374,16 +374,8 @@ model = Collection([base, saddle, head, carousel])
   3-element `[x, y, z]` list containing static numbers, `"prefix.attr"`,
   or `"{prefix.attr}"` expressions.
 * `myhud = Hud()` +
-  Creates a heads-up display in the Vismach GUI to display text, HAL
-  pins, `linuxcnc.stat` values, and `{prefix.attr}` expressions.
-  `myhud.add_txt("Z: {{s.actual_position[2]} - {s.g5x_offset[2]}:.3f}")`
-  evaluates embedded expressions (including math and conditionals) with
-  optional format specifiers on each redraw, and `add_pin`,
-  `show_tag_if_same`, `show_tags_in_pin`, and `hide_all` accept both
-  legacy HAL pin names and `"prefix.attr"` / `"{prefix.attr}"`
-  expressions.
-  `myhud.set_font(font_name="DejaVu Sans Mono", size=15)` selects an
-  installed Xft font family and pixel size for HUD text rendering.
+  Creates a heads-up display and 3D part callout overlay in the Vismach GUI.
+  See <<Heads-Up Display (HUD) and 3D Callouts>> for full details.
 * `tooltip = Capture()` +
   Think of this as an invisible part that needs to be attached to the
   tooltip to track the position and orientation of the tool coordinate system.
@@ -508,6 +500,139 @@ expressions are compiled once when the model is constructed:
   referenced via a prefix or expression is registered automatically and
   polled once at the start of each redraw cycle (`poll_all_stats()`),
   avoiding redundant status polls across multiple model parts.
+
+== Heads-Up Display (HUD) and 3D Callouts
+
+`Hud()` creates an OpenGL 3.3 Core 2D overlay that can display a semi-transparent
+status box in the top-left corner of the viewport as well as screen-projected
+3D callout labels with leader lines attached to moving parts in the scene.
+
+Pass the configured `Hud()` instance to `main(..., hud=myhud)`.
+
+=== Creating and Styling the HUD
+
+* `myhud = Hud(showme=1)` +
+  Creates a HUD instance. Set `showme=0` to start with the HUD hidden
+  (it can be shown later with `myhud.show(string)`).
+* `myhud.set_font(font_name="DejaVu Sans Mono", size=15)` +
+  Selects an installed Xft font family/pattern and pixel size for both
+  corner HUD text and 3D callout labels.
+* `myhud.set_hud_rgba(r, g, b, a)` +
+  Sets the default background RGBA color (values `0.0` to `1.0`) for the
+  top-left HUD box and 3D callout boxes.
+* `myhud.set_hud_text_rgb(r, g, b)` +
+  Sets the default text RGB color (values `0.0` to `1.0`) for the
+  top-left HUD box and 3D callout labels.
+
+=== Corner Status Box
+
+Lines added to the corner HUD are evaluated and redrawn on every refresh cycle:
+
+* `myhud.add_txt(string, tag=None)` +
+  Adds a static string or live template expression to the top-left HUD box.
+  Embedded `{prefix.attr}` expressions (including math, conditionals, and
+  Python format specifiers) are compiled once and evaluated on each redraw:
+** `myhud.add_txt("DMU 160 P")`
+** `myhud.add_txt("Z Work: {{s.actual_position[2]} - {s.g5x_offset[2]}:.3f} mm")`
+* `myhud.add_pin(string, pin=None, tag=None)` +
+  Formats a single HAL pin, `"prefix.attr"` string, or `"{prefix.attr}"`
+  expression using standard Python `.format()` syntax:
+** `myhud.add_pin("Spindle: {:.0f} RPM", "hal.spindle.0.speed-out")`
+* `myhud.show(string)` / `myhud.hide()` +
+  `show(string)` makes the HUD visible and appends `string` to the corner box;
+  `hide()` hides the entire HUD and all 3D callouts.
+
+=== 3D Part Callouts (`add_3d_label`)
+
+`add_3d_label()` projects a 3D `Capture()` node onto 2D screen coordinates on
+each frame and draws a target dot, a leader line, and a text box that stays
+clamped inside the viewport. When multiple 3D callouts are close together on
+screen, an automatic AABB layout pass separates overlapping boxes.
+
+* `myhud.add_3d_label(text, capture_obj, offset=(45, 35), tag=None, bg_rgba=None, text_rgb=None, line_rgba=None)` +
+  Attaches a 2D callout to `capture_obj`:
+** `text` — Single-line or multiline (`"\n"`) string supporting the same live
+   `{prefix.attr}` template expressions as `add_txt()`.
+** `capture_obj` — A `Capture()` node placed inside the target assembly in the
+   scene graph *before* that assembly is added to its parent `Collection()`.
+** `offset` — `(dx, dy)` screen-pixel offset from the projected 3D anchor
+   point to the label box. Positive values place the box right/above the
+   anchor; negative values place it left/below.
+** `tag` — Optional visibility tag controlled by `show_tag_if_same()` or
+   `show_tags_in_pin()`.
+** `bg_rgba`, `text_rgb`, `line_rgba` — Optional per-label `(r, g, b)` or
+   `(r, g, b, a)` color overrides. When omitted, `bg_rgba` and `text_rgb` fall
+   back to the HUD defaults and `line_rgba` matches `text_rgb`.
+
+=== Conditional Visibility and Tags
+
+Both corner HUD lines (`add_txt`, `add_pin`) and 3D callouts (`add_3d_label`)
+support tag-based visibility filtering:
+
+* `myhud.show_tag_if_same(tag, pin, val=True)` +
+  Displays items with matching `tag` whenever `pin == val`. Items with
+  `tag=None` are always shown unless the entire HUD is hidden.
+* `myhud.show_tags_in_pin(pin, offs=0)` +
+  Activates the integer tag equal to `int(pin + offs)` (useful for selector
+  switches or multi-page HUD modes).
+* `myhud.hide_all(pin, val=True)` +
+  Hides the entire HUD (both corner box and 3D callouts) whenever `pin == val`.
+
+=== HUD and 3D Callout Example
+
+[source,python]
+----
+# 1. Place Capture() nodes inside the moving assemblies before assembling them
+label_spindle_pt = Capture()
+spindle_assembly = Collection([
+    tool,
+    spindle_body,
+    Translate([label_spindle_pt], 0, 0, -150),
+])
+
+label_table_pt = Capture()
+rotary_table_c = Collection([
+    work,
+    work_piece,
+    table_body,
+    Translate([label_table_pt], 200, 0, 50),
+])
+
+# 2. Configure the HUD and 3D callouts
+myhud = Hud()
+myhud.set_font("DejaVu Sans Mono", size=14)
+myhud.set_hud_rgba(0.08, 0.10, 0.14, 0.78)
+myhud.set_hud_text_rgb(1.0, 0.85, 0.35)
+
+# Optional top-left corner status lines
+myhud.add_txt("Tool #{hal.halui.tool.number} (D={hal.halui.tool.diameter:.1f} mm)")
+
+# 3D callouts with per-label colors and live HAL values
+myhud.add_3d_label(
+    "Spindle B: {hal.joint.3.pos-fb:.2f} deg\nZ-Pos: {hal.joint.2.pos-fb:.1f} mm",
+    label_spindle_pt,
+    offset=(50, 40),
+    bg_rgba=(0.14, 0.10, 0.05, 0.82),
+    text_rgb=(1.0, 0.82, 0.28),
+    line_rgba=(1.0, 0.70, 0.15, 1.0),
+)
+
+myhud.add_3d_label(
+    "Table C: {hal.joint.4.pos-fb:.2f} deg",
+    label_table_pt,
+    offset=(-50, 45),
+    tag="show-labels",
+    bg_rgba=(0.05, 0.14, 0.18, 0.82),
+    text_rgb=(0.30, 0.90, 1.0),
+    line_rgba=(0.20, 0.80, 0.95, 1.0),
+)
+
+# Toggle tagged labels from a HAL pin
+myhud.show_tag_if_same("show-labels", c, "show-callouts", True)
+
+# 3. Pass hud=myhud to main()
+main(model, tooltip, work, size=4000, hud=myhud, lat=-60, lon=25)
+----
 
 === Embedding with `VismachScene` (Toolkit-Agnostic Renderer)
 

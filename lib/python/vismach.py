@@ -2287,6 +2287,7 @@ class Hud(object):
         self.hud_lines = []
         self.show_tags = []
         self.hide_alls = []
+        self.labels_3d = []
         self.hud_rgba_r = 0
         self.hud_rgba_g = 0.2
         self.hud_rgba_b = 0
@@ -2359,6 +2360,226 @@ class Hud(object):
         self.hud_text_rgb_r = r
         self.hud_text_rgb_g = g
         self.hud_text_rgb_b = b
+
+    def add_3d_label(self, text, capture_obj, offset=(45, 35), tag=None,
+                     bg_rgba=None, text_rgb=None, line_rgba=None):
+        """
+        Attaches a 2D HUD callout with a leader line to a 3D Capture() node.
+        Supports live '{hal.pin}' and '{s.attr:.3f}' format expressions.
+        """
+        prefix_cache = _capture_caller_prefixes()
+        tmpl = _compile_hud_template(text, prefix_cache)
+        self.labels_3d.append({
+            "tmpl": tmpl,
+            "capture": capture_obj,
+            "offset": (float(offset[0]), float(offset[1])),
+            "tag": tag,
+            "bg_rgba": bg_rgba,
+            "text_rgb": text_rgb,
+            "line_rgba": line_rgba,
+        })
+
+    def _project_capture_to_screen(self, capture_obj, w, h):
+        """Projects a Capture() eye-space position into 2D pixel coordinates (OpenGL origin bottom-left)."""
+        t = getattr(capture_obj, "t", None)
+        if t is None:
+            return None
+        ex, ey, ez = float(t[3][0]), float(t[3][1]), float(t[3][2])
+        p = _proj_matrix
+        cx = p[0] * ex + p[4] * ey + p[8] * ez + p[12]
+        cy = p[1] * ex + p[5] * ey + p[9] * ez + p[13]
+        cz = p[2] * ex + p[6] * ey + p[10] * ez + p[14]
+        cw = p[3] * ex + p[7] * ey + p[11] * ez + p[15]
+        if cw <= 1e-6:
+            return None
+        ndc_x = cx / cw
+        ndc_y = cy / cw
+        ndc_z = cz / cw
+        if ndc_z < -1.0 or ndc_z > 1.0:
+            return None
+        sx = (ndc_x * 0.5 + 0.5) * float(w)
+        sy = (ndc_y * 0.5 + 0.5) * float(h)
+        return sx, sy
+
+    def _draw_3d_labels(self, w, h, show_list):
+        if not self.labels_3d:
+            return
+
+        cw = self._char_step_x
+        ch_h = self._glyph_h
+        pad_x, pad_y = 5.0, 4.0
+
+        default_bg = (
+            float(self.hud_rgba_r),
+            float(self.hud_rgba_g),
+            float(self.hud_rgba_b),
+            max(0.65, float(self.hud_rgba_a)),
+        )
+        default_txt = (
+            float(self.hud_text_rgb_r),
+            float(self.hud_text_rgb_g),
+            float(self.hud_text_rgb_b),
+            1.0,
+        )
+
+        # Group vertices by RGBA color for minimal draw-call batching
+        solid_batches = {}
+        glyph_batches = {}
+
+        def _norm_rgba(col, fallback, default_alpha=1.0):
+            if col is None:
+                return fallback
+            if len(col) == 3:
+                return (float(col[0]), float(col[1]), float(col[2]), float(default_alpha))
+            return (float(col[0]), float(col[1]), float(col[2]), float(col[3]))
+
+        for item in self.labels_3d:
+            tag = item["tag"]
+            if tag is not None:
+                tag_list = tag if isinstance(tag, list) else [tag]
+                if not any(t in show_list for t in tag_list):
+                    continue
+
+            pt = self._project_capture_to_screen(item["capture"], w, h)
+            if pt is None:
+                continue
+
+            ax, ay = pt
+            if ax < -100.0 or ax > w + 100.0 or ay < -100.0 or ay > h + 100.0:
+                continue
+
+            bg_col = _norm_rgba(item.get("bg_rgba"), default_bg, default_bg[3])
+            txt_col = _norm_rgba(item.get("text_rgb"), default_txt, 1.0)
+            line_col = _norm_rgba(item.get("line_rgba"), txt_col, 1.0)
+
+            raw_text = str(item["tmpl"]())
+            lines = raw_text.split("\n") if raw_text else [""]
+            max_chars = max(len(ln) for ln in lines)
+
+            box_w = max_chars * cw + 2.0 * pad_x
+            box_h = len(lines) * ch_h + 2.0 * pad_y
+
+            ox, oy = item["offset"]
+            bx0 = ax + ox if ox >= 0 else ax + ox - box_w
+            by0 = ay + oy if oy >= 0 else ay + oy - box_h
+            bx0 = max(4.0, min(float(w) - box_w - 4.0, bx0))
+            by0 = max(4.0, min(float(h) - box_h - 4.0, by0))
+            bx1 = bx0 + box_w
+            by1 = by0 + box_h
+
+            ex = max(bx0, min(bx1, ax))
+            ey = max(by0, min(by1, ay))
+
+            line_buf = solid_batches.setdefault(line_col, [])
+            bg_buf = solid_batches.setdefault(bg_col, [])
+            txt_buf = glyph_batches.setdefault(txt_col, [])
+
+            # 1. Leader line (1.5 px wide)
+            dx, dy = ex - ax, ey - ay
+            dist = hypot(dx, dy)
+            if dist > 1.0:
+                nx = (-dy / dist) * 0.75
+                ny = (dx / dist) * 0.75
+                line_buf.extend([
+                    ax - nx, ay - ny, 0.0, 0.0,
+                    ax + nx, ay + ny, 0.0, 0.0,
+                    ex + nx, ey + ny, 0.0, 0.0,
+                    ax - nx, ay - ny, 0.0, 0.0,
+                    ex + nx, ey + ny, 0.0, 0.0,
+                    ex - nx, ey - ny, 0.0, 0.0,
+                ])
+
+            # 2. Target anchor dot on the 3D part (5x5 px)
+            r_dot = 2.5
+            line_buf.extend([
+                ax - r_dot, ay - r_dot, 0.0, 0.0,
+                ax + r_dot, ay - r_dot, 0.0, 0.0,
+                ax + r_dot, ay + r_dot, 0.0, 0.0,
+                ax - r_dot, ay - r_dot, 0.0, 0.0,
+                ax + r_dot, ay + r_dot, 0.0, 0.0,
+                ax - r_dot, ay + r_dot, 0.0, 0.0,
+            ])
+
+            # 3. Label background box
+            bg_buf.extend([
+                bx0, by0, 0.0, 0.0,
+                bx1, by0, 0.0, 0.0,
+                bx1, by1, 0.0, 0.0,
+                bx0, by0, 0.0, 0.0,
+                bx1, by1, 0.0, 0.0,
+                bx0, by1, 0.0, 0.0,
+            ])
+
+            # 4. Text characters
+            ty = by1 - pad_y - ch_h + 2.0
+            for ln in lines:
+                tx = bx0 + pad_x
+                for ch in ln:
+                    code = ord(ch)
+                    if 32 <= code <= 255 and code != 127:
+                        u0 = code / 256.0
+                        u1 = (code + 1) / 256.0
+                        gx0, gy0 = tx, ty
+                        gx1, gy1 = tx + self._glyph_w, ty + self._glyph_h
+                        txt_buf.extend([
+                            gx0, gy0, u0, 1.0,
+                            gx1, gy0, u1, 1.0,
+                            gx1, gy1, u1, 0.0,
+                            gx0, gy0, u0, 1.0,
+                            gx1, gy1, u1, 0.0,
+                            gx0, gy1, u0, 0.0,
+                        ])
+                    tx += cw
+                ty -= ch_h
+
+        if not solid_batches:
+            return
+
+        # Pack all batches into a single shared VBO upload
+        all_floats = []
+        solid_runs = []
+        for col, verts in solid_batches.items():
+            if verts:
+                start = len(all_floats) // 4
+                all_floats.extend(verts)
+                solid_runs.append((col, start, len(verts) // 4))
+
+        glyph_runs = []
+        for col, verts in glyph_batches.items():
+            if verts:
+                start = len(all_floats) // 4
+                all_floats.extend(verts)
+                glyph_runs.append((col, start, len(verts) // 4))
+
+        glBindVertexArray(self._vao)
+        glBindBuffer(GL_ARRAY_BUFFER, self._vbo)
+        raw = struct.pack("<%df" % len(all_floats), *all_floats)
+        glBufferData(GL_ARRAY_BUFFER, len(raw), raw, GL_DYNAMIC_DRAW)
+        self._cached_key = None
+
+        ortho = _mat4_ortho(0.0, float(w), 0.0, float(h), -1.0, 1.0)
+        _gl33.hud.use()
+        _gl33.hud.set_mat4("u_proj", ortho)
+
+        # Draw all background boxes, lines, and dots per color group
+        _gl33.hud.set_int("u_use_tex", 0)
+        for col, start, count in solid_runs:
+            _gl33.hud.set_vec4("u_color", *col)
+            glDrawArrays(GL_TRIANGLES, start, count)
+
+        # Draw all text glyphs per color group
+        if glyph_runs:
+            glActiveTexture(GL_TEXTURE0)
+            glBindTexture(GL_TEXTURE_2D, self._tex)
+            _gl33.hud.set_int("u_tex", 0)
+            _gl33.hud.set_int("u_use_tex", 1)
+            for col, start, count in glyph_runs:
+                _gl33.hud.set_vec4("u_color", *col)
+                glDrawArrays(GL_TRIANGLES, start, count)
+            glBindTexture(GL_TEXTURE_2D, 0)
+
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        glBindVertexArray(0)
 
     def _get_viewport_size(self):
         app = self.app
@@ -2716,7 +2937,7 @@ class Hud(object):
                         val = c[1]() if callable(c[1]) else hal.get_value(c[1])
                         messages += [c[0].format(val)]
             drawtext = self.strs + messages
-            if not drawtext:
+            if not drawtext and not self.labels_3d:
                 return
 
             self._ensure_gl_resources()
@@ -2726,13 +2947,17 @@ class Hud(object):
             glEnable(GL_BLEND)
             glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
 
-            self._upload_and_draw_hud(
-                drawtext,
-                w,
-                h,
-                (self.hud_rgba_r, self.hud_rgba_g, self.hud_rgba_b, self.hud_rgba_a),
-                (self.hud_text_rgb_r, self.hud_text_rgb_g, self.hud_text_rgb_b, 1.0),
-            )
+            if drawtext:
+                self._upload_and_draw_hud(
+                    drawtext,
+                    w,
+                    h,
+                    (self.hud_rgba_r, self.hud_rgba_g, self.hud_rgba_b, self.hud_rgba_a),
+                    (self.hud_text_rgb_r, self.hud_text_rgb_g, self.hud_text_rgb_b, 1.0),
+                )
+
+            if self.labels_3d:
+                self._draw_3d_labels(w, h, show_list)
 
             glDisable(GL_BLEND)
             glEnable(GL_DEPTH_TEST)
