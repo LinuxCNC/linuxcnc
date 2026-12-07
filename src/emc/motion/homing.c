@@ -348,33 +348,39 @@ static void do_home_all(void)
     }
 } // do_home_all()
 
+/* jj homes together with jno: jno itself, or its synchronized group */
+static bool join_group(int jno, int jj)
+{
+    return (jj == jno)
+        || (   H[jno].home_sequence < 0
+            && ABS(H[jj].home_sequence) == ABS(H[jno].home_sequence));
+}
+
 /* Start 'jno', and the joints synchronized with it, while other joints
    are homing.  They run next to the running joints, outside the
-   sequence.  Not during a Home All, whose sequence decides the order. */
+   sequence.  Not during a Home All, whose sequence decides the order,
+   and not with a shared home switch: two joints searching at once
+   would latch on each other's switch. */
 static void join_homing(int jno)
 {
     int jj;
-    bool group;
     if (home_all_run && sequence_state != HOME_SEQUENCE_IDLE) {
         rtapi_print_msg(RTAPI_MSG_ERR,
             _("Homing not possible until current homing process is finished.\n"));
         return;
     }
     for (jj = 0; jj < all_joints; jj++) {
-        group = (jj == jno)
-             || (   H[jno].home_sequence < 0
-                 && ABS(H[jj].home_sequence) == ABS(H[jno].home_sequence));
-        if (group && H[jj].joint_in_sequence && H[jj].home_state != HOME_IDLE) {
+        bool busy = H[jj].joint_in_sequence && H[jj].home_state != HOME_IDLE;
+        if (   (join_group(jno, jj) && busy)
+            || (   (H[jj].home_flags & HOME_IS_SHARED)
+                && (busy || join_group(jno, jj)))) {
             rtapi_print_msg(RTAPI_MSG_ERR,
                 _("Homing not possible until current homing process is finished.\n"));
             return;
         }
     }
     for (jj = 0; jj < all_joints; jj++) {
-        group = (jj == jno)
-             || (   H[jno].home_sequence < 0
-                 && ABS(H[jj].home_sequence) == ABS(H[jno].home_sequence));
-        if (!group) {continue;}
+        if (!join_group(jno, jj)) {continue;}
         if (H[jno].home_sequence < 0) {
             H[jj].home_sequence = H[jno].home_sequence;
         }

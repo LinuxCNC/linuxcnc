@@ -78,6 +78,8 @@ void write_homing_out_pins(int njoints);
 
 // responses to EMCMOT_JOINT_HOME message:
 // jno == -1 requests home-all (start the homing sequence).
+// Motion sends it while other joints are homing too; the module
+// decides whether to start the joint or refuse.
 void do_home_joint(int jno);
 // per-joint controls
 // Abort an in-progress homing of joint jno.

@@ -76,6 +76,29 @@ c.wait_complete()
 # the other stands still.
 home(-1, [0, 1, 2], "home all")
 
+# A shared joint cannot join while another homes: Z would close the
+# switch X is searching for.
+errors()
+sets("xswpos", -171)
+c.teleop_enable(0)
+c.wait_complete()
+c.unhome(-1)
+c.wait_complete()
+c.home(0)
+if not wait_for(lambda: s.joint[0]["homing"], 5.0):
+    fail("shared join: joint 0 did not start")
+c.home(2)
+c.wait_complete()
+wait_for(lambda: s.homed[0] and not s.joint[0]["homing"], 30.0)
+msgs = errors()
+if not any("Homing not possible" in m for m in msgs):
+    fail("shared join: joint 2 not refused")
+elif s.homed[2] or len(msgs) != 1 or not s.homed[0]:
+    fail("shared join: homed=%s msgs=%s" % (s.homed[:3], msgs))
+else:
+    print("%-24s refused" % "shared join")
+home(2, [0, 2], "home joint 2")
+
 # Homed: the limit is live again.
 errors()
 sets("xswpos", 1)
