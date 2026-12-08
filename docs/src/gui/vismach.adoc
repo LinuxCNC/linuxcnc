@@ -124,6 +124,13 @@ and need to be moved to the required location after creation:
   `cylinder = CylinderZ([prefix,] z1, r1, z2, r2)` +
   Creates a (optionally tapered) cylinder on the given axis with the
   given radii at the given points on the axis.
+* `tool = CylindricalTool([prefix,] length, diameter[, z_base], segments=32)` +
+  Creates a watertight, Z-aligned cylindrical tool extending downward
+  from `z_base` (default `0.0`, gauge line) to `z_base - length` (tool
+  tip). Supports static numbers, `"prefix.attr"` strings, and
+  `"{prefix.attr}"` expressions, automatically rebuilding both its
+  OpenGL mesh and `ContactMesh` collision triangles when dimensions
+  change.
 * `sphere = Sphere([prefix,] x, y, z, r)` +
   Creates a sphere of radius `r` at `(x, y, z)`.
 * `triangle = TriangleXY([prefix,] x1, y1, x2, y2, x3, y3, z1, z2)` +
@@ -386,7 +393,7 @@ model = Collection([base, saddle, head, carousel])
   Same as above but attached to the work table to track the work coordinate
   system.
 * `main(model, tooltip, work, size=10, hud=0, rotation_vectors=None,
-  lat=0, lon=0, function=None)` +
+  lat=0, lon=0, function=None, sensors=None)` +
   This is the command that makes it all happen, creates the display etc.
 ** _model_ should be a collection that contains all the machine parts.
 ** _tooltip_ and _work_ need to be created by `Capture()`. Vismach needs
@@ -634,7 +641,93 @@ myhud.show_tag_if_same("show-labels", c, "show-callouts", True)
 main(model, tooltip, work, size=4000, hud=myhud, lat=-60, lon=25)
 ----
 
-=== Embedding with `VismachScene` (Toolkit-Agnostic Renderer)
+== Virtual Touch Probes, Tool Setters, and Home Switches (`VirtualSensorLoop`)
+
+`VirtualSensorLoop` runs a dedicated high-rate background thread (default
+`500 Hz`) that evaluates the Vismach kinematic tree independently of the
+OpenGL frame rate and drives HAL output pins for touch probing
+(`motion.probe-input`), tool setting, axis homing (`joint.N.home-sw-in`),
+and collision detection.
+
+=== Contact Volumes
+
+Any contact volume can wrap either a `Capture()` node or a Vismach
+primitive/mesh object directly:
+
+* `ContactSphere(target, radius=None)` +
+  Spherical contact volume (infers `radius` automatically when `target` is
+  a `Sphere()` primitive).
+* `ContactBox(target, box_min=None, box_max=None)` +
+  Axis-aligned box contact volume (infers `box_min` / `box_max` when
+  `target` is a `Box()`, `BoxCentered()`, or `BoxCenteredXY()` primitive).
+* `ContactCylinder(target, radius=None, z_min=None, z_max=None, segments=24, axis="z")` +
+  Creates a cylindrical or conical contact volume attached to a `Capture()` node or
+  directly to a `CylinderX()`, `CylinderY()`, or `CylinderZ()` primitive.
+  When passed a `CylinderX`, `CylinderY`, or `CylinderZ` primitive, its axis orientation,
+  endpoint span (normalized regardless of endpoint order), and start/end radii (`r1`, `r2`)
+  are inherited automatically.
+* `ContactMesh(target, mesh=None)` +
+  Reloadable `STL()`, `OBJ()`, or `CylindricalTool()` contact mesh (can
+  pass the mesh or tool object directly as `target`, or pair a `Capture()`
+  node with `mesh`). Automatically rebuilds collision data whenever
+  `mesh.reload()`, a dynamic `"{prefix.attr}"` filename template, or a
+  dynamic `CylindricalTool()` dimension changes.
+
+=== Registering Contacts and Starting the Loop
+
+* `sensors = VirtualSensorLoop(model=None, hz=500.0)` +
+  Creates a background sensor evaluator at `hz` cycles per second. When
+  passed to `main(..., sensors=sensors)`, `sensors.model` is bound
+  automatically to `model` and the background thread starts and stops with
+  the application window.
+* `sensors.add_contact(comp, pin_name, a, b, invert=False, enable=True)` +
+  Registers a symmetric 3D contact check between any two contact volumes `a`
+  and `b` (`ContactSphere`, `ContactBox`, `ContactCylinder`, or `ContactMesh`).
+  Multiple `add_contact()` calls targeting the same `(comp, pin_name)` are
+  OR-ed together automatically. Optional `enable` accepts a boolean,
+  `"prefix.attr"` string, or `"{prefix.attr}"` expression.
+* `sensors.add_box_probe(...)`, `sensors.add_stl_probe(...)`, `sensors.add_home_switch(...)` +
+  Convenience wrappers around `add_contact()`.
+* `sensors.start()` / `sensors.stop()` +
+  Starts and stops the background sensor thread manually when not passed via
+  `main(..., sensors=sensors)`.
+
+=== Virtual Sensor Example
+
+[source,python]
+----
+c = hal.component("probe_demo")
+c.newpin("probe-out", hal.Type.BOOL, hal.Dir.OUT)
+c.newpin("x-home-sw", hal.Type.BOOL, hal.Dir.OUT)
+c.ready()
+
+probe_ball = Sphere(0, 0, 0, 2.0)
+setter_pad = CylinderZ(0.0, 10.0, 12.0, 10.0)
+work_stl = STL(filename="./workpieces/{c.workpiece-id}.stl")
+active_tool = CylindricalTool("{hal.motion.tooloffset.z}", "{hal.halui.tool.diameter}")
+
+sensors = VirtualSensorLoop(hz=500.0)
+
+# Spindle touch probe <-> Table workpiece STL (active when T99 is loaded)
+sensors.add_contact(
+    c, "probe-out",
+    ContactSphere(probe_ball),
+    ContactMesh(work_stl),
+    enable="{hal.halui.tool.number} == 99",
+)
+
+# Table tool-setter pad <-> Dynamic spindle tool (OR-ed onto the same probe-out pin)
+sensors.add_contact(
+    c, "probe-out",
+    ContactCylinder(setter_pad),
+    ContactMesh(active_tool),
+    enable="{hal.halui.tool.number} != 99",
+)
+
+main(model, tooltip, work, size=4000, hud=myhud, sensors=sensors)
+----
+
+== Embedding with `VismachScene` (Toolkit-Agnostic Renderer)
 
 `VismachScene` encapsulates all OpenGL 3.3 Core rendering, camera controls,
 backplot buffering, and HUD drawing without depending on Tkinter or X11/GLX.

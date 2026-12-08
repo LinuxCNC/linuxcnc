@@ -26,6 +26,8 @@ import struct
 import sys
 import threading
 import tkinter
+import time
+import numpy as np
 
 from OpenGL.GL import *
 
@@ -2132,6 +2134,7 @@ class Capture(object):
     def __init__(self):
         self.t = _mat4_to_rows(_IDENTITY_4X4)
         self.world_t = list(_IDENTITY_4X4)
+        self.sensor_t = _mat4_to_rows(_IDENTITY_4X4)
 
     def capture(self):
         cur = _current_matrix()
@@ -2150,6 +2153,900 @@ class Capture(object):
 
     def unapply(self):
         pass
+
+
+class CylindricalTool(_MeshBase, ArgsBase):
+    """
+    Parametric watertight cylindrical tool aligned along the Z-axis
+    from z_base (default 0.0, gauge line) to -length (tool tip).
+    """
+
+    def __init__(self, *args, segments=32):
+        prefix, vals = _split_prefix_and_args(args, (2, 3))
+        if len(vals) == 2:
+            length, diameter = vals
+            z_base = 0.0
+        else:
+            length, diameter, z_base = vals
+
+        self._segments = max(8, int(segments))
+        # Precompute unit circle points once
+        self._ring = tuple(
+            (cos((2.0 * pi * i) / self._segments), sin((2.0 * pi * i) / self._segments))
+            for i in range(self._segments)
+        )
+        self._last_dims = None
+        self._cached_floats = []
+        self._needs_vbo_upload = False
+        self._mesh_lock = threading.Lock()
+        ArgsBase.__init__(self, prefix, length, diameter, z_base)
+        _MeshBase.__init__(self)
+
+    def _current_dims(self):
+        length, diameter, z_base = self.coords()
+        return (
+            round(max(0.0, float(length)), 5),
+            round(max(0.0, float(diameter)), 5),
+            round(float(z_base), 5),
+        )
+
+    def sync_dynamic(self):
+        dims = self._current_dims()
+        if dims == self._last_dims:
+            return
+
+        with self._mesh_lock:
+            if dims == self._last_dims:
+                return
+            length, diameter, z_base = dims
+            floats = []
+
+            if length > 1e-6 and diameter > 1e-6:
+                r = diameter * 0.5
+                z_tip = z_base - length
+                ring = self._ring
+                segs = self._segments
+
+                for i in range(segs):
+                    c0, s0 = ring[i]
+                    c1, s1 = ring[(i + 1) % segs]
+                    x0, y0 = r * c0, r * s0
+                    x1, y1 = r * c1, r * s1
+
+                    floats.extend((
+                        # Bottom tip cap (-Z)
+                        0.0, 0.0, z_tip, 0.0, 0.0, -1.0,
+                        x1, y1, z_tip, 0.0, 0.0, -1.0,
+                        x0, y0, z_tip, 0.0, 0.0, -1.0,
+                        # Top gauge-line cap (+Z)
+                        0.0, 0.0, z_base, 0.0, 0.0, 1.0,
+                        x0, y0, z_base, 0.0, 0.0, 1.0,
+                        x1, y1, z_base, 0.0, 0.0, 1.0,
+                        # Side wall (2 triangles)
+                        x0, y0, z_tip, c0, s0, 0.0,
+                        x1, y1, z_tip, c1, s1, 0.0,
+                        x1, y1, z_base, c1, s1, 0.0,
+                        x0, y0, z_tip, c0, s0, 0.0,
+                        x1, y1, z_base, c1, s1, 0.0,
+                        x0, y0, z_base, c0, s0, 0.0,
+                    ))
+
+            self._cached_floats = floats
+            self._pending_floats = floats
+            self._source_stamp = ("tool", dims)
+            self._needs_vbo_upload = True
+            self._last_dims = dims
+
+    def _build_floats(self, filename=None, data=None):
+        self.sync_dynamic()
+        with self._mesh_lock:
+            return self._cached_floats
+
+    def draw(self):
+        self.sync_dynamic()
+        with self._mesh_lock:
+            if self._needs_vbo_upload:
+                if self._vbo_mesh is not None:
+                    self._stale_mesh = self._vbo_mesh
+                    self._vbo_mesh = None
+                floats_to_upload = self._cached_floats
+                self._needs_vbo_upload = False
+            else:
+                floats_to_upload = None
+
+        if self._stale_mesh is not None:
+            self._stale_mesh.delete()
+            self._stale_mesh = None
+
+        if floats_to_upload is not None:
+            self._vbo_mesh = (
+                _VBOMesh(floats_to_upload, stride_floats=6, mode=GL_TRIANGLES)
+                if floats_to_upload else None
+            )
+
+        if self._vbo_mesh is not None:
+            _gl33.draw_lit(self._vbo_mesh)
+
+
+# ===========================================================================
+# High-Rate Virtual Sensor & Contact Engine (500 - 1000 Hz)
+# ===========================================================================
+
+def _ensure_sensor_capture(target):
+    """
+    Accepts either a Capture() node or any visual primitive/Collection/Mesh
+    and returns a Capture() attached to that node's transform frame.
+    """
+    if isinstance(target, Capture):
+        return target
+    cap = getattr(target, "_sensor_capture", None)
+    if cap is not None:
+        return cap
+    cap = Capture()
+    target._sensor_capture = cap
+    if hasattr(target, "parts") and isinstance(target.parts, list):
+        target.parts.append(cap)
+    return cap
+
+
+def _capture_local_pos(target_cap, ref_cap):
+    """
+    Returns the exact (x, y, z) position of `target_cap` expressed in the local
+    coordinate frame of `ref_cap` (accounting for all rotations, such as B/C rotary axes).
+    """
+    t_obj = getattr(target_cap, "sensor_t", None)
+    r_obj = getattr(ref_cap, "sensor_t", None)
+    if t_obj is None or r_obj is None:
+        return (0.0, 0.0, 0.0)
+
+    px, py, pz = float(t_obj[3][0]), float(t_obj[3][1]), float(t_obj[3][2])
+    ox, oy, oz = float(r_obj[3][0]), float(r_obj[3][1]), float(r_obj[3][2])
+    dx, dy, dz = px - ox, py - oy, pz - oz
+
+    lx = dx * r_obj[0][0] + dy * r_obj[0][1] + dz * r_obj[0][2]
+    ly = dx * r_obj[1][0] + dy * r_obj[1][1] + dz * r_obj[1][2]
+    lz = dx * r_obj[2][0] + dy * r_obj[2][1] + dz * r_obj[2][2]
+    return (float(lx), float(ly), float(lz))
+
+
+def _mat4_translate_only(x, y, z):
+    return [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        float(x), float(y), float(z), 1.0,
+    ]
+
+
+def _mat4_rotate_only(angle_deg, x, y, z):
+    if angle_deg == 0.0:
+        return list(_IDENTITY_4X4)
+    rad = radians(float(angle_deg))
+    c = cos(rad)
+    s = sin(rad)
+    length = sqrt(x * x + y * y + z * z)
+    if length < 1e-12:
+        return list(_IDENTITY_4X4)
+    ux, uy, uz = x / length, y / length, z / length
+    omc = 1.0 - c
+    return [
+        ux * ux * omc + c,      uy * ux * omc + uz * s, uz * ux * omc - uy * s, 0.0,
+        ux * uy * omc - uz * s, uy * uy * omc + c,      uz * uy * omc + ux * s, 0.0,
+        ux * uz * omc + uy * s, uy * uz * omc - ux * s, uz * uz * omc + c,      0.0,
+        0.0,                    0.0,                    0.0,                    1.0,
+    ]
+
+
+def _mat4_scale_only(sx, sy, sz):
+    return [
+        float(sx), 0.0, 0.0, 0.0,
+        0.0, float(sy), 0.0, 0.0,
+        0.0, 0.0, float(sz), 0.0,
+        0.0, 0.0, 0.0, 1.0,
+    ]
+
+
+def evaluate_kinematics(node, mat=None):
+    """
+    Traverses the Vismach scene graph without OpenGL calls and updates all
+    Capture.sensor_t matrices via each node's coords() method.
+    """
+    if mat is None:
+        mat = list(_IDENTITY_4X4)
+
+    if isinstance(node, Capture):
+        node.sensor_t = _mat4_to_rows(mat)
+        return
+
+    # If a primitive/mesh has an attached sensor Capture(), record its transform
+    attached_cap = getattr(node, "_sensor_capture", None)
+    if attached_cap is not None:
+        attached_cap.sensor_t = _mat4_to_rows(mat)
+
+    if isinstance(node, Translate):
+        v, x, y, z = node.coords()
+        m_next = _mat4_mul(mat, _mat4_translate_only(x * v, y * v, z * v))
+        for part in node.parts:
+            evaluate_kinematics(part, m_next)
+        return
+
+    if isinstance(node, VectorTranslate):
+        x, y, z, sc = node.coords()
+        m_next = _mat4_mul(mat, _mat4_translate_only(sc * x, sc * y, sc * z))
+        for part in node.parts:
+            evaluate_kinematics(part, m_next)
+        return
+
+    if isinstance(node, Rotate):
+        if hasattr(node, "get_values"):
+            c_vals = node.coords()
+            var = c_vals[0] if isinstance(c_vals, (list, tuple)) else c_vals
+            th, x, y, z = node.get_values()
+        else:
+            var, th, x, y, z = node.coords()
+        m_next = _mat4_mul(mat, _mat4_rotate_only(th * var, x, y, z))
+        for part in node.parts:
+            evaluate_kinematics(part, m_next)
+        return
+
+    if isinstance(node, RotateEuler):
+        order, th1, th2, th3 = node.coords()
+        m_next = mat
+        axes = _EULER_AXES.get(int(order))
+        if axes is not None:
+            for th, ax in zip((th1, th2, th3), axes):
+                m_next = _mat4_mul(m_next, _mat4_rotate_only(th, *ax))
+        for part in node.parts:
+            evaluate_kinematics(part, m_next)
+        return
+
+    if isinstance(node, Scale):
+        x, y, z, factor = node.coords()
+        m_next = _mat4_mul(mat, _mat4_scale_only(x * factor, y * factor, z * factor))
+        for part in node.parts:
+            evaluate_kinematics(part, m_next)
+        return
+
+    if isinstance(node, Show):
+        const, var, sc_true, sc_false = node.coords()
+        sc = sc_true if const == var else sc_false
+        m_next = _mat4_mul(mat, _mat4_scale_only(sc, sc, sc))
+        for part in node.parts:
+            evaluate_kinematics(part, m_next)
+        return
+
+    if isinstance(node, Track):
+        w_t = getattr(node.world, "sensor_t", None)
+        p1_t = getattr(node.point1, "sensor_t", None)
+        p2_t = getattr(node.point2, "sensor_t", None)
+        if w_t is not None and p1_t is not None and p2_t is not None:
+            w_m = _rows_to_mat4(w_t)
+            w_inv = _mat4_invert(w_m)
+            p1 = _mat4_mul(w_inv, _rows_to_mat4(p1_t))
+            p2 = _mat4_mul(w_inv, _rows_to_mat4(p2_t))
+            dx, dy, dz = p2[12] - p1[12], p2[13] - p1[13], p2[14] - p1[14]
+            horiz = hypot(dx, dy)
+            length = hypot(horiz, dz)
+            m_next = _mat4_mul(mat, w_m)
+            m_next = _mat4_mul(m_next, _mat4_translate_only(p1[12], p1[13], p1[14]))
+            if length > 1e-12:
+                tilt_deg = degrees(atan2(horiz, dz))
+                if horiz > 1e-12:
+                    m_next = _mat4_mul(m_next, _mat4_rotate_only(tilt_deg, -dy / horiz, dx / horiz, 0.0))
+                elif dz < 0.0:
+                    m_next = _mat4_mul(m_next, _mat4_rotate_only(180.0, 1.0, 0.0, 0.0))
+            for part in node.parts:
+                evaluate_kinematics(part, m_next)
+        return
+
+    parts = getattr(node, "parts", None)
+    if parts:
+        for part in parts:
+            evaluate_kinematics(part, mat)
+
+
+_CONTAIN_RAY_DIR = np.array([1.0, 0.314159265, 0.271828182], dtype=np.float64)
+
+def _point_in_mesh(pt, tris, bmin, bmax):
+    if len(tris) == 0 or np.any(pt < bmin) or np.any(pt > bmax):
+        return False
+    V0, V1, V2 = tris[:, 0], tris[:, 1], tris[:, 2]
+    E1 = V1 - V0
+    E2 = V2 - V0
+    H = np.cross(_CONTAIN_RAY_DIR, E2)
+    det = np.sum(E1 * H, axis=1)
+    valid = np.abs(det) > 1e-10
+    if not np.any(valid):
+        return False
+    inv_det = np.where(valid, 1.0 / np.where(valid, det, 1.0), 0.0)
+    T = pt - V0
+    u = np.sum(T * H, axis=1) * inv_det
+    mask = valid & (u >= 0.0) & (u <= 1.0)
+    if not np.any(mask):
+        return False
+    Q = np.cross(T, E1)
+    v = np.sum(_CONTAIN_RAY_DIR * Q, axis=1) * inv_det
+    mask &= (v >= 0.0) & ((u + v) <= 1.0)
+    if not np.any(mask):
+        return False
+    t = np.sum(E2 * Q, axis=1) * inv_det
+    return (int(np.sum(mask & (t > 1e-9))) & 1) == 1
+
+def _pack_poly_data(tris):
+    """Precomputes AABBs, corners, and deduplicated undirected edges for triangle arrays."""
+    tris = np.asarray(tris, dtype=np.float64).reshape(-1, 3, 3)
+    bmin = tris.min(axis=(0, 1))
+    bmax = tris.max(axis=(0, 1))
+    corners = np.array([
+        [bmin[0], bmin[1], bmin[2]],
+        [bmax[0], bmin[1], bmin[2]],
+        [bmin[0], bmax[1], bmin[2]],
+        [bmax[0], bmax[1], bmin[2]],
+        [bmin[0], bmin[1], bmax[2]],
+        [bmax[0], bmin[1], bmax[2]],
+        [bmin[0], bmax[1], bmax[2]],
+        [bmax[0], bmax[1], bmax[2]],
+    ], dtype=np.float64)
+
+    # Deduplicate undirected edges once so closed meshes run 2x faster
+    raw_e0 = np.concatenate([tris[:, 0], tris[:, 1], tris[:, 2]], axis=0)
+    raw_e1 = np.concatenate([tris[:, 1], tris[:, 2], tris[:, 0]], axis=0)
+    quant_0 = np.round(raw_e0 * 1e6).astype(np.int64)
+    quant_1 = np.round(raw_e1 * 1e6).astype(np.int64)
+    swap = (
+        (quant_0[:, 0] > quant_1[:, 0])
+        | ((quant_0[:, 0] == quant_1[:, 0]) & (quant_0[:, 1] > quant_1[:, 1]))
+        | ((quant_0[:, 0] == quant_1[:, 0]) & (quant_0[:, 1] == quant_1[:, 1]) & (quant_0[:, 2] > quant_1[:, 2]))
+    )
+    keys = np.hstack([np.where(swap[:, None], quant_1, quant_0), np.where(swap[:, None], quant_0, quant_1)])
+    _, unique_idx = np.unique(keys, axis=0, return_index=True)
+
+    e0 = raw_e0[unique_idx]
+    e1 = raw_e1[unique_idx]
+    return {
+        "tris": tris,
+        "tri_min": tris.min(axis=1),
+        "tri_max": tris.max(axis=1),
+        "bmin": bmin,
+        "bmax": bmax,
+        "corners": corners,
+        "e0": e0,
+        "e1": e1,
+        "e_min": np.minimum(e0, e1),
+        "e_max": np.maximum(e0, e1),
+    }
+
+
+class ContactSphere:
+    """Spherical contact volume attached to a Capture() or Sphere() primitive."""
+    def __init__(self, target, radius=None):
+        self.capture = _ensure_sensor_capture(target)
+        if radius is None and isinstance(target, Sphere):
+            _, _, _, radius = target.coords()
+        self.radius = float(2.0 if radius is None else radius)
+
+
+class ContactBox:
+    """Axis-aligned box contact volume attached to a Capture() or Box() primitive."""
+    def __init__(self, target, box_min=None, box_max=None):
+        self.capture = _ensure_sensor_capture(target)
+        if box_min is None or box_max is None:
+            if isinstance(target, Box):
+                x1, y1, z1, x2, y2, z2 = target.coords()
+                box_min = (min(x1, x2), min(y1, y2), min(z1, z2))
+                box_max = (max(x1, x2), max(y1, y2), max(z1, z2))
+            else:
+                raise ValueError("ContactBox requires (box_min, box_max) or a Box primitive")
+        self.box_min = np.asarray(box_min, dtype=np.float64)
+        self.box_max = np.asarray(box_max, dtype=np.float64)
+        self._poly_cache = None
+
+    def get_poly_data(self):
+        if self._poly_cache is None:
+            x0, y0, z0 = self.box_min
+            x1, y1, z1 = self.box_max
+            v = [
+                [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+                [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+            ]
+            tris = [
+                [v[0], v[2], v[1]], [v[0], v[3], v[2]],  # -Z
+                [v[4], v[5], v[6]], [v[4], v[6], v[7]],  # +Z
+                [v[0], v[1], v[5]], [v[0], v[5], v[4]],  # -Y
+                [v[2], v[3], v[7]], [v[2], v[7], v[6]],  # +Y
+                [v[0], v[4], v[7]], [v[0], v[7], v[3]],  # -X
+                [v[1], v[2], v[6]], [v[1], v[6], v[5]],  # +X
+            ]
+            self._poly_cache = _pack_poly_data(tris)
+        return self._poly_cache
+
+
+class ContactCylinder:
+    """Cylindrical/conical contact volume attached to a Capture() or CylinderX/Y/Z() primitive."""
+    def __init__(self, target, radius=None, z_min=None, z_max=None, segments=24, axis="z"):
+        self.capture = _ensure_sensor_capture(target)
+        self._axis = str(axis).lower()
+        r_start = r_end = None
+        if isinstance(target, (CylinderX, CylinderY, CylinderZ)):
+            self._axis = "x" if isinstance(target, CylinderX) else ("y" if isinstance(target, CylinderY) else "z")
+            p1, r1, p2, r2 = [float(v) for v in target.coords()]
+            if p1 > p2:
+                p1, r1, p2, r2 = p2, r2, p1, r1
+            if radius is None:
+                r_start, r_end = abs(r1), abs(r2)
+            if z_min is None:
+                z_min = p1
+            if z_max is None:
+                z_max = p2
+        self.radius = float(10.0 if radius is None else radius)
+        self.z_min = float(0.0 if z_min is None else z_min)
+        self.z_max = float(10.0 if z_max is None else z_max)
+        self._r1 = float(self.radius if r_start is None else r_start)
+        self._r2 = float(self.radius if r_end is None else r_end)
+        self._segments = int(segments)
+        self._poly_cache = None
+
+    def _pt(self, c, s, axial):
+        if self._axis == "x":
+            return [axial, c, s]
+        if self._axis == "y":
+            return [s, axial, c]
+        return [c, s, axial]
+
+    def get_poly_data(self):
+        if self._poly_cache is None:
+            angles = np.linspace(0.0, 2.0 * np.pi, self._segments, endpoint=False)
+            cos_1, sin_1 = np.cos(angles) * self._r1, np.sin(angles) * self._r1
+            cos_2, sin_2 = np.cos(angles) * self._r2, np.sin(angles) * self._r2
+            tris = []
+            c_min = self._pt(0.0, 0.0, self.z_min)
+            c_max = self._pt(0.0, 0.0, self.z_max)
+            for i in range(self._segments):
+                j = (i + 1) % self._segments
+                b0 = self._pt(cos_1[i], sin_1[i], self.z_min)
+                b1 = self._pt(cos_1[j], sin_1[j], self.z_min)
+                t0 = self._pt(cos_2[i], sin_2[i], self.z_max)
+                t1 = self._pt(cos_2[j], sin_2[j], self.z_max)
+                tris.extend([
+                    [b0, b1, t1], [b0, t1, t0],
+                    [c_max, t0, t1],
+                    [c_min, b1, b0],
+                ])
+            self._poly_cache = _pack_poly_data(tris)
+        return self._poly_cache
+
+
+class ContactMesh:
+    """Reloadable STL() or OBJ() contact mesh attached to a Capture() or directly to the mesh."""
+    def __init__(self, target, mesh=None):
+        if mesh is None and isinstance(target, _MeshBase):
+            mesh = target
+        if mesh is None:
+            raise ValueError("ContactMesh requires an STL() or OBJ() mesh object")
+        self.capture = _ensure_sensor_capture(target)
+        self.mesh = mesh
+        self._stamp = None
+        self._poly_cache = None
+
+    def get_poly_data(self):
+        if hasattr(self.mesh, "sync_dynamic"):
+            self.mesh.sync_dynamic()
+        lock = getattr(self.mesh, "_mesh_lock", None)
+        if lock is not None:
+            with lock:
+                cur_stamp = getattr(self.mesh, "_source_stamp", None)
+                if self._poly_cache is not None and cur_stamp == self._stamp:
+                    return self._poly_cache
+                floats = list(getattr(self.mesh, "_cached_floats", None) or self.mesh._pending_floats)
+        else:
+            cur_stamp = getattr(self.mesh, "_source_stamp", None)
+            if self._poly_cache is not None and cur_stamp == self._stamp:
+                return self._poly_cache
+            floats = self.mesh._pending_floats or self.mesh._build_floats(
+                self.mesh._filename, self.mesh._data
+            )
+        if not floats:
+            return None
+
+        verts = np.asarray(floats, dtype=np.float64).reshape(-1, 6)[:, :3]
+        self._poly_cache = _pack_poly_data(verts.reshape(-1, 3, 3))
+        self._stamp = cur_stamp
+        return self._poly_cache
+
+
+class VirtualSensorLoop:
+    """
+    High-rate background thread (default 500 Hz) for 3D touch probes, tool setters,
+    home switches, and collision detection across any combination of ContactSphere,
+    ContactBox, ContactCylinder, and ContactMesh.
+    Multiple contacts targeting the same (comp, pin_name) are OR-ed automatically.
+    """
+
+    def __init__(self, model=None, hz=500.0):
+        self.model = model
+        self.dt = 1.0 / float(hz)
+        self._pin_groups = {}   # (comp, pin_name) -> list of boolean callables
+        self._running = False
+        self._thread = None
+        self._lock = threading.Lock()
+
+    def _register_check(self, comp, pin_name, check_fn):
+        with self._lock:
+            self._pin_groups.setdefault((comp, pin_name), []).append(check_fn)
+
+    def add_contact(self, comp, pin_name, a, b, invert=False, enable=True):
+        """
+        Symmetric 3D contact sensor between `a` and `b` (any combination of
+        ContactSphere, ContactBox, ContactCylinder, and ContactMesh).
+        """
+        # Normalize so if exactly one volume is a ContactSphere, it is `a`
+        if isinstance(b, ContactSphere) and not isinstance(a, ContactSphere):
+            a, b = b, a
+
+        prefix_cache = _capture_caller_prefixes()
+        enable_fn = _compile_hud_val(enable, prefix_cache)
+
+        # 1. Sphere <-> Sphere
+        if isinstance(a, ContactSphere) and isinstance(b, ContactSphere):
+            r_sum2 = (a.radius + b.radius) ** 2
+
+            def _check():
+                if not enable_fn():
+                    return False
+                dx, dy, dz = _capture_local_pos(a.capture, b.capture)
+                hit = (dx * dx + dy * dy + dz * dz) <= r_sum2
+                return (not hit) if invert else hit
+
+            self._register_check(comp, pin_name, _check)
+            return
+
+        # 2. Sphere <-> Box
+        if isinstance(a, ContactSphere) and isinstance(b, ContactBox):
+            bmin = b.box_min
+            bmax = b.box_max
+            r2 = a.radius ** 2
+            pt = np.empty(3, dtype=np.float64)
+
+            def _check():
+                if not enable_fn():
+                    return False
+                pt[:] = _capture_local_pos(a.capture, b.capture)
+                closest = np.clip(pt, bmin, bmax)
+                diff = pt - closest
+                hit = bool(np.dot(diff, diff) <= r2)
+                return (not hit) if invert else hit
+
+            self._register_check(comp, pin_name, _check)
+            return
+
+        # 3. Sphere <-> Cylinder (analytic fast-path for uniform X/Y/Z cylinders)
+        if isinstance(a, ContactSphere) and isinstance(b, ContactCylinder) and abs(b._r1 - b._r2) < 1e-9:
+            r_cyl = b._r1
+            c_min = b.z_min
+            c_max = b.z_max
+            r2 = a.radius ** 2
+            axis = b._axis
+
+            def _check():
+                if not enable_fn():
+                    return False
+                px, py, pz = _capture_local_pos(a.capture, b.capture)
+                if axis == "x":
+                    p_ax, p_r1, p_r2 = px, py, pz
+                elif axis == "y":
+                    p_ax, p_r1, p_r2 = py, px, pz
+                else:
+                    p_ax, p_r1, p_r2 = pz, px, py
+                dr = max(0.0, hypot(p_r1, p_r2) - r_cyl)
+                dz = 0.0 if c_min <= p_ax <= c_max else min(abs(p_ax - c_min), abs(p_ax - c_max))
+                hit = (dr * dr + dz * dz) <= r2
+                return (not hit) if invert else hit
+
+            self._register_check(comp, pin_name, _check)
+            return
+
+        # 4. Sphere <-> Mesh
+        if isinstance(a, ContactSphere) and isinstance(b, ContactMesh):
+            if b.get_poly_data() is None and getattr(b.mesh, "_filename_tmpl", None) is None:
+                raise ValueError("Could not extract triangle data from mesh object")
+            r = a.radius
+            r2 = r * r
+            pt = np.empty(3, dtype=np.float64)
+            tri_cache = {"poly_id": None, "data": None}
+
+            def _get_sphere_mesh_data():
+                pd = b.get_poly_data()
+                if pd is None:
+                    return None
+                if tri_cache["data"] is not None and tri_cache["poly_id"] == id(pd):
+                    return tri_cache["data"]
+                tris = pd["tris"]
+                A, B, C = tris[:, 0, :], tris[:, 1, :], tris[:, 2, :]
+                AB, AC, BC = B - A, C - A, C - B
+                normals = np.cross(AB, AC)
+                n_len2 = np.sum(normals * normals, axis=1) + 1e-12
+                data = {
+                    "aabb_min": pd["bmin"] - r,
+                    "aabb_max": pd["bmax"] + r,
+                    "A": A, "B": B, "C": C,
+                    "AB": AB, "AC": AC, "BC": BC,
+                    "ab_len2": np.sum(AB * AB, axis=1) + 1e-12,
+                    "ac_len2": np.sum(AC * AC, axis=1) + 1e-12,
+                    "bc_len2": np.sum(BC * BC, axis=1) + 1e-12,
+                    "normals": normals,
+                    "n_len": np.sqrt(n_len2),
+                    "n_len2": n_len2,
+                }
+                tri_cache["poly_id"] = id(pd)
+                tri_cache["data"] = data
+                return data
+
+            def _check():
+                if not enable_fn():
+                    return False
+                md = _get_sphere_mesh_data()
+                if md is None:
+                    return False
+                pt[:] = _capture_local_pos(a.capture, b.capture)
+                if np.any(pt < md["aabb_min"]) or np.any(pt > md["aabb_max"]):
+                    return invert
+
+                AP = pt - md["A"]
+                n_m = md["normals"]
+                signed_dist = np.sum(AP * n_m, axis=1) / md["n_len"]
+                mask = np.abs(signed_dist) <= r
+                if not np.any(mask):
+                    pd = b.get_poly_data()
+                    hit = _point_in_mesh(pt, pd["tris"], pd["bmin"], pd["bmax"]) if pd is not None else False
+                    return (not hit) if invert else hit
+
+                Ap_m = AP[mask]
+                AB_m, AC_m, BC_m = md["AB"][mask], md["AC"][mask], md["BC"][mask]
+                A_m, B_m = md["A"][mask], md["B"][mask]
+                nm_sub = n_m[mask]
+                n2_sub = md["n_len2"][mask]
+
+                proj = pt - (np.sum(Ap_m * nm_sub, axis=1) / n2_sub)[:, None] * nm_sub
+                v0, v1, v2 = AC_m, AB_m, proj - A_m
+                d00 = np.sum(v0 * v0, axis=1)
+                d01 = np.sum(v0 * v1, axis=1)
+                d11 = np.sum(v1 * v1, axis=1)
+                d20 = np.sum(v2 * v0, axis=1)
+                d21 = np.sum(v2 * v1, axis=1)
+                denom = d00 * d11 - d01 * d01 + 1e-12
+                u = (d11 * d20 - d01 * d21) / denom
+                v = (d00 * d21 - d01 * d20) / denom
+                inside = (u >= 0.0) & (v >= 0.0) & (u + v <= 1.0)
+
+                if np.any(inside):
+                    if np.min(np.sum((pt - proj[inside]) ** 2, axis=1)) <= r2:
+                        return not invert
+
+                def _seg_dist2(P0, V, len2):
+                    t = np.clip(np.sum((pt - P0) * V, axis=1) / len2, 0.0, 1.0)
+                    closest = P0 + t[:, None] * V
+                    return np.sum((pt - closest) ** 2, axis=1)
+
+                min_d2 = min(
+                    np.min(_seg_dist2(A_m, AB_m, md["ab_len2"][mask])),
+                    np.min(_seg_dist2(A_m, AC_m, md["ac_len2"][mask])),
+                    np.min(_seg_dist2(B_m, BC_m, md["bc_len2"][mask])),
+                )
+                hit = bool(min_d2 <= r2)
+                if not hit:
+                    pd = b.get_poly_data()
+                    if pd is not None:
+                        hit = _point_in_mesh(pt, pd["tris"], pd["bmin"], pd["bmax"])
+                return (not hit) if invert else hit
+
+            self._register_check(comp, pin_name, _check)
+            return
+
+        # 5. Polyhedron <-> Polyhedron (Box, Cylinder, Mesh in any combination)
+        if hasattr(a, "get_poly_data") and hasattr(b, "get_poly_data"):
+            self._add_poly_poly_contact(comp, pin_name, a, b, invert=invert, enable_fn=enable_fn)
+            return
+
+        raise TypeError("Unsupported contact volume pairing: %r vs %r" % (type(a), type(b)))
+
+    def _add_poly_poly_contact(self, comp, pin_name, a, b, invert=False, enable_fn=None):
+        """
+        Generic OBB broad-phase + deduplicated-edge Moller-Trumbore intersection
+        for any pairing of ContactBox, ContactCylinder, and ContactMesh.
+        """
+        Ra = np.empty((3, 3), dtype=np.float64)
+        Rb = np.empty((3, 3), dtype=np.float64)
+        Oa = np.empty(3, dtype=np.float64)
+        Ob = np.empty(3, dtype=np.float64)
+
+        def _seg_tri_intersect(P0, P1, V0, V1, V2):
+            if len(P0) == 0 or len(V0) == 0:
+                return False
+            E1 = V1 - V0
+            E2 = V2 - V0
+            for start in range(0, len(P0), 256):
+                p0_c = P0[start:start + 256]
+                D = P1[start:start + 256] - p0_c
+                H = np.cross(D[:, None, :], E2[None, :, :])
+                det = np.sum(E1[None, :, :] * H, axis=2)
+                valid = np.abs(det) > 1e-10
+                if not np.any(valid):
+                    continue
+                inv_det = np.where(valid, 1.0 / np.where(valid, det, 1.0), 0.0)
+                T = p0_c[:, None, :] - V0[None, :, :]
+                u = np.sum(T * H, axis=2) * inv_det
+                mask = valid & (u >= 0.0) & (u <= 1.0)
+                if not np.any(mask):
+                    continue
+                Q = np.cross(T, E1[None, :, :])
+                v = np.sum(D[:, None, :] * Q, axis=2) * inv_det
+                mask &= (v >= 0.0) & ((u + v) <= 1.0)
+                if not np.any(mask):
+                    continue
+                t = np.sum(E2[None, :, :] * Q, axis=2) * inv_det
+                if np.any(mask & (t >= 0.0) & (t <= 1.0)):
+                    return True
+            return False
+
+        def _check():
+            if enable_fn is not None and not enable_fn():
+                return False
+
+            pa = a.get_poly_data()
+            pb = b.get_poly_data()
+            if pa is None or pb is None:
+                return False
+
+            ta = getattr(a.capture, "sensor_t", None)
+            tb = getattr(b.capture, "sensor_t", None)
+            if ta is None or tb is None:
+                return False
+
+            Ra[0, 0], Ra[1, 0], Ra[2, 0] = ta[0][0], ta[0][1], ta[0][2]
+            Ra[0, 1], Ra[1, 1], Ra[2, 1] = ta[1][0], ta[1][1], ta[1][2]
+            Ra[0, 2], Ra[1, 2], Ra[2, 2] = ta[2][0], ta[2][1], ta[2][2]
+            Oa[0], Oa[1], Oa[2] = ta[3][0], ta[3][1], ta[3][2]
+
+            Rb[0, 0], Rb[1, 0], Rb[2, 0] = tb[0][0], tb[0][1], tb[0][2]
+            Rb[0, 1], Rb[1, 1], Rb[2, 1] = tb[1][0], tb[1][1], tb[1][2]
+            Rb[0, 2], Rb[1, 2], Rb[2, 2] = tb[2][0], tb[2][1], tb[2][2]
+            Ob[0], Ob[1], Ob[2] = tb[3][0], tb[3][1], tb[3][2]
+
+            R_rel = Rb.T @ Ra
+            t_rel = Rb.T @ (Oa - Ob)
+
+            # 1. Broad-phase OBB overlap check in B's local frame
+            corners_in_b = pa["corners"] @ R_rel.T + t_rel
+            a_in_b_min = corners_in_b.min(axis=0)
+            a_in_b_max = corners_in_b.max(axis=0)
+            if np.any(a_in_b_max < pb["bmin"]) or np.any(a_in_b_min > pb["bmax"]):
+                return invert
+
+            ov_min = np.maximum(a_in_b_min, pb["bmin"])
+            ov_max = np.minimum(a_in_b_max, pb["bmax"])
+
+            # 2. Filter candidate triangles of B inside overlap volume
+            mask_b = np.all((pb["tri_max"] >= ov_min) & (pb["tri_min"] <= ov_max), axis=1)
+            hit = False
+            if np.any(mask_b):
+                e0_in_b = pa["e0"] @ R_rel.T + t_rel
+                e1_in_b = pa["e1"] @ R_rel.T + t_rel
+                em_min = np.minimum(e0_in_b, e1_in_b)
+                em_max = np.maximum(e0_in_b, e1_in_b)
+                mask_ea = np.all((em_max >= ov_min) & (em_min <= ov_max), axis=1)
+
+                cand_b = pb["tris"][mask_b]
+                hit = _seg_tri_intersect(
+                    e0_in_b[mask_ea], e1_in_b[mask_ea],
+                    cand_b[:, 0], cand_b[:, 1], cand_b[:, 2],
+                )
+
+                if not hit:
+                    tris_a_in_b = pa["tris"] @ R_rel.T + t_rel
+                    ta_min = tris_a_in_b.min(axis=1)
+                    ta_max = tris_a_in_b.max(axis=1)
+                    mask_a = np.all((ta_max >= ov_min) & (ta_min <= ov_max), axis=1)
+                    if np.any(mask_a):
+                        mask_eb = np.all((pb["e_max"] >= ov_min) & (pb["e_min"] <= ov_max), axis=1)
+                        cand_a = tris_a_in_b[mask_a]
+                        hit = _seg_tri_intersect(
+                            pb["e0"][mask_eb], pb["e1"][mask_eb],
+                            cand_a[:, 0], cand_a[:, 1], cand_a[:, 2],
+                        )
+
+            if not hit and len(pa["e0"]) > 0 and len(pb["e0"]) > 0:
+                pt_a_in_b = pa["e0"][0] @ R_rel.T + t_rel
+                if _point_in_mesh(pt_a_in_b, pb["tris"], pb["bmin"], pb["bmax"]):
+                    hit = True
+                else:
+                    pt_b_in_a = R_rel.T @ (pb["e0"][0] - t_rel)
+                    if _point_in_mesh(pt_b_in_a, pa["tris"], pa["bmin"], pa["bmax"]):
+                        hit = True
+
+            return (not hit) if invert else hit
+
+        self._register_check(comp, pin_name, _check)
+
+    # Convenience wrappers (backward compatible)
+    def add_box_probe(self, comp, pin_name, probe_cap, work_cap,
+                      box_min, box_max, tip_radius=2.0, invert=False, enable=True):
+        self.add_contact(
+            comp, pin_name,
+            ContactSphere(probe_cap, radius=tip_radius),
+            ContactBox(work_cap, box_min, box_max),
+            invert=invert, enable=enable,
+        )
+
+    def add_stl_probe(self, comp, pin_name, probe_cap, work_cap,
+                      stl_part, tip_radius=2.0, invert=False, enable=True):
+        self.add_contact(
+            comp, pin_name,
+            ContactSphere(probe_cap, radius=tip_radius),
+            ContactMesh(work_cap, stl_part),
+            invert=invert, enable=enable,
+        )
+
+    def add_home_switch(self, comp, pin_name, sensor_cap, dog_cap,
+                        zone=(15.0, 10.0, 10.0), invert=False, enable=True):
+        zx, zy, zz = float(zone[0]), float(zone[1]), float(zone[2])
+        self.add_contact(
+            comp, pin_name,
+            ContactSphere(sensor_cap, radius=0.0),
+            ContactBox(dog_cap, (-zx, -zy, -zz), (zx, zy, zz)),
+            invert=invert, enable=enable,
+        )
+
+    def start(self):
+        if self._running:
+            return
+        self._running = True
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._running = False
+
+    def _loop(self):
+        next_t = time.perf_counter()
+        last_vals = {}
+        warned_errors = set()
+        while self._running:
+            if self.model is not None:
+                try:
+                    evaluate_kinematics(self.model)
+                except Exception as exc:
+                    key = ("kin", type(exc).__name__, str(exc))
+                    if key not in warned_errors:
+                        warned_errors.add(key)
+                        sys.stderr.write("Vismach sensor kinematics warning: %s\n" % exc)
+                with self._lock:
+                    items = list(self._pin_groups.items())
+                for (comp, pin_name), checks in items:
+                    val = False
+                    for idx, fn in enumerate(checks):
+                        try:
+                            if fn():
+                                val = True
+                                break
+                        except Exception as exc:
+                            key = (pin_name, idx, type(exc).__name__, str(exc))
+                            if key not in warned_errors:
+                                warned_errors.add(key)
+                                sys.stderr.write("Vismach sensor warning (%s): %s\n" % (pin_name, exc))
+                    pin_key = (id(comp), pin_name)
+                    if last_vals.get(pin_key) is not val:
+                        try:
+                            comp[pin_name] = val
+                            last_vals[pin_key] = val
+                        except Exception:
+                            pass
+
+            next_t += self.dt
+            sleep_s = next_t - time.perf_counter()
+            if sleep_s > 0.0:
+                time.sleep(sleep_s)
+            else:
+                next_t = time.perf_counter()
 
 
 def _compile_hud_val(val, prefix_cache):
@@ -3913,7 +4810,7 @@ class O(_GL33Canvas):
 
 old_plotclear = False
 
-def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0, function=None):
+def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0, function=None, sensors=None):
     _check_stats_ready()
     app = tkinter.Tk()
     app.configure(bg="black")
@@ -4004,7 +4901,17 @@ def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0,
     signal.signal(signal.SIGTERM, quit)
     signal.signal(signal.SIGINT, quit)
 
+    if sensors is not None:
+        if getattr(sensors, "model", None) is None:
+            sensors.model = model
+        if hasattr(sensors, "start"):
+            sensors.start()
+
     try:
         app.mainloop()
     except SystemExit:
         pass
+    finally:
+        if sensors is not None and hasattr(sensors, "stop"):
+            sensors.stop()
+
