@@ -22,7 +22,7 @@ USERSRCS += $(USPACE_POSIX_SRCS)
 $(call TOOBJSDEPS, $(USPACE_POSIX_SRCS)): EXTRAFLAGS += -pthread -fPIC
 ../lib/liblinuxcnc-uspace-posix.so.0: $(call TOOBJS, $(USPACE_POSIX_SRCS))
 	$(ECHO) Linking $(notdir $@)
-	$(Q)$(CXX) -shared $(LDFLAGS) -o $@ $^ -Wl,-soname,$(notdir $@)
+	$(Q)$(CXX) $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^
 TARGETS += ../lib/liblinuxcnc-uspace-posix.so.0
 TARGETS += ../lib/liblinuxcnc-uspace-posix.so
 
@@ -34,7 +34,7 @@ USERSRCS += $(USPACE_RTAI_SRCS)
 $(call TOOBJSDEPS, $(USPACE_RTAI_SRCS)): EXTRAFLAGS += -pthread -fPIC $(filter-out -Wstrict-prototypes,$(RTAI_LXRT_CFLAGS))
 ../lib/liblinuxcnc-uspace-rtai.so.0: $(call TOOBJS, $(USPACE_RTAI_SRCS))
 	$(ECHO) Linking $(notdir $@)
-	$(Q)$(CXX) -shared $(LDFLAGS) -o $@ $^ $(RTAI_LXRT_LDFLAGS) -Wl,-soname,$(notdir $@)
+	$(Q)$(CXX) $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ $(RTAI_LXRT_LDFLAGS)
 TARGETS += ../lib/liblinuxcnc-uspace-rtai.so.0
 TARGETS += ../lib/liblinuxcnc-uspace-rtai.so
 endif
@@ -45,7 +45,7 @@ USERSRCS += $(USPACE_XENOMAI_SRCS)
 $(call TOOBJSDEPS, $(USPACE_XENOMAI_SRCS)): EXTRAFLAGS += -fPIC $(XENOMAI_CFLAGS)
 ../lib/liblinuxcnc-uspace-xenomai.so.0: $(call TOOBJS, $(USPACE_XENOMAI_SRCS))
 	$(ECHO) Linking $(notdir $@)
-	$(Q)$(CXX) -shared $(LDFLAGS) -o $@ $^ $(XENOMAI_LDFLAGS) -Wl,-soname,$(notdir $@)
+	$(Q)$(CXX) $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ $(XENOMAI_LDFLAGS)
 TARGETS += ../lib/liblinuxcnc-uspace-xenomai.so.0
 TARGETS += ../lib/liblinuxcnc-uspace-xenomai.so
 endif
@@ -56,7 +56,7 @@ USERSRCS += $(USPACE_XENOMAI_EVL_SRCS)
 $(call TOOBJSDEPS, $(USPACE_XENOMAI_EVL_SRCS)): EXTRAFLAGS += -fPIC $(XENOMAI_EVL_CFLAGS)
 ../lib/liblinuxcnc-uspace-xenomai-evl.so.0: $(call TOOBJS, $(USPACE_XENOMAI_EVL_SRCS))
 	$(ECHO) Linking $(notdir $@)
-	$(Q)$(CXX) -shared $(LDFLAGS) -o $@ $^ $(XENOMAI_EVL_LDFLAGS) -Wl,-soname,$(notdir $@)
+	$(Q)$(CXX) $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ $(XENOMAI_EVL_LDFLAGS)
 TARGETS += ../lib/liblinuxcnc-uspace-xenomai-evl.so.0
 TARGETS += ../lib/liblinuxcnc-uspace-xenomai-evl.so
 endif

@@ -24,7 +24,7 @@ $(call TOOBJSDEPS, $(LIBKINSLIMITS_CSRCS)): EXTRAFLAGS = -fPIC -D_GNU_SOURCE
                            ../lib/libposemath.so.0 ../lib/liblinuxcnchal.so.0
 	$(ECHO) Linking $(notdir $@)
 	@mkdir -p ../lib
-	$(Q)$(CXX) $(LDFLAGS) -Wl,-soname,$(notdir $@) -Wl,-Bsymbolic -shared -o $@ $^ -ldl
+	$(Q)$(CXX) $(LDFLAGS) -Wl,-Bsymbolic $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ -ldl
 
 ../lib/libkinslimits.so: ../lib/libkinslimits.so.0
 	ln -sf $(notdir $<) $@

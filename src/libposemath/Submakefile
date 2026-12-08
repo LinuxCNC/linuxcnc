@@ -7,4 +7,4 @@ TARGETS += ../lib/libposemath.so ../lib/libposemath.so.0
 	$(ECHO) Creating shared library $(notdir $@)
 	@mkdir -p ../lib
 	@rm -f $@
-	@$(CXX) $(LDFLAGS) -Wl,-soname,$(notdir $@) -shared -o $@ $^
+	@$(CXX) $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^

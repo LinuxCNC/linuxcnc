@@ -6,4 +6,4 @@ $(call TOOBJSDEPS, $(CANTERPSRCS)) : EXTRAFLAGS=-fPIC
 	$(ECHO) Linking $(notdir $@)
 	$(Q)mkdir -p ../lib/linuxcnc
 	$(Q)rm -f $@
-	$(Q)$(CXX) $(LDFLAGS) -Wl,-soname,$(notdir $@) -shared -o $@ $^ $(LIBDL)
+	$(Q)$(CXX) $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ $(LIBDL)

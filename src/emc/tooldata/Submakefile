@@ -30,7 +30,7 @@ $(call TOOBJSDEPS, $(LIBTOOLDATA_SRCS)) : EXTRAFLAGS=-fPIC
 	$(ECHO) tooldata: Linking: $(notdir $@)
 	@mkdir -p ../lib
 	@rm -f $@
-	@$(CXX) $(CXXFLAGS) $(LDFLAGS) -Wl,-soname,$(notdir $@) -shared -o $@ $^ $(LIBDL)
+	@$(CXX) $(CXXFLAGS) $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ $(LIBDL)
 
 ifdef TOOL_NML_FLAG
 else
