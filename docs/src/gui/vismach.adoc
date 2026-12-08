@@ -392,6 +392,18 @@ model = Collection([base, saddle, head, carousel])
 * `work = Capture()` +
   Same as above but attached to the work table to track the work coordinate
   system.
+* `halcmd(command, warn_unlink=True)` +
+  Executes a single HAL command string (such as `"net ..."`, `"unlinkp ..."`,
+  or `"setp ..."`). When `warn_unlink=True` (default), prints a warning to
+  `stderr` if `unlinkp` detaches an existing signal connection.
+
+[source,python]
+----
+c.ready()
+halcmd("unlinkp motion.probe-input")
+halcmd("net virtual-probe mycomp.probe-out => motion.probe-input")
+----
+
 * `main(model, tooltip, work, size=10, hud=0, rotation_vectors=None,
   lat=0, lon=0, function=None, sensors=None)` +
   This is the command that makes it all happen, creates the display etc.

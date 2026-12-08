@@ -23,6 +23,7 @@ import operator
 import os
 import signal
 import struct
+import subprocess
 import sys
 import threading
 import tkinter
@@ -35,6 +36,23 @@ _registered_stats = []
 _stats_fresh = False
 _render_pass = "opaque"
 _has_transparent = False
+
+def halcmd(command, warn_unlink=True):
+    """Executes a single halcmd string (such as 'net ...', 'unlinkp ...', or 'setp ...')."""
+    cmd = str(command).strip()
+    if not cmd:
+        return
+    parts = cmd.split()
+    is_unlink = (len(parts) >= 2 and parts[0] == "unlinkp")
+    was_linked = False
+    if is_unlink and warn_unlink:
+        chk = subprocess.run(["halcmd", "-s", "show", "pin", parts[1]], capture_output=True, text=True)
+        was_linked = (chk.returncode == 0 and any(tok in chk.stdout for tok in ("<==", "==>", "<=>")))
+    res = subprocess.run(["halcmd", *parts], capture_output=True, text=True)
+    if is_unlink and res.returncode == 0 and was_linked:
+        sys.stderr.write("Vismach halcmd warning: unlinked %s\n" % parts[1])
+    elif res.returncode != 0 and not is_unlink:
+        sys.stderr.write("Vismach halcmd warning (%s): %s\n" % (cmd, res.stderr.strip()))
 
 # ---------------------------------------------------------------------------
 # Pure-Python Column-Major 4x4 Matrix Stack & Camera Math (OpenGL 3.3 Core)
