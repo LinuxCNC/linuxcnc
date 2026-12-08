@@ -6,7 +6,7 @@ HALLIB_LIBS :=
 ifeq ($(BUILD_SYS),uspace)
 HALLIB_LIBS += -pthread
 endif
-HALLIB_LIBS += $(CLOCK_LIBS)
+HALLIB_LIBS += $(LIBRT)
 
 HALLIB := ../lib/liblinuxcnchal.so
 
