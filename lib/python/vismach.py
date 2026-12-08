@@ -21,6 +21,8 @@ from OpenGL.GL import *
 from OpenGL.GLU import *
 from math import *
 import glnav
+import os
+import struct
 import inspect
 import operator
 import linuxcnc
@@ -1338,6 +1340,240 @@ class BoxCenteredXY(Box):
         return [-xw / 2.0, -yw / 2.0, 0, xw / 2.0, yw / 2.0, zw]
 
 
+def _mesh_source_stamp(filename, data):
+    """Returns a lightweight stamp for change detection on STL/OBJ sources."""
+    if data is None and filename is not None:
+        st = os.stat(filename)
+        return ("file", os.path.abspath(filename), st.st_mtime_ns, st.st_size)
+    if isinstance(data, (str, bytes)):
+        return ("data", data)
+    return ("data", tuple(data))
+
+def _compute_tri_normal(t):
+    dx1, dy1, dz1 = t[1][0] - t[0][0], t[1][1] - t[0][1], t[1][2] - t[0][2]
+    dx2, dy2, dz2 = t[2][0] - t[0][0], t[2][1] - t[0][1], t[2][2] - t[0][2]
+    return [dy1 * dz2 - dy2 * dz1, dz1 * dx2 - dz2 * dx1, dy1 * dx2 - dy2 * dx1]
+
+class _MeshBase:
+    """Shared base for reloadable STL and OBJ mesh loaders."""
+    def __init__(self, filename=None, data=None):
+        self._filename_tmpl = None
+        if isinstance(filename, str) and ("{" in filename or "}" in filename):
+            prefix_cache = _capture_caller_prefixes()
+            self._filename_tmpl = _compile_hud_template(filename, prefix_cache)
+            filename = self._resolve_dynamic_filename()
+
+        self._filename = filename
+        self._data = data
+        self._source_stamp = None
+        self.list = None
+        self._stale_list = None
+        self._reset_storage()
+        if self._filename is not None or self._data is not None:
+            self.reload(self._filename, self._data, force=True)
+
+    def _resolve_dynamic_filename(self):
+        if self._filename_tmpl is None:
+            return self._filename
+        path = str(self._filename_tmpl())
+        return path if os.path.isfile(path) else None
+
+    def sync_dynamic(self):
+        """Checks if a templated filename changed and reloads if the target file exists."""
+        if self._filename_tmpl is not None:
+            new_path = self._resolve_dynamic_filename()
+            if new_path is not None and new_path != self._filename:
+                self.reload(filename=new_path)
+            elif new_path is None and self._filename is not None:
+                self._filename = None
+                self._source_stamp = None
+                self._reset_storage()
+                if self.list is not None:
+                    self._stale_list = self.list
+                    self.list = None
+
+    def _reset_storage(self):
+        pass
+
+    def _read_lines(self, filename=None, data=None):
+        if data is None:
+            with open(filename, "r", encoding="utf-8", errors="replace") as f:
+                return f.readlines()
+        if isinstance(data, bytes):
+            return data.decode("utf-8", errors="replace").splitlines()
+        if isinstance(data, str):
+            return data.split("\n")
+        return data
+
+    def reload(self, filename=None, data=None, force=False):
+        """Reloads geometry only when the source file or data has changed (unless force=True)."""
+        if filename is not None:
+            self._filename = filename
+            self._data = None
+        elif data is not None:
+            self._data = data
+            self._filename = None
+
+        new_stamp = _mesh_source_stamp(self._filename, self._data)
+        if not force and new_stamp == self._source_stamp:
+            return False
+
+        self._load(self._filename, self._data)
+        self._source_stamp = new_stamp
+        if self.list is not None:
+            self._stale_list = self.list
+            self.list = None
+        return True
+
+    def draw(self):
+        self.sync_dynamic()
+        if self._stale_list is not None:
+            glDeleteLists(self._stale_list, 1)
+            self._stale_list = None
+        if self._filename is None and self._data is None:
+            return
+        if self.list is None:
+            # OpenGL isn't ready yet in __init__ so the display list
+            # is created during the first draw
+            new_list = glGenLists(1)
+            glNewList(new_list, GL_COMPILE)
+            try:
+                self._emit_gl()
+            finally:
+                glEndList()
+            self.list = new_list
+            self._reset_storage()
+        glCallList(self.list)
+
+
+class STL(_MeshBase):
+    """Loads both ASCII and Binary STL files or data buffers."""
+    def _reset_storage(self):
+        self.d = []
+
+    def _load(self, filename=None, data=None):
+        raw_bytes = None
+        if data is None and filename is not None:
+            with open(filename, "rb") as f:
+                raw_bytes = f.read()
+        elif isinstance(data, bytes):
+            raw_bytes = data
+
+        if raw_bytes is not None:
+            # Binary STL: 80-byte header + uint32 triangle count + 50 bytes per triangle
+            if len(raw_bytes) >= 84:
+                tri_count = struct.unpack("<I", raw_bytes[80:84])[0]
+                if 84 + tri_count * 50 == len(raw_bytes):
+                    d = []
+                    offset = 84
+                    for _ in range(tri_count):
+                        vals = struct.unpack("<12fH", raw_bytes[offset:offset + 50])
+                        offset += 50
+                        n = [vals[0], vals[1], vals[2]]
+                        t = [
+                            [vals[3], vals[4], vals[5]],
+                            [vals[6], vals[7], vals[8]],
+                            [vals[9], vals[10], vals[11]],
+                        ]
+                        if n == [0.0, 0.0, 0.0]:
+                            n = _compute_tri_normal(t)
+                        d.append((n, t))
+                    self.d = d
+                    return
+            lines = raw_bytes.decode("utf-8", errors="replace").splitlines()
+        else:
+            lines = self._read_lines(filename, data)
+
+        t = []
+        n = [0, 0, 0]
+        d = []
+        for line in lines:
+            sline = line.lstrip()
+            if sline.startswith("facet normal"):
+                line = sline.split()
+                x, y, z = list(map(float, line[-3:]))
+                n = [x, y, z]
+            elif sline.startswith("vertex"):
+                line = line.split()
+                x, y, z = list(map(float, line[-3:]))
+                t.append([x, y, z])
+                if len(t) == 3:
+                    if n == [0, 0, 0]:
+                        n = _compute_tri_normal(t)
+                    d.append((n, t))
+                    t = []
+                    n = [0, 0, 0]
+        self.d = d
+
+    def _emit_gl(self):
+        glBegin(GL_TRIANGLES)
+        for n, t in self.d:
+            glNormal3f(*n)
+            glVertex3f(*t[0])
+            glVertex3f(*t[1])
+            glVertex3f(*t[2])
+        glEnd()
+
+
+class OBJ(_MeshBase):
+    """Loads Wavefront OBJ files or data buffers (triangles, quads, and convex polygons)."""
+    def _reset_storage(self):
+        self.v = []
+        self.vn = []
+        self.f = []
+
+    def _load(self, filename=None, data=None):
+        lines = self._read_lines(filename, data)
+        self.v = v = []
+        self.vn = vn = []
+        self.f = f = []
+        for line in lines:
+            if line.startswith("#"):
+                continue
+            if line.startswith("vn"):
+                vn.append([float(w) for w in line.split()[1:]])
+            elif line.startswith("v "):
+                v.append([float(w) for w in line.split()[1:4]])
+            elif line.startswith("f "):
+                verts = self.parse_face(line)
+                # Fan-triangulate triangles, quads, and n-gon faces
+                for k in range(1, len(verts) - 1):
+                    f.append([verts[0], verts[k], verts[k + 1]])
+
+    def parse_int(self, i):
+        if i == '':
+            return None
+        return int(i)
+
+    def parse_slash(self, word):
+        return [self.parse_int(i) for i in word.split("/")]
+
+    def parse_face(self, line):
+        return [self.parse_slash(w) for w in line.split()[1:]]
+
+    def _emit_gl(self):
+        glPushAttrib(GL_ENABLE_BIT)
+        glDisable(GL_CULL_FACE)
+        glBegin(GL_TRIANGLES)
+        for face in self.f:
+            v0, v1, v2 = self.v[face[0][0] - 1], self.v[face[1][0] - 1], self.v[face[2][0] - 1]
+            face_n = _compute_tri_normal((v0, v1, v2))
+            for vert in face:
+                v = vert[0]
+                n = vert[2] if len(vert) >= 3 else None
+                if n:
+                    glNormal3f(*self.vn[n - 1])
+                else:
+                    glNormal3f(*face_n)
+                glVertex3f(*self.v[v - 1])
+        glEnd()
+        glPopAttrib()
+
+
+AsciiSTL = STL
+AsciiOBJ = OBJ
+
+
 # capture current transformation matrix
 # note that this transforms from the current coordinate system
 # to the viewport system, NOT to the world system
@@ -1751,113 +1987,6 @@ class O(rs274.OpenGLTk.Opengl):
 
     def plotclear(self):
         del self.plotdata[:self.plotlen]
-
-
-class AsciiSTL:
-    def __init__(self, filename=None, data=None):
-        if data is None:
-            data = open(filename, "r")
-        elif isinstance(data, str):
-            data = data.split("\n")
-        self.list = None
-        t = []
-        n = [0,0,0]
-        self.d = d = []
-        for line in data:
-            if line.find("normal") != -1:
-                line = line.split()
-                x, y, z = list(map(float, line[-3:]))
-                n = [x,y,z] 
-            elif line.find("vertex") != -1:
-                line = line.split()
-                x, y, z = list(map(float, line[-3:]))
-                t.append([x,y,z])
-                if len(t) == 3:
-                    if n == [0,0,0]:
-                        dx1 = t[1][0] - t[0][0]
-                        dy1 = t[1][1] - t[0][1]
-                        dz1 = t[1][2] - t[0][2]
-                        dx2 = t[2][0] - t[0][0]
-                        dy2 = t[2][1] - t[0][1]
-                        dz2 = t[2][2] - t[0][2]
-                        n = [dy1*dz2 - dy2*dz1, dz1*dx2 - dz2*dx1, dy1*dx2 - dy2*dx1]
-                    d.append((n, t))
-                    t = []
-                    n = [0,0,0]
-
-    def draw(self):
-        if self.list is None:
-            # OpenGL isn't ready yet in __init__ so the display list
-            # is created during the first draw
-            self.list = glGenLists(1)
-            glNewList(self.list, GL_COMPILE)
-            glBegin(GL_TRIANGLES)
-            for n, t in self.d:
-                glNormal3f(*n)
-                glVertex3f(*t[0])
-                glVertex3f(*t[1])
-                glVertex3f(*t[2])
-            glEnd()
-            glEndList()
-            del self.d
-        glCallList(self.list)
-
-class AsciiOBJ:
-    def __init__(self, filename=None, data=None):
-        if data is None:
-            data = open(filename, "r")
-        elif isinstance(data, str):
-            data = data.split("\n")
-
-        self.v = v = []
-        self.vn = vn = []
-        self.f = f = []
-        for line in data:
-            if line.startswith("#"): continue
-            if line.startswith("vn"):
-                vn.append([float(w) for w in line.split()[1:]])
-            elif line.startswith("v"):
-                v.append([float(w) for w in line.split()[1:]])
-            elif line.startswith("f"):
-                f.append(self.parse_face(line))
-
-#        print v[:5]
-#        print vn[:5]
-#        print f[:5]
-
-        self.list = None
-
-
-    def parse_int(self, i):
-        if i == '': return None
-        return int(i)
-
-    def parse_slash(self, word):
-        return [self.parse_int(i) for i in word.split("/")]
-
-    def parse_face(self, line):
-        return [self.parse_slash(w) for w in line.split()[1:]]
-
-    def draw(self):
-        if self.list is None:
-            # OpenGL isn't ready yet in __init__ so the display list
-            # is created during the first draw
-            self.list = glGenLists(1)
-            glNewList(self.list, GL_COMPILE)
-            glDisable(GL_CULL_FACE)
-            glBegin(GL_TRIANGLES)
-            #print "obj", len(self.f)
-            for f in self.f:
-                for v, t, n in f:
-                    if n:
-                        glNormal3f(*self.vn[n-1])
-                    glVertex3f(*self.v[v-1])
-            glEnd()
-            glEndList()
-            del self.v
-            del self.vn
-            del self.f
-        glCallList(self.list)
 
 
 old_plotclear = False

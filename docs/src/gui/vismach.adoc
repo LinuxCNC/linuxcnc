@@ -70,17 +70,30 @@ function tells loadusr it's ready.
 == Creating Parts
 
 It is probably easiest to create geometry in a CAD package and *import*
-into the model script with the `AsciiSTL()` or `AsciiOBJ()` functions.
+into the model script with the `STL()` or `OBJ()` functions.
 Both functions can take one of two named arguments, either a filename
 or raw data:
 
-* `part = AsciiSTL(filename="path/to/file.stl") +
-  part = AsciiSTL(data="solid part1 facet normal ....") +
-  part = AsciiOBJ(filename="path/to/file.obj") +
-  part = AsciiOBJ(data="v 0.123 0.234 0.345 1.0 ...")` +
+* `part = STL(filename="path/to/file.stl")` +
+  `part = STL(filename="path/to/{c.workpiece-id}.stl")` +
+  `part = STL(data="solid part1 facet normal ....")` +
+  (Legacy alias: `AsciiSTL`.) +
+  `part = OBJ(filename="path/to/file.obj")` +
+  `part = OBJ(filename="path/to/{hal.halui.tool.number}.obj")` +
+  `part = OBJ(data="v 0.123 0.234 0.345 ...")` +
+  (Legacy alias: `AsciiOBJ`.) +
   The parts will be created in the Vismach space in the same locations
   as they occupy in the STL or OBJ space. This means that it may be
-  possible to assemble the model in the CAD package.
+  possible to assemble the model in the CAD package. Both ASCII and
+  Binary STL files or `bytes` buffers are supported automatically, and
+  Wavefront OBJ files support triangles, quads, and convex polygons with
+  automatic face normals when `vn` normals are omitted. +
+  If `filename` contains `"{prefix.attr}"` template expressions, the
+  resolved path is checked automatically on each redraw and reloaded
+  whenever the target file changes (if the resolved file does not exist,
+  nothing is drawn). Both loaders also provide `.reload(filename=None,
+  data=None, force=False)` and `.sync_dynamic()` to reload geometry from
+  disk or new data at runtime.
 
 Alternatively parts can be created inside the model script from a range
 of *shape primitives*. All primitives accept static numbers, an optional
