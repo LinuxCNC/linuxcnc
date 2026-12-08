@@ -68,6 +68,7 @@ typedef struct __spix_board_t {
 	buffer_t		rbuf;		// Queued reads buffer
 	buffer_t		rref;		// Queued read buffer references
 	const spix_port_t *port;	// The low-level hardware port
+	int				registered;	// hm2_register() succeeded
 } spix_board_t;
 
 static spix_board_t boards[SPIX_MAX_BOARDS];	// Connected boards
@@ -680,6 +681,7 @@ static int spix_setup(void)
 			LL_ERR("%s: hm2_register() failed.\n", port->name);
 			return err;
 		}
+		boards[j].registered = 1;
 
 		j++;	// Next board
 	}
@@ -691,8 +693,14 @@ static int spix_setup(void)
 static void spix_cleanup(void)
 {
 	int i;
-	// Cleanup memory allocations
 	for(i = 0; i < SPIX_MAX_BOARDS; i++) {
+		// hostmot2's side first, while the SPI is still open: it safes the
+		// board (watchdog), stops the smart-serial ports and frees its modules
+		if(boards[i].registered) {
+			hm2_unregister(&boards[i].llio);
+			boards[i].registered = 0;
+		}
+		// Cleanup memory allocations
 		buffer_free(&boards[i].wbuf);
 		buffer_free(&boards[i].rbuf);
 		buffer_free(&boards[i].rref);
@@ -726,13 +734,6 @@ fail:
 /*************************************************/
 void rtapi_app_exit(void)
 {
-	int i;
-	// hostmot2's side first, while the SPI is still open: it safes the board
-	// (watchdog), stops the smart-serial ports and frees its modules
-	for(i = 0; i < SPIX_MAX_BOARDS; i++) {
-		if(boards[i].port)
-			hm2_unregister(&boards[i].llio);
-	}
 	spix_cleanup();
 	hal_exit(comp_id);
 }
