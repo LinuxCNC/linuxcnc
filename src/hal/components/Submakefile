@@ -122,11 +122,11 @@ TARGETS += ../bin/halsampler
 
 PYSAMPLERSRCS := hal/components/panelui.c
 USERSRCS += $(PYSAMPLERSRCS)
-PYFLAGS := $(PYTHON_EXTRA_LDFLAGS) $(PYTHON_LIBS) $(PYTHON_EXTRA_LIBS) -lrt
+PYFLAGS := $(PYTHON_EXTRA_LDFLAGS) $(PYTHON_LIBS) $(PYTHON_EXTRA_LIBS) $(LIBRT)
 
 ../bin/panelui: $(call TOOBJS, $(PYSAMPLERSRCS)) ../lib/liblinuxcnchal.so.0
 	$(ECHO) Linking $(notdir $@)
-	$(Q)$(CC) -Wl,-z,relro -o $@ $^ $(PYFLAGS)
+	$(Q)$(CC) $(LDFLAGS) -Wl,-z,relro -o $@ $^ $(PYFLAGS)
 TARGETS += ../bin/panelui
 
 hal/components/conv_real_sint.comp: hal/components/conv.comp.in hal/components/mkconv.sh hal/components/Submakefile

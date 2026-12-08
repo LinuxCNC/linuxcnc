@@ -2,11 +2,11 @@
 HALLIBSRCS := hal/hal_lib.c hal/hal_lib_query.c hal/hal_lib_extra.c $(ULAPISRCS)
 $(call TOOBJSDEPS, $(HALLIBSRCS)): EXTRAFLAGS += -fPIC $(ULAPI_CFLAGS)
 USERSRCS += $(HALLIBSRCS)
+HALLIB_LIBS :=
 ifeq ($(BUILD_SYS),uspace)
-HALLIB_LIBS := -pthread -lrt
-else
-HALLIB_LIBS := -lrt
+HALLIB_LIBS += -pthread
 endif
+HALLIB_LIBS += $(LIBRT)
 
 HALLIB := ../lib/liblinuxcnchal.so
 
