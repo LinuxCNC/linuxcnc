@@ -1363,6 +1363,77 @@ class Capture(object):
         return 0.0
 
 
+def _compile_hud_val(val, prefix_cache):
+    """Compiles a HUD value/condition into a zero-arg callable with legacy hal.get_value fallback."""
+    if not isinstance(val, str):
+        return lambda v=val: v
+    s = val.strip()
+    if "{" in s or "}" in s:
+        return _compile_arg(s, None, prefix_cache)
+    if "." in s and s.split(".", 1)[0] in prefix_cache:
+        return _resolve_token(s, None, prefix_cache)
+    return _make_hal_pin_getter(s)
+
+def _compile_hud_template(template, prefix_cache):
+    """Compiles a HUD text string with optional '{expr}' or '{expr:.3f}' placeholders."""
+    s = str(template)
+    if "{" not in s and "}" not in s:
+        return lambda text=s: text
+
+    fmt_parts, getters = [], []
+    i, n = 0, len(s)
+    while i < n:
+        open_idx = s.find("{", i)
+        if open_idx == -1:
+            fmt_parts.append(s[i:])
+            break
+        # Only treat '{{...}}' as escaped literal braces when closed by '}}'
+        if open_idx + 1 < n and s[open_idx + 1] == "{" and "}}" in s[open_idx + 2:]:
+            close_esc = s.find("}}", open_idx + 2)
+            fmt_parts.append(s[i:close_esc + 2])
+            i = close_esc + 2
+            continue
+
+        # Find matching closing '}' accounting for nested '{prefix.attr}' braces
+        brace_depth = 1
+        j = open_idx + 1
+        while j < n and brace_depth > 0:
+            if s[j] == "{":
+                brace_depth += 1
+            elif s[j] == "}":
+                brace_depth -= 1
+            j += 1
+        if brace_depth != 0:
+            raise SyntaxError("Vismach Error: Unmatched '{' in Hud string %r" % template)
+
+        close_idx = j - 1
+        fmt_parts.append(s[i:open_idx])
+        inner = s[open_idx + 1:close_idx].strip()
+
+        expr_part, spec_part, depth = inner, "", 0
+        for idx, ch in enumerate(inner):
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth = max(0, depth - 1)
+            elif ch == ":" and depth == 0:
+                expr_part = inner[:idx].strip()
+                spec_part = inner[idx:]
+                break
+
+        if not expr_part:
+            fmt_parts.append("{" + spec_part + "}")
+        else:
+            wrapped = expr_part if "{" in expr_part else "{%s}" % expr_part
+            getters.append(_compile_arg(wrapped, None, prefix_cache))
+            fmt_parts.append("{%d%s}" % (len(getters) - 1, spec_part))
+        i = close_idx + 1
+
+    fmt_str = "".join(fmt_parts)
+    if not getters:
+        return lambda f=fmt_str: f
+    return lambda f=fmt_str, gs=getters: f.format(*[g() for g in gs])
+
 # head up display - draws a semi-transparent text box.
 class Hud(object):
         def __init__(self, showme=1):
@@ -1395,25 +1466,31 @@ class Hud(object):
             self.hide_hud = False
             self.add_txt(string)
 
-        # displays a string, optionally a tag or list of tags can be assigned
+        # displays a string (supports '{prefix.attr}' expressions), optionally a tag or list of tags can be assigned
         def add_txt(self, string, tag=None):
-            self.hud_lines += [[str(string), None, tag]]
+            prefix_cache = _capture_caller_prefixes()
+            self.hud_lines += [[_compile_hud_template(string, prefix_cache), None, tag]]
 
-        # displays a formatted pin value (can be embedded in a string)
+        # displays a formatted pin or expression value (can be embedded in a string)
         def add_pin(self, string, pin=None, tag=None):
-            self.hud_lines += [[str(string), pin, tag]]
+            prefix_cache = _capture_caller_prefixes()
+            pin_fn = _compile_hud_val(pin, prefix_cache) if pin is not None else None
+            self.hud_lines += [[str(string), pin_fn, tag]]
 
-        # shows all lines with the specified tag if the pin value = val
+        # shows all lines with the specified tag if the pin/expression value = val
         def show_tag_if_same(self, tag, pin, val=True):
-            self.show_tags += [[tag, pin, val]]
+            prefix_cache = _capture_caller_prefixes()
+            self.show_tags += [[tag, _compile_hud_val(pin, prefix_cache), val]]
 
-        # shows all lines with a tag equal to the pin value + offset
+        # shows all lines with a tag equal to the pin/expression value + offset
         def show_tags_in_pin(self, pin, offs=0):
-            self.show_tags += [[pin, None, offs]]
+            prefix_cache = _capture_caller_prefixes()
+            self.show_tags += [[_compile_hud_val(pin, prefix_cache), None, offs]]
 
-        # hides the complete hud if the pin value is equal to val
+        # hides the complete hud if the pin/expression value is equal to val
         def hide_all(self, pin, val=True):
-            self.hide_alls += [[pin, val]]
+            prefix_cache = _capture_caller_prefixes()
+            self.hide_alls += [[_compile_hud_val(pin, prefix_cache), val]]
 
         # changes the hud color and transparency
         def set_hud_rgba(self, r, g, b, a):
@@ -1435,16 +1512,19 @@ class Hud(object):
             # check if hud should be hidden
             hide_hud_requested = False
             for a in self.hide_alls:
-                if hal.get_value(a[0]) == a[1]:
+                cur_val = a[0]() if callable(a[0]) else hal.get_value(a[0])
+                if cur_val == a[1]:
                     hide_hud_requested = True
             if not self.hide_hud and not hide_hud_requested:
                 # create list of all line tags to be shown
                 for b in self.show_tags:
                     tag = None
                     if b[1] == None: # _show_tags_in_pin
-                        tag = int(hal.get_value(b[0]) + b[2])
+                        raw_val = b[0]() if callable(b[0]) else hal.get_value(b[0])
+                        tag = int(raw_val + b[2])
                     else: # _show_tag_if_same
-                        if  hal.get_value(b[1]) == b[2]:
+                        cur_val = b[1]() if callable(b[1]) else hal.get_value(b[1])
+                        if cur_val == b[2]:
                             tag = b[0]
                     if not isinstance(tag, list):
                         tag = [tag]
@@ -1456,9 +1536,10 @@ class Hud(object):
                         c[2] = [c[2]]
                     if any(item in c[2] for item in show_list):
                         if c[1] == None: # _txt
-                            messages += [c[0]]
+                            messages += [c[0]() if callable(c[0]) else c[0]]
                         else: # _pin
-                            messages += [c[0].format(hal.get_value(c[1]))]
+                            val = c[1]() if callable(c[1]) else hal.get_value(c[1])
+                            messages += [c[0].format(val)]
                 drawtext = self.strs + messages
 
                 # draw head-up-display

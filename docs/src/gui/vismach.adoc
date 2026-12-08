@@ -297,6 +297,7 @@ head = Translate([head],c,"Z",0,0,0.1)
 # base
 base = AsciiSTL(filename="./base.stl")
 base = Color([0.5,0.5,0.5,1],[base])
+
 # mount head on it
 base = Collection([head, base])
 ----
@@ -343,8 +344,14 @@ model = Collection([base, saddle, head, carousel])
   3-element `[x, y, z]` list containing static numbers, `"prefix.attr"`,
   or `"{prefix.attr}"` expressions.
 * `myhud = Hud()` +
-  Creates a heads-up display in the Vismach GUI to display such items as
-  axis positions.
+  Creates a heads-up display in the Vismach GUI to display text, HAL
+  pins, `linuxcnc.stat` values, and `{prefix.attr}` expressions.
+  `myhud.add_txt("Z: {{s.actual_position[2]} - {s.g5x_offset[2]}:.3f}")`
+  evaluates embedded expressions (including math and conditionals) with
+  optional format specifiers on each redraw, and `add_pin`,
+  `show_tag_if_same`, `show_tags_in_pin`, and `hide_all` accept both
+  legacy HAL pin names and `"prefix.attr"` / `"{prefix.attr}"`
+  expressions.
 * `tooltip = Capture()` +
   Think of this as an invisible part that needs to be attached to the
   tooltip to track the position and orientation of the tool coordinate system.
@@ -367,7 +374,6 @@ model = Collection([base, saddle, head, carousel])
    the original viewpoint and it is advisable to do as the default
    initial viewpoint is rather unhelpfully from immediately overhead.
 ** _size_ sets the extent of the volume visualized in the initial view.
-** _hud_ refers to a head-up display of axis positions.
 ** _function_ is an optional zero-argument callback executed on each
    periodic update cycle (after `linuxcnc.stat` polling and before
    redrawing), useful for computing derived values into a Python `dict`
