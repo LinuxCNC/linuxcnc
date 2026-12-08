@@ -210,6 +210,9 @@ typedef struct {
     // a process-data DoIt was issued since the port (re)started: until then
     // the data registers hold the setup exchange's bytes, not process data
     bool pd_ready;
+    // starts that failed in a row (a channel's bit in the data register
+    // after the start): retried, then the port stops in state 10
+    int start_fails;
 } hm2_sserial_instance_t;
 
 typedef struct {
