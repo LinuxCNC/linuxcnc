@@ -1289,24 +1289,44 @@ def refresh_preview_rotation(stat):
     # Rotation is baked into the geometry. Reparse the same input, including
     # the cached output of a filter, without reopening it in the controller.
     canon.preview_rotation = stat.rotation_xy
+    progress = None
+    updated = None
     try:
         c.task_plan_synch()
         if c.wait_complete() != linuxcnc.RCS_DONE:
             canon.preview_incomplete = True
             return
-        updated = AxisCanon(o, widgets.text, canon.linecount, DummyProgress(), arcdivision)
+        # Use the normal loading progress widget to hold off input and allow
+        # Escape to abort the new canon, not the previous preview.
+        progress = Progress(1, canon.linecount + 1)
+        updated = AxisCanon(o, widgets.text, canon.linecount, progress, arcdivision)
+        # load_preview installs the new canon before the parser pumps events.
+        root_window.bind_class(".info.progress", "<Escape>", cancel_open)
         result, seq = parse_program_preview(canon.preview_file, updated)
         if result > gcode.MIN_ERROR:
             updated.preview_incomplete = True
             notifications.add("error", _("Near line %(line)d: %(error)s") %
                               {"line": seq, "error": _(gcode.strerror(result))})
     except KeyboardInterrupt:
-        # load_preview already marks interrupted parses as incomplete.
-        pass
+        # load_preview marks interrupted parses as incomplete. Also cover an
+        # interruption before the new canon becomes the displayed preview.
+        o.canon.preview_incomplete = True
     except Exception as error:
         o.canon.preview_incomplete = True
         notifications.add("error", str(error))
-    o.redraw_soon()
+    finally:
+        if progress is not None:
+            # Like open_file_guts(), drain queued input while the progress
+            # widget still owns focus and the grab.
+            try:
+                root_window.update()
+            finally:
+                try:
+                    progress.done()
+                finally:
+                    if updated is not None:
+                        updated.progress = DummyProgress()
+        o.redraw_soon()
 
 
 loaded_file = None
