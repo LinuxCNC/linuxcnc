@@ -228,6 +228,7 @@ extern "C" {
 	double jerk;			/* jerk for traj */
     double ini_maxjerk;
     double vlimit_scale;        /* limitVel scale for this move, 0 no limit */
+    double warp[3];             /* a line run by the angle of a swing: from and to, and how far its progress is stretched, 0 for a plain line */
     int planner_type;	/* planner type: 0 = trapezoidal, 1 = S-curve */
     double scurve_peak_scale;	/* S-curve rest-to-rest peak scale (0.5=faithful..1.0=full) */
 	double backlash;	/* amount of backlash */

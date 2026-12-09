@@ -326,6 +326,10 @@ int joint_is_lockable(int joint_num);
  * from emcmotController() to apply a latched planner-type switch once motion is idle. */
 extern void emcmotApplyPendingPlannerType(void);
 
+/* defined in command.c: start a queued joint interpolated move from the
+   joints held, before it runs */
+extern void emcmotJointLineResync(void);
+
 /* joint flags */
 
 #define GET_JOINT_ENABLE_FLAG(joint) ((joint)->flag & EMCMOT_JOINT_ENABLE_BIT ? 1 : 0)

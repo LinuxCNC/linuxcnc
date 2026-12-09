@@ -371,7 +371,7 @@ extern int emcTrajResume();
 extern int emcTrajDelay(double delay);
 extern int emcTrajLinearMove(const EmcPose& end, int type, double vel,
                              double ini_maxvel, double acc, double ini_maxjerk,
-                             double vlimit_scale, int indexer_jnum);
+                             double vlimit_scale, const double *warp, int indexer_jnum);
 extern int emcTrajJointMove(const EmcPose& end, const double *joints, int have_joints, double seconds,
                             int path_type, const EmcPose& path_start, const EmcPose& path_end,
                             double path_length, double vel, double acc);

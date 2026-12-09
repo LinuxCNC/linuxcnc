@@ -140,6 +140,7 @@ typedef struct {
     EmcPose path_end;
     double now[EMCMOT_MAX_JOINTS];
     int now_valid;
+    double seconds;     // the time a feed asked for, 0 for none
 } PmJointLine;
 
 typedef struct {
@@ -148,6 +149,11 @@ typedef struct {
     double target;          // actual segment length
     double progress;        // where are we in the segment?  0..target
     double nominal_length;
+    // a line run by the angle of a swing beside a pole: along it the
+    // fraction is tan of an angle that goes evenly from warp_from to
+    // warp_to with progress, and target is the line's length times
+    // warp_stretch; 0 for a line run evenly
+    double warp_from, warp_to, warp_stretch;
 
     //Velocity
     double reqvel;          // vel requested by F word, calc'd by task

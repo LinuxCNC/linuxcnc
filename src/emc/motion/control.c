@@ -1700,6 +1700,7 @@ static void get_pos_cmds(long period)
 	    /* they're empty, pull next point(s) off Cartesian planner */
 	    /* run coordinated trajectory planning cycle */
 
+	    emcmotJointLineResync();
 	    tpRunCycle(&emcmotInternal->coord_tp, period);
 
             if (emcmotStatus->syncOverrunSpindle) {
@@ -1773,8 +1774,10 @@ static void get_pos_cmds(long period)
 	    if (joint_end_fresh) {
 		EmcPose at = emcmotStatus->carte_pos_cmd;
 		joint_hold_valid = 0;
+		/* the segment ends on the pose its joints were solved for,
+		   which their forward places within canon's rounding */
 		if (kinematicsForward(positions, &at, &fflags, &iflags) == 0
-		    && same_carte_pos(&at, &emcmotStatus->carte_pos_cmd)) {
+		    && carte_pos_within(&at, &emcmotStatus->carte_pos_cmd, 1e-6)) {
 		    for (joint_num = 0; joint_num < EMCMOT_MAX_JOINTS; joint_num++) {
 			joint_hold[joint_num] = positions[joint_num];
 		    }

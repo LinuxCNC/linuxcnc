@@ -37,6 +37,9 @@ struct SegmentCapLimits {
 /* The most a segment was sampled at. */
 #define SEGMENT_CAP_MAX_SAMPLES 129
 
+/* The most places a segment is cut at. */
+#define SEGMENT_CAP_MAX_CUTS 64
+
 /* What the joints allow along the segment: the fastest the path parameter
    may advance, and the hardest it may accelerate, per second. */
 struct SegmentCap {
@@ -51,6 +54,19 @@ struct SegmentCap {
     int travel_side;    /* 1 past its MAX_LIMIT, -1 past its MIN_LIMIT */
     double travel_at;   /* the fraction of the segment it is found at */
     double travel_pos;  /* where the joint is there */
+    int cuts;           /* where the cap changes along the segment it is worth cutting: */
+    double cut_at[SEGMENT_CAP_MAX_CUTS];    /* the fractions, in order; each piece runs at its own cap */
+    int warp;           /* a joint swings beside a pole, as the arctangent of the parameter: */
+    double warp_at;     /* the fraction at the middle of the swing, */
+    double warp_width;  /* the fraction from there to where it turns half as fast, */
+    double warp_from;   /* the angles of that arctangent the segment is worth reading by between, */
+    double warp_to;
+    double warp_match;  /* the one at which the path is as fast by the angle as along the segment, */
+    double warp_lo;     /* and the fractions the stretch starts and ends at, 0 and 1 where the segment does */
+    double warp_hi;
+    int jump;           /* some joint jumps between two points too close to tell apart */
+    double jump_at;     /* the fraction just before the first jump */
+    double jump_joints[KINEMATICS_USER_MAX_JOINTS]; /* the joints there, the jumping ones from just after it */
 };
 
 /* The pose at a fraction of the segment, 0 the start and 1 the end, in
@@ -83,6 +99,33 @@ typedef void (*SegmentPoseFn)(double fraction, EmcPose *pose, void *arg);
    its rates allow, as where the inverse changes branch: past those the
    segment is not known well enough to be refused.
 
+   Where a joint moves between two samples further than their rates
+   account for, the inverse is read between them again, until the rates do:
+   a swing too narrow for the samples, as beside a pole, where a rotary
+   turns a long way for a short stretch of path.  Between two points too
+   close to tell apart it is a jump, and the joint has to make it with the
+   path standing still: the cap is what covering it in that stretch takes,
+   and the first jump is reported with the joints on its far side, which
+   at a pole place the same pose.
+
+   Given free_vel, the velocity the segment would run at with no cap, it
+   is to be cut: where the caps the points set differ below it, the
+   inverse is read between
+   them until neighbours are within a factor of each other, and the places
+   to cut the segment are reported: each piece then holds points whose
+   caps are close, and runs at its own, so that the segment is only as
+   slow at each place as the joints make it there.  Beside a pole even
+   that is slow: the joint's acceleration is the path's times its rate
+   and the square of the path's velocity times how the rate changes, which
+   cancel in a move run evenly but add when it is paused, and the caps
+   have to allow for the sum.  The joint turns there as the arctangent of
+   the parameter, and the stretch read by that angle, pose_at given the
+   fraction at the angle's share, has the joint turning evenly: its own
+   limits cap it and little else.  The middle, the width and the angles
+   worth reading it between are reported: either side of the middle
+   alike, or from where the segment starts or to where it ends, beside
+   the pole.
+
    length is the segment's extent in the path parameter, in the units the
    caps come back in.  joints seeds the inverse at the start and comes back
    holding the joints at the end, so the next segment starts on the same
@@ -90,7 +133,7 @@ typedef void (*SegmentPoseFn)(double fraction, EmcPose *pose, void *arg);
    the caps then NONE and no joint found leaving its travel. */
 int segmentCap(KinematicsUserContext *ctx, const SegmentCapLimits *lim,
                double length, int samples, SegmentPoseFn pose_at, void *arg,
-               double *joints, SegmentCap *out);
+               double *joints, SegmentCap *out, double free_vel = SEGMENT_CAP_NONE);
 
 /* A line between two poses, every axis interpolated, for segmentLinePose. */
 struct SegmentLine {

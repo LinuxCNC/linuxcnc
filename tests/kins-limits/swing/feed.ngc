@@ -1,0 +1,6 @@
+(the head onto its pole from B-20 C90, C turning as it goes, then a joint)
+(move at a feed queued behind it: 2 s by G93)
+G0 B0.2 C0
+G93 G53.7 G1 J3=10 J4=90 F30
+G94
+M2

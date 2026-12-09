@@ -484,6 +484,31 @@ int tcGetEndpoint(TC_STRUCT const * const tc, EmcPose * const out) {
     return 0;
 }
 
+/* how far along its line a linear segment is at a progress, 0 to 1 */
+double tcLineFraction(TC_STRUCT const * const tc, double progress)
+{
+    double share = progress / tc->target;
+    double from, to;
+
+    if (tc->warp_stretch <= 0.0) { return share; }
+    from = tan(tc->warp_from);
+    to = tan(tc->warp_to);
+    return (tan(tc->warp_from + share * (tc->warp_to - tc->warp_from)) - from) / (to - from);
+}
+
+/* and how fast that goes with its share of progress there: 1 on a line
+   run evenly */
+double tcLineRate(TC_STRUCT const * const tc, double progress)
+{
+    double at, from, to;
+
+    if (tc->warp_stretch <= 0.0) { return 1.0; }
+    at = tan(tc->warp_from + progress / tc->target * (tc->warp_to - tc->warp_from));
+    from = tan(tc->warp_from);
+    to = tan(tc->warp_to);
+    return (tc->warp_to - tc->warp_from) * (1.0 + at * at) / (to - from);
+}
+
 int tcGetPosReal(TC_STRUCT const * const tc, int of_point, EmcPose * const pos)
 {
     PmCartesian xyz;
@@ -519,17 +544,19 @@ int tcGetPosReal(TC_STRUCT const * const tc, int of_point, EmcPose * const pos)
             abc = tc->coords.rigidtap.abc;
             uvw = tc->coords.rigidtap.uvw;
             break;
-        case TC_LINEAR:
+        case TC_LINEAR: {
+            double fraction = tcLineFraction(tc, progress);
             pmCartLinePoint(&tc->coords.line.xyz,
-                    progress * tc->coords.line.xyz.tmag / tc->target,
+                    fraction * tc->coords.line.xyz.tmag,
                     &xyz);
             pmCartLinePoint(&tc->coords.line.uvw,
-                    progress * tc->coords.line.uvw.tmag / tc->target,
+                    fraction * tc->coords.line.uvw.tmag,
                     &uvw);
             pmCartLinePoint(&tc->coords.line.abc,
-                    progress * tc->coords.line.abc.tmag / tc->target,
+                    fraction * tc->coords.line.abc.tmag,
                     &abc);
             break;
+        }
         case TC_CIRCULAR:
             res_fit = pmCircleAngleFromProgress(&tc->coords.circle.xyz,
                     &tc->coords.circle.fit,
@@ -556,7 +583,7 @@ int tcGetPosReal(TC_STRUCT const * const tc, int of_point, EmcPose * const pos)
             // for the status fields, and the servo thread reports the
             // real position from the forward kinematics
             const PmJointLine *jl = &tc->coords.joint;
-            double f = (tc->target > 0.0) ? progress / tc->target : 0.0;
+            double f = (tc->target > 0.0) ? progress / tc->target : 1.0;
             EmcPose d;
 
             emcPoseSub(&jl->world_end, &jl->world_start, &d);

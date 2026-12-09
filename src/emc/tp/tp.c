@@ -336,8 +336,8 @@ STATIC int tcLinesCollinear(TC_STRUCT const * const prev_tc, TC_STRUCT const * c
     }
     for (n = 0; n < 3; n++) {
         PmCartesian ra, rb, d;
-        pmCartScalMult(&a[n]->uVec, a[n]->tmag / prev_tc->target, &ra);
-        pmCartScalMult(&b[n]->uVec, b[n]->tmag / tc->target, &rb);
+        pmCartScalMult(&a[n]->uVec, a[n]->tmag * tcLineRate(prev_tc, prev_tc->target) / prev_tc->target, &ra);
+        pmCartScalMult(&b[n]->uVec, b[n]->tmag * tcLineRate(tc, 0.0) / tc->target, &rb);
         pmCartCartSub(&rb, &ra, &d);
         off = fmax(off, pmCartAbsMax(&d));
         most = fmax(most, fmax(pmCartAbsMax(&ra), pmCartAbsMax(&rb)));
@@ -1626,6 +1626,15 @@ STATIC int tpRunOn(TC_STRUCT * const prev_tc, TC_STRUCT * const tc)
     return 1;
 }
 
+/* a line run by the angle of a swing blends with nothing: it stops at
+   whatever it does not run on from or into */
+STATIC void tpStopAtWarp(TC_STRUCT * const prev_tc, TC_STRUCT * const tc)
+{
+    if (prev_tc && (prev_tc->warp_stretch > 0.0 || tc->warp_stretch > 0.0)) {
+        tcSetTermCond(prev_tc, tc, TC_TERM_COND_STOP);
+    }
+}
+
 STATIC int handleModeChange(TC_STRUCT * const prev_tc, TC_STRUCT * const tc)
 {
     if (!tc || !prev_tc) {
@@ -1725,6 +1734,7 @@ int tpAddRigidTap(TP_STRUCT * const tp,
     TC_STRUCT *prev_tc;
     //Assume non-zero error code is failure
     prev_tc = tcqLast(&tp->queue);
+    tpStopAtWarp(prev_tc, &tc);
     tcFinalizeLength(prev_tc);
     tcFlagEarlyStop(prev_tc, &tc);
     int retval = tpAddSegmentToQueue(tp, &tc, true);
@@ -2178,6 +2188,26 @@ tc_blend_type_t tpHandleBlendArc(TP_STRUCT * const tp, TC_STRUCT * const tc) {
     return blend_used;
 }
 
+/* it runs in joint units: the max velocity slider caps the tool as canon
+   measures a straight move, along the chord between the ends: X Y Z, else
+   U V W, and not at all when only the rotaries move */
+STATIC void tcJointChordScale(TC_STRUCT * const tc)
+{
+    const PmJointLine *jl = &tc->coords.joint;
+    double dx = jl->world_end.tran.x - jl->world_start.tran.x;
+    double dy = jl->world_end.tran.y - jl->world_start.tran.y;
+    double dz = jl->world_end.tran.z - jl->world_start.tran.z;
+    double du = jl->world_end.u - jl->world_start.u;
+    double dv = jl->world_end.v - jl->world_start.v;
+    double dw = jl->world_end.w - jl->world_start.w;
+    double chord = pmSqrt(dx * dx + dy * dy + dz * dz);
+
+    if (chord < TP_POS_EPSILON) {
+        chord = pmSqrt(du * du + dv * dv + dw * dw);
+    }
+    tc->vlimit_scale = chord < TP_POS_EPSILON ? 0.0 : tc->target / chord;
+}
+
 /**
  * Add a joint interpolated segment to the tc queue.
  *
@@ -2198,7 +2228,7 @@ int tpAddJointLine(TP_STRUCT * const tp, const double *start, const double *end,
         const EmcPose *path_start, const EmcPose *path_end, double path_length,
         int canon_motion_type,
         double vel, double ini_maxvel, double acc, double ini_maxjerk,
-        unsigned char enables, struct state_tag_t tag)
+        double seconds, unsigned char enables, struct state_tag_t tag)
 {
     TC_STRUCT tc = {0};
     PmJointLine *jl = &tc.coords.joint;
@@ -2237,27 +2267,16 @@ int tpAddJointLine(TP_STRUCT * const tp, const double *start, const double *end,
         jl->path_start = *path_start;
         jl->path_end = *path_end;
     }
+    jl->seconds = seconds;
 
     tc.target = path_type >= 0 ? path_length : pmSqrt(length);
-    if (tc.target < TP_POS_EPSILON) {
+    // with segments queued the start is the joints the queue is guessed to
+    // end on, and the machine can end on others: the segment is kept, and
+    // checked against the joints held before it runs
+    if (tc.target < TP_POS_EPSILON && !tcqLen(&tp->queue)) {
         return TP_ERR_ZERO_LENGTH;
     }
-    // it runs in joint units: the max velocity slider caps the tool as canon
-    // measures a straight move, along the chord between the ends: X Y Z,
-    // else U V W, and not at all when only the rotaries move
-    {
-        double dx = world_end.tran.x - jl->world_start.tran.x;
-        double dy = world_end.tran.y - jl->world_start.tran.y;
-        double dz = world_end.tran.z - jl->world_start.tran.z;
-        double du = world_end.u - jl->world_start.u;
-        double dv = world_end.v - jl->world_start.v;
-        double dw = world_end.w - jl->world_start.w;
-        double chord = pmSqrt(dx * dx + dy * dy + dz * dz);
-        if (chord < TP_POS_EPSILON) {
-            chord = pmSqrt(du * du + dv * dv + dw * dw);
-        }
-        tc.vlimit_scale = chord < TP_POS_EPSILON ? 0.0 : tc.target / chord;
-    }
+    tcJointChordScale(&tc);
     tc.nominal_length = tc.target;
     tcClampVelocityByLength(&tc);
     tc.indexer_jnum = -1;
@@ -2289,7 +2308,7 @@ int tpAddJointLine(TP_STRUCT * const tp, const double *start, const double *end,
 
 int tpAddLine(TP_STRUCT * const tp, EmcPose end, int canon_motion_type,
             double vel, double ini_maxvel, double acc, double ini_maxjerk,
-            double vlimit_scale, unsigned char enables,
+            double vlimit_scale, const double *warp, unsigned char enables,
             char atspeed, int indexer_jnum, struct state_tag_t tag)
 {
     if (tpErrorCheck(tp) < 0) {
@@ -2330,6 +2349,14 @@ int tpAddLine(TP_STRUCT * const tp, EmcPose end, int canon_motion_type,
         rtapi_print_msg(RTAPI_MSG_DBG,"failed to create line id %d, zero-length segment\n",tp->nextId);
         return TP_ERR_ZERO_LENGTH;
     }
+    // not on a spindle synchronized move, whose progress follows the spindle
+    if (warp && warp[2] > 0.0 && warp[1] > warp[0] && tc.synchronized == TC_SYNC_NONE
+            && warp[0] > -0.5 * PM_PI && warp[1] < 0.5 * PM_PI) {
+        tc.warp_from = warp[0];
+        tc.warp_to = warp[1];
+        tc.warp_stretch = warp[2];
+        tc.target *= warp[2];
+    }
     tc.nominal_length = tc.target;
     tcClampVelocityByLength(&tc);
 
@@ -2340,8 +2367,11 @@ int tpAddLine(TP_STRUCT * const tp, EmcPose end, int canon_motion_type,
     TC_STRUCT *prev_tc;
     prev_tc = tcqLast(&tp->queue);
     handleModeChange(prev_tc, &tc);
-    if (!tpRunOn(prev_tc, &tc) && emcmotConfig->arcBlendEnable) {
-        tpHandleBlendArc(tp, &tc);
+    if (!tpRunOn(prev_tc, &tc)) {
+        tpStopAtWarp(prev_tc, &tc);
+        if (emcmotConfig->arcBlendEnable){
+            tpHandleBlendArc(tp, &tc);
+        }
     }
     tcFinalizeLength(prev_tc);
     tcFlagEarlyStop(prev_tc, &tc);
@@ -2438,6 +2468,7 @@ int tpAddCircle(TP_STRUCT * const tp,
     prev_tc = tcqLast(&tp->queue);
 
     handleModeChange(prev_tc, &tc);
+    tpStopAtWarp(prev_tc, &tc);
     if (emcmotConfig->arcBlendEnable){
         tpHandleBlendArc(tp, &tc);
         findSpiralArcLengthFit(&tc.coords.circle.xyz, &tc.coords.circle.fit);
@@ -3503,6 +3534,11 @@ STATIC int tpUpdateMovementStatus(TP_STRUCT * const tp, TC_STRUCT const * const 
     tp->execId = tc->id;
     emcmotStatus->requested_vel = tc->reqvel;
     emcmotStatus->current_vel = tc->currentvel;
+    if (tc->motion_type == TC_LINEAR && tc->warp_stretch > 0.0) {
+        // along the line, not along its stretched progress
+        emcmotStatus->distance_to_go = (1.0 - tcLineFraction(tc, tc->progress)) * tc->target / tc->warp_stretch;
+        emcmotStatus->current_vel *= tcLineRate(tc, tc->progress) / tc->warp_stretch;
+    }
 
     // Output accurate S-curve motion state (for accurate jerk calculation)
     emcmotStatus->current_acc = tc->currentacc;
@@ -4942,6 +4978,75 @@ int tpGetQueueEndJoints(TP_STRUCT const * const tp, double * const joints)
     return 1;
 }
 
+/**
+ * A joint interpolated segment at the head of the queue that has not run:
+ * fills its start and end joints and the pose it was planned to start
+ * from, and returns the joint count; 0 for anything else.
+ */
+int tpPeekJointStart(TP_STRUCT const * const tp, double * const start,
+        double * const end, EmcPose * const world_start)
+{
+    TC_STRUCT const *tc;
+    const PmJointLine *jl;
+    int i;
+
+    if (!tp || !start || !end || !world_start || tp->aborting || tp->reverse_run) { return 0; }
+    tc = tcqItem((TC_QUEUE_STRUCT *)&tp->queue, 0);
+    // a finished segment kept for reverse run is inactive too; a line on
+    // another type starts where the interpreter solved it, and motion
+    // refused it at the queue if the joints did not give that
+    if (!tc || tc->active || tc->motion_type != TC_JOINT
+        || tc->coords.joint.path_type >= 0
+        || tc->progress != 0.0 || tc->currentvel != 0.0) {
+        return 0;
+    }
+    jl = &tc->coords.joint;
+    for (i = 0; i < jl->num_joints; i++) {
+        start[i] = jl->start[i];
+        end[i] = jl->end[i];
+    }
+    *world_start = jl->world_start;
+    return jl->num_joints;
+}
+
+/**
+ * Start the joint interpolated segment at the head of the queue from other
+ * joints, with rates for the new length.  It has not run and is entered
+ * from rest, so nothing before or after it changes.
+ */
+int tpRebaseJointStart(TP_STRUCT * const tp, const double *start,
+        EmcPose world_start, double vel, double ini_maxvel, double acc,
+        double ini_maxjerk)
+{
+    TC_STRUCT *tc;
+    PmJointLine *jl;
+    double length = 0.0;
+    int i;
+
+    if (!tp || !start) { return TP_ERR_MISSING_INPUT; }
+    tc = tcqItem(&tp->queue, 0);
+    if (!tc || tc->active || tc->motion_type != TC_JOINT || tp->reverse_run
+        || tc->coords.joint.path_type >= 0
+        || tc->progress != 0.0 || tc->currentvel != 0.0) {
+        return TP_ERR_FAIL;
+    }
+    jl = &tc->coords.joint;
+    for (i = 0; i < jl->num_joints; i++) {
+        jl->start[i] = start[i];
+        length += (jl->end[i] - start[i]) * (jl->end[i] - start[i]);
+    }
+    jl->world_start = world_start;
+    tc->target = pmSqrt(length);
+    tc->nominal_length = tc->target;
+    tc->progress = 0.0;
+    // a feed asked for a time: keep it, the limits still cap it
+    if (jl->seconds > 0.0 && tc->target / jl->seconds < vel) { vel = tc->target / jl->seconds; }
+    tcSetupMotion(tc, vel, ini_maxvel, acc, ini_maxjerk);
+    tcJointChordScale(tc);
+    tcClampVelocityByLength(tc);
+    return TP_ERR_OK;
+}
+
 int tpIsDone(TP_STRUCT * const tp)
 {
     if (0 == tp) {
@@ -5039,6 +5144,8 @@ EXPORT_SYMBOL(tpGetGoalPos);
 EXPORT_SYMBOL(tpGetJointPos);
 EXPORT_SYMBOL(tpGetJointPath);
 EXPORT_SYMBOL(tpSetJointPos);
+EXPORT_SYMBOL(tpPeekJointStart);
+EXPORT_SYMBOL(tpRebaseJointStart);
 EXPORT_SYMBOL(tpTakeJointEnd);
 EXPORT_SYMBOL(tpJointSegmentsQueued);
 EXPORT_SYMBOL(tpGetQueueEndJoints);

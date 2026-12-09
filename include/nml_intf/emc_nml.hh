@@ -569,6 +569,7 @@ class EMC_TRAJ_LINEAR_MOVE:public EMC_TRAJ_CMD_MSG {
         acc(0.0),
         ini_maxjerk(0.0),
         vlimit_scale(1.0),
+        warp{},
         feed_mode(0),
         indexer_jnum(0)
     {};
@@ -582,6 +583,7 @@ class EMC_TRAJ_LINEAR_MOVE:public EMC_TRAJ_CMD_MSG {
     EmcPose end;		// end point
     double vel, ini_maxvel, acc, ini_maxjerk;
     double vlimit_scale;        // see emcmot_command_t
+    double warp[3];             // see emcmot_command_t
     int feed_mode;
     int indexer_jnum;
 };

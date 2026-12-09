@@ -36,6 +36,8 @@ int tcRemoveKinkProperties(TC_STRUCT *prev_tc, TC_STRUCT *tc);
 int tcGetEndpoint(TC_STRUCT const * const tc, EmcPose * const out);
 int tcGetStartpoint(TC_STRUCT const * const tc, EmcPose * const out);
 int tcGetPos(TC_STRUCT const * const tc,  EmcPose * const out);
+double tcLineFraction(TC_STRUCT const * const tc, double progress);
+double tcLineRate(TC_STRUCT const * const tc, double progress);
 int tcGetPosReal(TC_STRUCT const * const tc, int of_endpoint,  EmcPose * const out);
 int tcGetJointPos(TC_STRUCT const * const tc, double * const joints);
 int tcGetJointPath(TC_STRUCT const * const tc, EmcPose * const pose);

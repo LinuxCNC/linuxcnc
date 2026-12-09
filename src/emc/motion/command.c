@@ -200,6 +200,112 @@ static int queue_end_joints(double *joints_out)
     return 0;
 }
 
+/* how far the forward of a joint move's joints may be from the pose they
+   were solved for and still place it, as canon checks them */
+#define JOINT_POSE_SNAP 1e-6
+
+static int poses_within(const EmcPose *a, const EmcPose *b, double tol)
+{
+    return fabs(a->tran.x - b->tran.x) <= tol && fabs(a->tran.y - b->tran.y) <= tol
+	&& fabs(a->tran.z - b->tran.z) <= tol && fabs(a->a - b->a) <= tol
+	&& fabs(a->b - b->b) <= tol && fabs(a->c - b->c) <= tol
+	&& fabs(a->u - b->u) <= tol && fabs(a->v - b->v) <= tol && fabs(a->w - b->w) <= tol;
+}
+
+/* The rates of a joint interpolated move: the endpoint must be inside the
+   joint limits, and every joint that moves needs limits to move within; the
+   length is the joint space distance, or path_length for a line on another
+   type, and each joint's limits are scaled onto it so that the slowest
+   joint sets the pace.  Returns 0, or -1 after
+   reporting why not. */
+static int joint_line_rates(const double *start, const double *target, int id, double path_length,
+                            double *length, double *vmax, double *amax, double *jmax)
+{
+    int j, bad = 0, moving = 0, jerk_limited = 0;
+    double len = 0.0;
+
+    *vmax = *amax = *jmax = 0.0;
+    for (j = 0; j < NO_OF_KINS_JOINTS; j++) {
+	double d = target[j] - start[j];
+	emcmot_joint_t *joint = &joints[j];
+	if (!GET_JOINT_ACTIVE_FLAG(joint)) { continue; }
+	if (!isfinite(target[j])) {
+	    reportError(_("joint interpolated move on line %d gave non-finite joint location on joint %d"), id, j);
+	    bad = 1;
+	} else if (target[j] > joint->max_pos_limit || target[j] < joint->min_pos_limit) {
+	    reportError(_("joint interpolated move on line %d would exceed joint %d's limit"), id, j);
+	    bad = 1;
+	}
+	len += d * d;
+    }
+    len = path_length > 0.0 ? path_length : sqrt(len);
+    for (j = 0; j < NO_OF_KINS_JOINTS && !bad; j++) {
+	double d = fabs(target[j] - start[j]);
+	emcmot_joint_t *joint = &joints[j];
+	if (!GET_JOINT_ACTIVE_FLAG(joint) || d < TP_POS_EPSILON) { continue; }
+	if (joint->vel_limit <= 0.0 || joint->acc_limit <= 0.0) {
+	    reportError(_("joint interpolated move on line %d: joint %d has no velocity or acceleration limit"), id, j);
+	    bad = 1;
+	    break;
+	}
+	if (!moving || joint->vel_limit * len / d < *vmax) { *vmax = joint->vel_limit * len / d; }
+	if (!moving || joint->acc_limit * len / d < *amax) { *amax = joint->acc_limit * len / d; }
+	if (joint->jerk_limit > 0.0) {
+	    if (!jerk_limited || joint->jerk_limit * len / d < *jmax) { *jmax = joint->jerk_limit * len / d; }
+	    jerk_limited = 1;
+	}
+	moving = 1;
+    }
+    /* nothing moves: any rate finishes it */
+    if (!moving) { *vmax = *amax = 1.0; }
+    *length = len;
+    return bad ? -1 : 0;
+}
+
+/* A joint interpolated move queued behind others was planned from the
+   joints the queue was guessed to end on, the inverse at the last endpoint
+   seeded from the one before.  The servo seeds every point from the last
+   and can end on another solution of the same pose (beside a pole), so
+   before the move runs its start is checked against the joints held and
+   replanned from them; a different pose there is refused.  The move is
+   entered from rest, so the replan changes nothing else. */
+#define JOINT_RESYNC_HAIR 1e-9
+
+void emcmotJointLineResync(void)
+{
+    double start[EMCMOT_MAX_JOINTS], target[EMCMOT_MAX_JOINTS], held[EMCMOT_MAX_JOINTS];
+    double length, vmax, amax, jmax, worst = 0.0;
+    KINEMATICS_FORWARD_FLAGS ff = 0;
+    KINEMATICS_INVERSE_FLAGS ifl = 0;
+    EmcPose planned, now;
+    int n, j;
+
+    n = tpPeekJointStart(&emcmotInternal->coord_tp, start, target, &planned);
+    if (n <= 0) { return; }
+    for (j = 0; j < n; j++) {
+	held[j] = joints[j].coarse_pos;
+	worst = fmax(worst, fabs(held[j] - start[j]));
+    }
+    if (worst < JOINT_RESYNC_HAIR) { return; }
+    now = planned;
+    /* a forward that cannot answer here, as an iterating one may at a
+       singularity, leaves the move as planned */
+    if (kinematicsForward(held, &now, &ff, &ifl) != 0) { return; }
+    if (!poses_within(&now, &planned, JOINT_POSE_SNAP)) {
+	reportError(_("joint interpolated move: the joints held do not place the pose it was planned from"));
+	tpAbort(&emcmotInternal->coord_tp);
+	SET_MOTION_ERROR_FLAG(1);
+	return;
+    }
+    if (joint_line_rates(held, target, emcmotStatus->id, 0.0, &length, &vmax, &amax, &jmax) != 0
+	|| tpRebaseJointStart(&emcmotInternal->coord_tp, held, planned, vmax, vmax, amax, jmax) != 0) {
+	tpAbort(&emcmotInternal->coord_tp);
+	SET_MOTION_ERROR_FLAG(1);
+	return;
+    }
+    rtapi_print_msg(RTAPI_MSG_DBG, "joint interpolated move replanned from the joints held, %g off\n", worst);
+}
+
 /* limits_ok() returns 1 if none of the hard limits are set,
    0 if any are set. Called on a linear and circular move. */
 STATIC int limits_ok(void)
@@ -1141,6 +1247,7 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 					emcmotCommand->acc,
 					emcmotCommand->ini_maxjerk,
                                         emcmotCommand->vlimit_scale,
+                                        emcmotCommand->warp,
 					emcmotStatus->enables_new,
 					issue_atspeed,
 					emcmotCommand->turn,
@@ -1181,7 +1288,7 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 	    EmcPose path_start, path_end;
 	    double length = 0.0, vmax = 0.0, amax = 0.0, jmax = 0.0;
 	    const int path = emcmotCommand->path_type;
-	    int moving = 0, jerk_limited = 0, bad = 0, axis_num;
+	    int bad = 0, axis_num;
 
 	    rtapi_print_msg(RTAPI_MSG_DBG, "SET_JOINT_LINE");
 	    if (!GET_MOTION_COORD_FLAG() || !GET_MOTION_ENABLE_FLAG()) {
@@ -1247,6 +1354,10 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 		    SET_MOTION_ERROR_FLAG(1);
 		    break;
 		}
+		/* the joints were solved for the pose sent: the move ends on
+		   it, not on the forward's rounding of it, or a rotary move
+		   after it under TCP would carry that rounding as its length */
+		if (poses_within(&end, &emcmotCommand->pos, JOINT_POSE_SNAP)) { end = emcmotCommand->pos; }
 		/* the joints named still have to keep the machine frame in the box */
 		if (!box_ok(target, &end, emcmotCommand->id, "Joint interpolated")) {
 		    reportError(_("invalid params in joint interpolated move"));
@@ -1289,47 +1400,10 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 		break;
 	    }
 
-	    /* the endpoint must be inside the joint limits, and every joint
-	       that moves needs limits to move within; the segment length is
-	       the joint space distance and each joint's limits are scaled
-	       onto it so that the slowest joint sets the pace.  A line on
-	       another type is as long as canon measured it, and a joint has
-	       at least its own distance to go over that length */
-	    for (joint_num = 0; joint_num < NO_OF_KINS_JOINTS; joint_num++) {
-		double d = target[joint_num] - start[joint_num];
-		joint = &joints[joint_num];
-		if (!GET_JOINT_ACTIVE_FLAG(joint)) { continue; }
-		if (!isfinite(target[joint_num])) {
-		    reportError(_("joint interpolated move on line %d gave non-finite joint location on joint %d"),
-				emcmotCommand->id, joint_num);
-		    bad = 1;
-		} else if (target[joint_num] > joint->max_pos_limit || target[joint_num] < joint->min_pos_limit) {
-		    reportError(_("joint interpolated move on line %d would exceed joint %d's limit"),
-				emcmotCommand->id, joint_num);
-		    bad = 1;
-		}
-		length += d * d;
-	    }
-	    length = path >= 0 ? emcmotCommand->path_length : sqrt(length);
-	    for (joint_num = 0; joint_num < NO_OF_KINS_JOINTS && !bad; joint_num++) {
-		double d = fabs(target[joint_num] - start[joint_num]);
-		joint = &joints[joint_num];
-		if (!GET_JOINT_ACTIVE_FLAG(joint) || d < TP_POS_EPSILON) { continue; }
-		if (joint->vel_limit <= 0.0 || joint->acc_limit <= 0.0) {
-		    reportError(_("joint interpolated move on line %d: joint %d has no velocity or acceleration limit"),
-				emcmotCommand->id, joint_num);
-		    bad = 1;
-		    break;
-		}
-		if (!moving || joint->vel_limit * length / d < vmax) { vmax = joint->vel_limit * length / d; }
-		if (!moving || joint->acc_limit * length / d < amax) { amax = joint->acc_limit * length / d; }
-		if (joint->jerk_limit > 0.0) {
-		    if (!jerk_limited || joint->jerk_limit * length / d < jmax) { jmax = joint->jerk_limit * length / d; }
-		    jerk_limited = 1;
-		}
-		moving = 1;
-	    }
-	    if (bad) {
+	    /* a line on another type is as long as canon measured it, and a
+	       joint has at least its own distance to go over that length */
+	    if (joint_line_rates(start, target, emcmotCommand->id, path >= 0 ? emcmotCommand->path_length : 0.0,
+				 &length, &vmax, &amax, &jmax) != 0) {
 		emcmotStatus->commandStatus = EMCMOT_COMMAND_INVALID_PARAMS;
 		tpAbort(&emcmotInternal->coord_tp);
 		SET_MOTION_ERROR_FLAG(1);
@@ -1339,10 +1413,10 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 	    /* and canon's caps for the line, which sampled what the joints
 	       do along it on that type */
 	    if (path >= 0) {
-		if (emcmotCommand->vel > 0.0 && (!moving || emcmotCommand->vel < vmax)) {
+		if (emcmotCommand->vel > 0.0 && emcmotCommand->vel < vmax) {
 		    vmax = emcmotCommand->vel;
 		}
-		if (emcmotCommand->acc > 0.0 && (!moving || emcmotCommand->acc < amax)) {
+		if (emcmotCommand->acc > 0.0 && emcmotCommand->acc < amax) {
 		    amax = emcmotCommand->acc;
 		}
 	    }
@@ -1358,6 +1432,7 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 					      path, &path_start, &path_end, length,
 					      emcmotCommand->motion_type,
 					      vreq, vmax, amax, jmax,
+					      emcmotCommand->joint_seconds,
 					      emcmotStatus->enables_new,
 					      emcmotCommand->tag);
 	    if (res_addjoint < 0) {
@@ -1879,6 +1954,7 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 				emcmotCommand->acc,
 				emcmotCommand->ini_maxjerk,
                                 emcmotCommand->vlimit_scale,
+                                NULL,
 				emcmotStatus->enables_new,
 				issue_atspeed,
 				-1,
