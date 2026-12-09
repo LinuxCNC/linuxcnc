@@ -317,6 +317,34 @@ STATIC inline double tpGetMaxTargetVel(TP_STRUCT const * const tp, TC_STRUCT con
 }
 
 
+/* whether two lines are one line cut in two: every axis moves as far per
+   unit of progress where the one ends as where the other starts, the
+   rotaries among them, so that no axis changes speed where the one runs
+   on into the other */
+STATIC int tcLinesCollinear(TC_STRUCT const * const prev_tc, TC_STRUCT const * const tc)
+{
+    const double COLLINEAR_EPSILON = 1e-6;
+    const PmCartLine *a[3] = {&prev_tc->coords.line.xyz, &prev_tc->coords.line.abc, &prev_tc->coords.line.uvw};
+    const PmCartLine *b[3] = {&tc->coords.line.xyz, &tc->coords.line.abc, &tc->coords.line.uvw};
+    double off = 0.0, most = 0.0;
+    int n;
+
+    if (prev_tc->motion_type != TC_LINEAR || tc->motion_type != TC_LINEAR
+            || prev_tc->indexer_jnum != -1 || tc->indexer_jnum != -1
+            || prev_tc->target < TP_POS_EPSILON || tc->target < TP_POS_EPSILON) {
+        return 0;
+    }
+    for (n = 0; n < 3; n++) {
+        PmCartesian ra, rb, d;
+        pmCartScalMult(&a[n]->uVec, a[n]->tmag / prev_tc->target, &ra);
+        pmCartScalMult(&b[n]->uVec, b[n]->tmag / tc->target, &rb);
+        pmCartCartSub(&rb, &ra, &d);
+        off = fmax(off, pmCartAbsMax(&d));
+        most = fmax(most, fmax(pmCartAbsMax(&ra), pmCartAbsMax(&rb)));
+    }
+    return off <= COLLINEAR_EPSILON * most;
+}
+
 /**
  * Get final velocity for a tc based on the trajectory planner state.
  * This function factors in the feed override and TC limits. It clamps the
@@ -1583,6 +1611,21 @@ STATIC inline int tpAddSegmentToQueue(TP_STRUCT * const tp, TC_STRUCT * const tc
     return TP_ERR_OK;
 }
 
+/* one line in pieces runs on through them, whatever axes it moves and
+   whether or not corners are blended with arcs: true where the new piece
+   is set to run on from the one before */
+STATIC int tpRunOn(TC_STRUCT * const prev_tc, TC_STRUCT * const tc)
+{
+    if (!prev_tc || emcmotConfig->arcBlendOptDepth < 2 || prev_tc->term_cond == TC_TERM_COND_STOP
+            || prev_tc->progress > prev_tc->target / 2.0 || !tcLinesCollinear(prev_tc, tc)) {
+        return 0;
+    }
+    tcSetTermCond(prev_tc, tc, TC_TERM_COND_TANGENT);
+    tcSetKinkProperties(prev_tc, tc, fmin(tcGetMaxTargetVel(prev_tc, getMaxFeedScale(prev_tc)),
+                tcGetMaxTargetVel(tc, getMaxFeedScale(tc))), 0.0);
+    return 1;
+}
+
 STATIC int handleModeChange(TC_STRUCT * const prev_tc, TC_STRUCT * const tc)
 {
     if (!tc || !prev_tc) {
@@ -2297,7 +2340,7 @@ int tpAddLine(TP_STRUCT * const tp, EmcPose end, int canon_motion_type,
     TC_STRUCT *prev_tc;
     prev_tc = tcqLast(&tp->queue);
     handleModeChange(prev_tc, &tc);
-    if (emcmotConfig->arcBlendEnable){
+    if (!tpRunOn(prev_tc, &tc) && emcmotConfig->arcBlendEnable) {
         tpHandleBlendArc(tp, &tc);
     }
     tcFinalizeLength(prev_tc);
