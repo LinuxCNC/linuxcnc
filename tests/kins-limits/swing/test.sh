@@ -14,10 +14,12 @@ if [ -z "$SYSTEM_BUILD" ]; then
     sed -e 's/^MAX_LINEAR_ACCELERATION = .*$/&\nARC_BLEND_ENABLE = 0/' pole.ini > noblend.ini
     sed -e '/^\[JOINT_4\]$/,/^\[JOINT_5\]$/{s/^MIN_LIMIT = .*$/MIN_LIMIT = -200/;s/^MAX_LIMIT = .*$/MAX_LIMIT = 200/}' \
         pole.ini > travel.ini
-    for ini in pole scurve noblend travel; do
+    # and steered through the pole where a pass is close enough to it
+    sed -e 's/^JOINTS = 6$/&\nPOLE_LIMIT = 0.005/' pole.ini > steer.ini
+    for ini in pole scurve noblend travel steer; do
         rm -f sim.var sim.var.bak samples.log
         echo "run $ini.ini"
         linuxcnc -r $ini.ini
     done
-    rm -f scurve.ini noblend.ini travel.ini
+    rm -f scurve.ini noblend.ini travel.ini steer.ini
 fi

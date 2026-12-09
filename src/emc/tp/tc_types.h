@@ -154,6 +154,13 @@ typedef struct {
     // warp_to with progress, and target is the line's length times
     // warp_stretch; 0 for a line run evenly
     double warp_from, warp_to, warp_stretch;
+    // a line steered through a pole: the steer_n joints in steer_joint go
+    // straight from steer_from to steer_to with the fraction, the tool
+    // points where the kinematics has them point it and the tip stays on
+    // the line; 0 for a line run on its pose
+    int steer_n;
+    int steer_joint[EMCMOT_STEER_JOINTS];
+    double steer_from[EMCMOT_STEER_JOINTS], steer_to[EMCMOT_STEER_JOINTS];
 
     //Velocity
     double reqvel;          // vel requested by F word, calc'd by task

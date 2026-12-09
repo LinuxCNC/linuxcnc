@@ -19,7 +19,9 @@ LEAN = ini.find("KINS", "KINEMATICS").split()[0] == "leankins"
 SCURVE = int(ini.find("TRAJ", "PLANNER_TYPE") or 0) == 1
 NOBLEND = (ini.find("TRAJ", "ARC_BLEND_ENABLE") or "1") == "0"
 TRAVEL = float(ini.find("JOINT_4", "MAX_LIMIT")) < 1000
-WHOLE = not (SCURVE or NOBLEND or TRAVEL)
+# and the run steered through the pole within [KINS] POLE_LIMIT
+STEER = float(ini.find("KINS", "POLE_LIMIT") or 0) > 0
+WHOLE = not (SCURVE or NOBLEND or TRAVEL or STEER)
 VEL = [float(ini.find("JOINT_%d" % j, "MAX_VELOCITY")) for j in range(JOINTS)]
 ACC = [float(ini.find("JOINT_%d" % j, "MAX_ACCELERATION")) for j in range(JOINTS)]
 
@@ -319,7 +321,75 @@ if LEAN and TRAVEL:
     expect_axes("G0 B-5.2 C-90", -5.2, -90.0)
     tip_held("G0 B-5.2 C-90")
 
-if LEAN and not TRAVEL:
+if LEAN and STEER:
+    # POLE_LIMIT 0.005 degrees.  Past the pole 0.0005 degrees to its side
+    # the move is steered through it: B and C go straight from joint to
+    # joint, C turning a hair, the tool within 0.0005 degrees of where the
+    # move points it, the tip on the line, and no swing to slow it
+    start = mdi("G0 B-20 C0.15")
+    s.poll()
+    tip = list(s.position[:3])
+    drain()
+    n0 = catch_up(start)
+    end = swing("G0 B20 C0.15", n0, quiet=True, within=0.35)
+    expect_axes("G0 B20 C0.15 steered", 20.0, 0.15)
+    tip_held("G0 B20 C0.15 steered")
+    turned = max(abs(p[4] - start[4]) for p, v in log_samples()[n0:])
+    print("joint C turned %.4f at most steered" % turned)
+    if turned > 0.01:
+        error("joint C turned %.4f through the steered pass" % turned)
+
+    # 0.0105 degrees beside it is past the limit: C swings as without one
+    start = mdi("G0 B-20 C3")
+    drain()
+    n0 = catch_up(start)
+    end = swing("G0 B20 C3", n0, quiet=True, within=1)
+    expect_axes("G0 B20 C3", 20.0, 3.0)
+    turned = max(abs(p[4] - start[4]) for p, v in log_samples()[n0:])
+    if turned < 90:
+        error("joint C turned %.4f at most past the limit, not half a turn" % turned)
+
+    # paused in the steered pass and resumed, and the same pass aborted
+    # next to the pole: the machine stops on the steered joints.  The move
+    # back from there passes the pole closer than canon's samples along it
+    # are apart, and is cut where it passes closest, so that C swings at
+    # its own limits rather than at once; each within the joints' limits
+    for stop in ("pause", "abort"):
+        start = mdi("G0 B-20 C0.15")
+        drain()
+        n0 = catch_up(start)
+        def stopped():
+            c.mode(linuxcnc.MODE_AUTO)
+            c.wait_complete(30)
+            c.program_open(os.path.abspath("steer.ngc"))
+            # the run is complete when the program is: not waited on here
+            c.auto(linuxcnc.AUTO_RUN, 0)
+            # joint B at the pole, or just past it, from either side
+            wait_for("B at the pole", lambda: s.joint_position[3] * start[3] <= 0
+                     or abs(s.joint_position[3]) < 0.05, 30)
+            if stop == "pause":
+                c.auto(linuxcnc.AUTO_PAUSE)
+                wait_for("the pause", lambda: s.paused and s.current_vel == 0)
+                c.auto(linuxcnc.AUTO_RESUME)
+                wait_for("steer.ngc to end", lambda: s.interp_state == linuxcnc.INTERP_IDLE, 30)
+            else:
+                c.abort()
+                wait_for("the abort", lambda: s.interp_state == linuxcnc.INTERP_IDLE and s.current_vel == 0)
+            c.mode(linuxcnc.MODE_MDI)
+            c.wait_complete(30)
+        end = swing("steer.ngc " + stop, n0, quiet=True, run=stopped)
+        print("stopped with joints B%.6f C%.6f" % (end[3], end[4]))
+        if stop == "abort" and abs(end[3]) > 1:
+            error("aborted with joint B at %.4f, not next to the pole" % end[3])
+        if stop == "pause":
+            expect_axes("steer.ngc paused", 20.0, 0.15)
+        elif abs(end[4] - start[4]) > 0.01:
+            error("aborted with joint C at %.4f, %.4f from where it started" % (end[4], end[4] - start[4]))
+        end = swing("G0 B-20 C0.15", catch_up(end), quiet=True, within=1)
+        expect_axes("G0 B-20 C0.15 after the " + stop, -20.0, 0.15)
+        tip_held("G0 B-20 C0.15 after the " + stop)
+
+if LEAN and not TRAVEL and not STEER:
     # past the pole 0.0005 degrees to its side: C swings half a turn over
     # a few ten thousandths of a degree, and no joint may go faster than
     # it can for it; the swing is run by C's angle, at C's own limits.

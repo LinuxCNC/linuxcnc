@@ -27,6 +27,9 @@
 // number of extra joints (NOT used in kinematics calculations):
 #define EMCMOT_MAX_EXTRAJOINTS EMCMOT_MAX_JOINTS
 
+// the joints a line steered through a pole of the kinematics runs straight
+#define EMCMOT_STEER_JOINTS 3
+
 /* number of axes defined by the interp */ //FIXME: shouldn't be here..
 #define EMCMOT_MAX_AXIS 9
 

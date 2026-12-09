@@ -1317,6 +1317,7 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
                                    emcTrajLinearMoveMsg->ini_maxvel, emcTrajLinearMoveMsg->acc, emcTrajLinearMoveMsg->ini_maxjerk,
                                    emcTrajLinearMoveMsg->vlimit_scale,
                                    emcTrajLinearMoveMsg->warp,
+                                   emcTrajLinearMoveMsg->steer,
                                    emcTrajLinearMoveMsg->indexer_jnum);
 	break;
     }

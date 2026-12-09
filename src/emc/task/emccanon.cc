@@ -951,7 +951,8 @@ static struct {
     char module[LINELEN];       // [KINS] KINEMATICS
     int joints;                 // [KINS] JOINTS
     const char *why;            // why there is no component
-} khal = { false, -1, {}, {}, 0, NULL };
+    double pole_limit;          // [KINS] POLE_LIMIT, degrees, 0 for none
+} khal = { false, -1, {}, {}, 0, NULL, 0.0 };
 
 static bool kins_hal(void)
 {
@@ -972,6 +973,7 @@ static bool kins_hal(void)
         khal.why = "the INI file gives no [KINS] JOINTS";
         return false;
     }
+    khal.pole_limit = ini.findRealV("POLE_LIMIT", "KINS", 0.0, 0.0, 90.0);
     snprintf(khal.module, sizeof(khal.module), "%s", module->c_str());
     snprintf(khal.name, sizeof(khal.name), "canon.%d", (int)getpid());
     khal.comp_id = hal_init(khal.name);
@@ -1308,6 +1310,59 @@ template <class M> static void kins_warp_msg(M &msg)
     msg.warp[2] = kins_warp.on ? kins_warp.stretch : 0.0;
 }
 
+// A move beside a pole steered through it ([KINS] POLE_LIMIT): its rotary
+// joints go straight from the ones it starts on to the ones the inverse
+// finds for its end from those, on the far side of the pole, the tool
+// points where they put it, and the tip stays on the line.
+static struct {
+    bool on;
+    int n;
+    int joint[EMCMOT_STEER_JOINTS];
+    double from[EMCMOT_STEER_JOINTS], to[EMCMOT_STEER_JOINTS];
+    double start[EMCMOT_MAX_JOINTS];    // all the joints at the start
+} kins_steer;
+
+static void kins_steer_joints(double f, const double *along, double *joints)
+{
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { joints[j] = along[j]; }
+    for (int i = 0; i < kins_steer.n; i++) {
+        joints[kins_steer.joint[i]] = kins_steer.from[i] + f * (kins_steer.to[i] - kins_steer.from[i]);
+    }
+}
+
+struct KinsSteerLine {
+    motion_planning::SegmentLine line;
+    KinematicsUserContext *ctx;
+};
+
+// the point of a steered move: the tip on the line, the tool where the
+// steered joints point it, as motion has it every servo cycle
+static void kins_steer_pose(double f, EmcPose *pose, void *arg)
+{
+    const KinsSteerLine *steer = (const KinsSteerLine *)arg;
+    double joints[EMCMOT_MAX_JOINTS];
+    EmcPose dir;
+
+    motion_planning::segmentLinePose(f, pose, (void *)&steer->line);
+    dir = *pose;
+    kins_steer_joints(f, kins_steer.start, joints);
+    if (kinematicsUserForward(steer->ctx, joints, &dir) == 0) {
+        pose->a = dir.a;
+        pose->b = dir.b;
+        pose->c = dir.c;
+    }
+}
+
+template <class M> static void kins_steer_msg(M &msg)
+{
+    for (int i = 0; i < EMCMOT_STEER_JOINTS; i++) {
+        const bool on = kins_steer.on && i < kins_steer.n;
+        msg.steer[i] = on ? kins_steer.joint[i] : -1;
+        msg.steer[EMCMOT_STEER_JOINTS + i] = on ? kins_steer.from[i] : 0.0;
+        msg.steer[2 * EMCMOT_STEER_JOINTS + i] = on ? kins_steer.to[i] : 0.0;
+    }
+}
+
 // the cap on a straight segment from canon.endPoint, in the machine's
 // units per second of the parameter getStraightVelocity() plans it with,
 // the length along the axes getStraightSpan() measures
@@ -1319,6 +1374,7 @@ static bool kins_straight_cap(double x, double y, double z,
     KinematicsUserContext *ctx;
     KinsWarpLine warp;
     motion_planning::SegmentLine &line = warp.line;
+    KinsSteerLine steer;
     double length, tmax = 0.0, free_vel = SEGMENT_CAP_NONE;
     int samples;
 
@@ -1355,7 +1411,13 @@ static bool kins_straight_cap(double x, double y, double z,
         if (feed > 0.0) { free_vel = fmin(free_vel, toExtVel(feed)); }
     }
     samples = kins_samples(&line.start, &line.end, 0.0);
-    if (kins_warp.on) {
+    if (kins_steer.on) {
+        steer.line = line;
+        steer.ctx = ctx;
+        kins.memo.capped = kins_cap(ctx, &line.start, &line.end, length, samples,
+                                    kins_steer_pose, &steer, &kins.memo.vel, &kins.memo.acc,
+                                    &kins.memo.travel, &kins.memo.cap, free_vel);
+    } else if (kins_warp.on) {
         // a sample every few degrees of the swing
         free_vel *= kins_warp.most;
         warp.from = kins_warp.from;
@@ -1632,6 +1694,107 @@ static bool kins_pole_near(const CANON_POSITION &to, double within, double *near
     return true;
 }
 
+// Steer a move that passes beside a pole through it, where [KINS]
+// POLE_LIMIT asks for it: the rotary joints go straight, so the one that
+// would swing round beside the pole hardly turns, and the move runs as
+// one line, stopping at both ends.  Only where the tool, all along the
+// move, points within POLE_LIMIT of where the move points it, and where
+// the kinematics solves the tip on the line with the steered joints as
+// they are; false, and nothing sent, where it is not.
+static const int KINS_STEER_SAMPLES = 64;
+
+static bool kins_steer_through(KinsStraightSend send, int line_number, const StateTag &tag,
+                               const CANON_POSITION &to, const motion_planning::SegmentCap &cap,
+                               double near_at)
+{
+    KinematicsUserContext *ctx;
+    motion_planning::SegmentLine line;
+    double start[EMCMOT_MAX_JOINTS], along[EMCMOT_MAX_JOINTS], end[EMCMOT_MAX_JOINTS];
+    int orient[2];
+    const double limit = khal.pole_limit * M_PI / 180.0;
+    std::vector<double> at;
+
+    if (limit <= 0.0 || canon.spindle[canon.spindle_num].synched) { return false; }
+    ctx = kins_here();
+    if (!ctx) { return false; }
+    line.start = to_ext_pose(canon.endPoint);
+    line.end = to_ext_pose(to);
+    kins_seed(ctx, &line.start);
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { start[j] = along[j] = kins.joints[j]; }
+    // the end as motion solves it from the start
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { end[j] = start[j]; }
+    for (int pass = 0; pass < 8; pass++) {
+        double prev[EMCMOT_MAX_JOINTS], worst = 0.0;
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { prev[j] = end[j]; }
+        if (kinematicsUserInverse(ctx, &line.end, end) != 0) { return false; }
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { worst = fmax(worst, fabs(end[j] - prev[j])); }
+        if (worst < 1e-9) { break; }
+    }
+    // the two rotaries that point the tool
+    if (kinematicsUserOrientJoints(ctx, start, &orient[0], &orient[1]) != 0) { return false; }
+    for (int i = 0; i < 2; i++) {
+        kins_steer.joint[i] = orient[i];
+        kins_steer.from[i] = start[orient[i]];
+        kins_steer.to[i] = end[orient[i]];
+    }
+    kins_steer.n = 2;
+    if (kins.debug) {
+        fprintf(stderr, "canon kins: steer joint %d %.6f to %.6f, joint %d %.6f to %.6f\n",
+                kins_steer.joint[0], kins_steer.from[0], kins_steer.to[0],
+                kins_steer.joint[1], kins_steer.from[1], kins_steer.to[1]);
+    }
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { kins_steer.start[j] = start[j]; }
+    // evenly along the move, and closely about the pole
+    for (int k = 0; k <= KINS_STEER_SAMPLES; k++) { at.push_back((double)k / KINS_STEER_SAMPLES); }
+    if (cap.warp) {
+        for (int k = -8; k <= 8; k++) { at.push_back(cap.warp_at + k * cap.warp_width); }
+    }
+    if (cap.jump) { at.push_back(cap.jump_at); }
+    for (int k = -8; k <= 8; k++) { at.push_back(near_at + k * 1e-3 / KINS_STEER_SAMPLES); }
+    std::sort(at.begin(), at.end());
+    for (double f : at) {
+        double steered[EMCMOT_MAX_JOINTS], back[EMCMOT_MAX_JOINTS], want[3], got[3];
+        EmcPose p, q;
+        KinsSteerLine steer = { line, ctx };
+
+        if (f < 0.0 || f > 1.0) { continue; }
+        motion_planning::segmentLinePose(f, &p, &line);
+        if (kinematicsUserInverse(ctx, &p, along) != 0) { return false; }
+        kins_steer_joints(f, along, steered);
+        if (!kins_tool_dir(ctx, along, want) || !kins_tool_dir(ctx, steered, got)) {
+            if (kins.debug) { fprintf(stderr, "canon kins: not steered, no tool direction at %.4f\n", f); }
+            return false;
+        }
+        if (acos(fmin(1.0, want[0] * got[0] + want[1] * got[1] + want[2] * got[2])) > limit) {
+            if (kins.debug) {
+                fprintf(stderr, "canon kins: not steered, the tool %.4f deg off at %.4f\n",
+                        acos(fmin(1.0, want[0] * got[0] + want[1] * got[1] + want[2] * got[2])) * 180.0 / M_PI, f);
+            }
+            return false;
+        }
+        kins_steer_pose(f, &q, &steer);
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { back[j] = steered[j]; }
+        if (kinematicsUserInverse(ctx, &q, back) != 0) { return false; }
+        for (int i = 0; i < kins_steer.n; i++) {
+            if (fabs(back[kins_steer.joint[i]] - steered[kins_steer.joint[i]]) > 1e-6) {
+                if (kins.debug) {
+                    fprintf(stderr, "canon kins: not steered, joint %d solved at %.6f, steered %.6f, at %.4f\n",
+                            kins_steer.joint[i], back[kins_steer.joint[i]], steered[kins_steer.joint[i]], f);
+                }
+                return false;
+            }
+        }
+    }
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { kins.joints[j] = start[j]; }
+    kins_steer.on = true;
+    kins.memo.valid = false;
+    if (kins.debug) { fprintf(stderr, "canon kins: steered through the pole\n"); }
+    send(line_number, tag, to);
+    kins_steer.on = false;
+    kins.memo.valid = false;
+    return true;
+}
+
 // the stretch of a piece from one angle of the swing to another, where
 // the path is as fast per unit of progress as on a plain piece at match
 static void kins_warp_set(double from, double to, double match)
@@ -1713,9 +1876,13 @@ static void kins_straight_pieces(KinsStraightSend send, bool feed, int line_numb
         // where the move passes the pole closest; within a degree of it,
         // with no swing seen, the cap's samples stepped over it
         double near_at = -1.0, near_by = 180.0;
-        const bool near = kins_pole_near(to, KINS_NEAR_POLE, &near_at, &near_by);
+        const bool near = kins_pole_near(to, fmax(KINS_NEAR_POLE, khal.pole_limit), &near_at, &near_by);
         const bool unseen = near && near_by < KINS_NEAR_POLE && !cap.jump && !cap.warp
             && near_at > hair && near_at < 1.0 - hair;
+        if ((cap.jump || cap.warp || (near && near_by <= khal.pole_limit))
+            && kins_steer_through(send, line_number, tag, to, cap, near_at)) {
+            return;
+        }
         // cut there, so that each piece has the pole at an end
         if (unseen) {
             kins_straight_pieces(send, feed, line_number, tag, kins_between(from, to, near_at), depth + 1);
@@ -1959,6 +2126,7 @@ static void feed_piece(int line_no, const StateTag &tag, const CANON_POSITION &t
     linearMoveMsg->acc = toExtAcc(acc);
     toMotionLength(*linearMoveMsg, getStraightSpan(x, y, z, a, b, c, u, v, w));
     kins_warp_msg(*linearMoveMsg);
+    kins_steer_msg(*linearMoveMsg);
 
     linearMoveMsg->type = EMC_MOTION_TYPE_FEED;
     linearMoveMsg->indexer_jnum = -1;
@@ -2296,6 +2464,7 @@ static void traverse_piece(int line_number, const StateTag &tag, const CANON_POS
     linearMoveMsg->ini_maxjerk = toExtVel(jerk);
     toMotionLength(*linearMoveMsg, getStraightSpan(x, y, z, a, b, c, u, v, w));
     kins_warp_msg(*linearMoveMsg);
+    kins_steer_msg(*linearMoveMsg);
     linearMoveMsg->indexer_jnum = canon.rotary_unlock_for_traverse;
 
     int old_feed_mode = canon.feed_mode;

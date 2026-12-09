@@ -1026,6 +1026,13 @@ LinuxCNC will not know your joint travel limits when using `NO_FORCE_HOMING = 1`
 * `KINEMATICS = trivkins` - Specify a kinematics module for the motion module.
   GUIs may use this variable to specify the `loadrt`-line in HAL files for the motmod module.
   For more information on kinematics modules see the manpage: `$ man kins`.
+* `POLE_LIMIT = 0` - (real) An angle in degrees, 0 to switch it off.
+  At a pole of a five axis kinematics, the tool along the axis of the rotary that carries the other, that rotary turns the tool about itself, and a move that passes a little beside the pole turns it half a revolution over a short stretch.
+  Such a move slows to that rotary's own velocity and acceleration where it passes.
+  With `POLE_LIMIT` set, a straight move that passes the pole closer than this is steered through it instead: both rotaries go straight from the joints the move starts on to the ones it ends on, so the turning rotary hardly moves, while the tool tip stays on the programmed line.
+  The move ends exactly where programmed; along the way the tool leaves the programmed direction by at most `POLE_LIMIT`, and a move that would leave it by more slows down as without it.
+  A steered move stops at both ends, it is not blended with its neighbours.
+  It needs a kinematics module that reports its work and tool frames, and two rotaries that orient the tool.
 
 [[sub:ini:sec:axis-letter]]
 === [AXIS_<letter>] Section(((INI File,Sections,[AXIS_<letter>] Sections)))

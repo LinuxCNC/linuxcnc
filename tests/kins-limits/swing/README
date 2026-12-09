@@ -61,7 +61,7 @@ are apart.  leankins reports its work and tool frames, from which canon
 finds where the move passes the pole closest and cuts it there, so that
 C swings at its own limits rather than at once.
 
-test.sh makes three more runs of pole.ini.  scurve.ini has the S-curve
+test.sh makes four more runs of pole.ini.  scurve.ini has the S-curve
 planner and noblend.ini has ARC_BLEND_ENABLE = 0: both run the passes at
 C0.15 and pass.ngc to the same bounds.  The S-curve planner says where it
 falls back to the trapezoid, which is not an error here, and does not run
@@ -72,3 +72,11 @@ and ending at -87.  Motion checks the end of each piece from the joints
 the piece before it ended on and takes the nearer of the two solutions;
 the swing is cut so that the nearer one is the one the piece gets to, not
 the one that does not swing and goes on to -270, past the travel.
+
+steer.ini has [KINS] POLE_LIMIT = 0.005.  The pass at C0.15, 0.0005
+degrees beside the pole, is steered through it: B and C go straight from
+joint to joint, C turning 0.003 degrees, the tip on the line, within
+0.35 s.  The pass at C3, 0.0105 degrees beside it, is past the limit and
+swings as without one.  steer.ngc, the steered pass at a feed, is paused
+next to the pole and resumed, then aborted there: the machine stops on
+the steered joints, and the move back runs within the joints' limits.

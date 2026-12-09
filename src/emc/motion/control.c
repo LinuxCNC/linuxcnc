@@ -1754,6 +1754,31 @@ static void get_pos_cmds(long period)
             /* get new commanded traj pos */
             tpGetPos(&emcmotInternal->coord_tp, &emcmotStatus->carte_pos_cmd);
 
+	    /* a line steered through a pole: its joints go straight, the
+	       tool points where they put it and the tip stays on the line,
+	       so the direction is read from the forward of those joints and
+	       the inverse below solves the rest for the tip */
+	    {
+		int steer_joint[EMCMOT_STEER_JOINTS];
+		double steer_at[EMCMOT_STEER_JOINTS];
+		int n = tpGetSteer(&emcmotInternal->coord_tp, steer_joint, steer_at);
+		if (n > 0) {
+		    EmcPose dir = emcmotStatus->carte_pos_cmd;
+		    int i;
+		    for (i = 0; i < n; i++) { positions[steer_joint[i]] = steer_at[i]; }
+		    if (kinematicsForward(positions, &dir, &fflags, &iflags) != 0) {
+			reportError(_("the kinematics cannot point the tool from the joints"
+				      " of a move steered through a pole"));
+			SET_MOTION_ERROR_FLAG(1);
+			emcmotInternal->enabling = 0;
+			break;
+		    }
+		    emcmotStatus->carte_pos_cmd.a = dir.a;
+		    emcmotStatus->carte_pos_cmd.b = dir.b;
+		    emcmotStatus->carte_pos_cmd.c = dir.c;
+		}
+	    }
+
             if (tpJointSegmentsQueued(&emcmotInternal->coord_tp)) {
                 /* an external offset cannot ride on a joint interpolated
                    segment: its joints were solved without one, and the

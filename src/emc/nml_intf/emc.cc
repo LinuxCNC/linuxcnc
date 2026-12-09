@@ -956,6 +956,7 @@ void EMC_TRAJ_LINEAR_MOVE::update(CMS * cms)
     cms->update(acc);
     cms->update(vlimit_scale);
     cms->update(warp, 3);
+    cms->update(steer, 3 * EMCMOT_STEER_JOINTS);
     cms->update(feed_mode);
     cms->update(indexer_jnum);
 }

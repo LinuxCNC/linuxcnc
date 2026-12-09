@@ -570,6 +570,7 @@ class EMC_TRAJ_LINEAR_MOVE:public EMC_TRAJ_CMD_MSG {
         ini_maxjerk(0.0),
         vlimit_scale(1.0),
         warp{},
+        steer{-1, -1, -1},
         feed_mode(0),
         indexer_jnum(0)
     {};
@@ -584,6 +585,7 @@ class EMC_TRAJ_LINEAR_MOVE:public EMC_TRAJ_CMD_MSG {
     double vel, ini_maxvel, acc, ini_maxjerk;
     double vlimit_scale;        // see emcmot_command_t
     double warp[3];             // see emcmot_command_t
+    double steer[3 * EMCMOT_STEER_JOINTS];  // see emcmot_command_t
     int feed_mode;
     int indexer_jnum;
 };

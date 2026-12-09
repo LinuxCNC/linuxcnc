@@ -1617,6 +1617,7 @@ STATIC inline int tpAddSegmentToQueue(TP_STRUCT * const tp, TC_STRUCT * const tc
 STATIC int tpRunOn(TC_STRUCT * const prev_tc, TC_STRUCT * const tc)
 {
     if (!prev_tc || emcmotConfig->arcBlendOptDepth < 2 || prev_tc->term_cond == TC_TERM_COND_STOP
+            || prev_tc->steer_n || tc->steer_n
             || prev_tc->progress > prev_tc->target / 2.0 || !tcLinesCollinear(prev_tc, tc)) {
         return 0;
     }
@@ -1627,10 +1628,12 @@ STATIC int tpRunOn(TC_STRUCT * const prev_tc, TC_STRUCT * const tc)
 }
 
 /* a line run by the angle of a swing blends with nothing: it stops at
-   whatever it does not run on from or into */
+   whatever it does not run on from or into; a line steered through a pole
+   stops at both ends */
 STATIC void tpStopAtWarp(TC_STRUCT * const prev_tc, TC_STRUCT * const tc)
 {
-    if (prev_tc && (prev_tc->warp_stretch > 0.0 || tc->warp_stretch > 0.0)) {
+    if (prev_tc && (prev_tc->warp_stretch > 0.0 || tc->warp_stretch > 0.0
+                || prev_tc->steer_n || tc->steer_n)) {
         tcSetTermCond(prev_tc, tc, TC_TERM_COND_STOP);
     }
 }
@@ -2308,8 +2311,9 @@ int tpAddJointLine(TP_STRUCT * const tp, const double *start, const double *end,
 
 int tpAddLine(TP_STRUCT * const tp, EmcPose end, int canon_motion_type,
             double vel, double ini_maxvel, double acc, double ini_maxjerk,
-            double vlimit_scale, const double *warp, unsigned char enables,
-            char atspeed, int indexer_jnum, struct state_tag_t tag)
+            double vlimit_scale, const double *warp, const double *steer,
+            unsigned char enables, char atspeed, int indexer_jnum,
+            struct state_tag_t tag)
 {
     if (tpErrorCheck(tp) < 0) {
         return TP_ERR_FAIL;
@@ -2356,6 +2360,18 @@ int tpAddLine(TP_STRUCT * const tp, EmcPose end, int canon_motion_type,
         tc.warp_to = warp[1];
         tc.warp_stretch = warp[2];
         tc.target *= warp[2];
+    }
+    // steered through a pole: the joints, their start, their end
+    if (steer && tc.synchronized == TC_SYNC_NONE && tc.warp_stretch <= 0.0) {
+        int i;
+        for (i = 0; i < EMCMOT_STEER_JOINTS; i++) {
+            int joint = (int)steer[i];
+            if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) { break; }
+            tc.steer_joint[i] = joint;
+            tc.steer_from[i] = steer[EMCMOT_STEER_JOINTS + i];
+            tc.steer_to[i] = steer[2 * EMCMOT_STEER_JOINTS + i];
+            tc.steer_n = i + 1;
+        }
     }
     tc.nominal_length = tc.target;
     tcClampVelocityByLength(&tc);
@@ -3730,6 +3746,13 @@ STATIC tp_err_t tpHandleAbort(TP_STRUCT * const tp, TC_STRUCT * const tc,
            are handed out as an end so that they stay where they are */
         double stop_joints[EMCMOT_MAX_JOINTS] = {0};
         int joint_stop = tc->active && tcGetJointPos(tc, stop_joints) > 0;
+        /* stopped inside a line steered through a pole: the tool points
+           where the steered joints put it, off the line's own pose, and
+           the planner stays there, so that the servo thread's inverse,
+           seeded from those joints, keeps them */
+        if (tc->active && tc->motion_type == TC_LINEAR && tc->steer_n) {
+            tp->currentPos = emcmotStatus->carte_pos_cmd;
+        }
         tpReleaseQueuedPlanners(tp);
         tcqInit(&tp->queue);
         tpForgetJoints(tp);
@@ -4938,6 +4961,31 @@ void tpSetJointPos(TP_STRUCT * const tp, const double * const joints)
 }
 
 /**
+ * The joints a line steered through a pole puts where they are now: the
+ * servo thread sets them, takes the tool direction they give from the
+ * forward kinematics and inverts the planner's tip with it.  Returns how
+ * many, 0 when the segment at the head of the queue is no such line.
+ */
+int tpGetSteer(TP_STRUCT const * const tp, int * const joint, double * const at)
+{
+    TC_STRUCT const *tc;
+    double f;
+    int i;
+
+    if (!tp || !joint || !at) { return 0; }
+    tc = tcqItem((TC_QUEUE_STRUCT *)&tp->queue, 0);
+    if (!tc || tc->motion_type != TC_LINEAR || !tc->steer_n) { return 0; }
+    f = tcLineFraction(tc, tc->progress);
+    if (f < 0.0) { f = 0.0; }
+    if (f > 1.0) { f = 1.0; }
+    for (i = 0; i < tc->steer_n; i++) {
+        joint[i] = tc->steer_joint[i];
+        at[i] = tc->steer_from[i] + f * (tc->steer_to[i] - tc->steer_from[i]);
+    }
+    return tc->steer_n;
+}
+
+/**
  * The end joints of a joint interpolated segment that completed this
  * cycle, once: the seed for the servo thread's inverse of the position the
  * planner is now at, which is that segment's end and whatever a following
@@ -5144,6 +5192,7 @@ EXPORT_SYMBOL(tpGetGoalPos);
 EXPORT_SYMBOL(tpGetJointPos);
 EXPORT_SYMBOL(tpGetJointPath);
 EXPORT_SYMBOL(tpSetJointPos);
+EXPORT_SYMBOL(tpGetSteer);
 EXPORT_SYMBOL(tpPeekJointStart);
 EXPORT_SYMBOL(tpRebaseJointStart);
 EXPORT_SYMBOL(tpTakeJointEnd);

@@ -1,0 +1,4 @@
+(past the pole 0.0005 degrees to its side, steered through it, at a feed)
+(slow enough to be paused or aborted next to it)
+G1 B20 C0.15 F600
+M2
