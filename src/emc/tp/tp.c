@@ -385,6 +385,10 @@ int tpCreate(TP_STRUCT * const tp, int _queueSize,int id)
     }
     TC_STRUCT * const tcSpace = queueTcSpace;
 
+    /* touch the queue now, outside the servo thread: without mlockall each
+       new page would fault in the first time a move lands on it */
+    memset(queueTcSpace, 0, sizeof(queueTcSpace));
+
     /* create the queue */
     if (-1 == tcqCreate(&tp->queue, tp->queueSize, tcSpace)) {
         return TP_ERR_FAIL;
