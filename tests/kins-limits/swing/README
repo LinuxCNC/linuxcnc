@@ -55,6 +55,12 @@ joints arrive with C half a turn from that guess; motion plans the joint
 move again from the joints held as it starts, and it takes the 2 s its
 feed asks for.
 
+From 0.19 degrees past the pole, G0 B-20 C0.15 passes back beside it
+0.0003 degrees to its side, closer than canon's samples along the move
+are apart.  leankins reports its work and tool frames, from which canon
+finds where the move passes the pole closest and cuts it there, so that
+C swings at its own limits rather than at once.
+
 test.sh makes three more runs of pole.ini.  scurve.ini has the S-curve
 planner and noblend.ini has ARC_BLEND_ENABLE = 0: both run the passes at
 C0.15 and pass.ngc to the same bounds.  The S-curve planner says where it

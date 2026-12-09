@@ -289,6 +289,15 @@ if LEAN and WHOLE:
     expect_axes("G0 B0.2 C30", 0.2, 30.0)
     tip_held("G0 B0.2 C30")
 
+    # from 0.19 degrees past the pole, back past it 0.0003 degrees to its
+    # side, closer than canon's samples along the move are apart: the move
+    # is cut where it passes closest, so that C swings at its own limits
+    # rather than at once
+    start = mdi("G53.7 G0 J3=0.19 J4=0.15")
+    drain()
+    end = swing("G0 B-20 C0.15", catch_up(start), quiet=True, within=1)
+    expect_axes("G0 B-20 C0.15 from 0.19 past the pole", -20.0, 0.15)
+
 if LEAN and TRAVEL:
     # C's travel is 200 either way.  A pass beside the pole at B-0.2 C-180
     # with C turning half a turn along the move: joint C gets to -175,

@@ -126,9 +126,30 @@ static int lean_inverse(const kins_params *p, kins_scratch *s,
     return 0;
 }
 
+// the tool frame, Ry(lean) Rz(C) Ry(B): its third column points from the
+// tip up the tool
+static int lean_tool_frame(const kins_params *p, const double *j,
+                           PmRotationMatrix *rot,
+                           const KINEMATICS_FORWARD_FLAGS *fflags)
+{
+    double sb = sin(j[3] * TO_RAD), cb = cos(j[3] * TO_RAD);
+    double sc = sin(j[4] * TO_RAD), cc = cos(j[4] * TO_RAD);
+    (void)fflags;
+
+    rot->x = (PmCartesian){ cc * cb, sc * cb, -sb };
+    rot->y = (PmCartesian){ -sc, cc, 0.0 };
+    rot->z = (PmCartesian){ cc * sb, sc * sb, cb };
+    lean_turn(p, 0, &rot->x);
+    lean_turn(p, 0, &rot->y);
+    lean_turn(p, 0, &rot->z);
+    return 0;
+}
+
 static const kins_ops lean_ops = {
     .forward = lean_forward,
     .inverse = lean_inverse,
+    .work    = kinsIdentityFrame,
+    .tool    = lean_tool_frame,
     .primary = 1,
 };
 

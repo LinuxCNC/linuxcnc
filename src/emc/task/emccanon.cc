@@ -1525,6 +1525,113 @@ static bool kins_pole_turn(int line_number, const StateTag &tag, const motion_pl
     return true;
 }
 
+// the way the tool points at joints, as a unit vector in the work, from
+// the frames the module reports; false where it reports none
+static bool kins_tool_dir(KinematicsUserContext *ctx, const double *joints, double *dir)
+{
+    PmRotationMatrix work, tool;
+
+    if (kinematicsUserWorkFrame(ctx, joints, &work) != 0 || kinematicsUserToolFrame(ctx, joints, &tool) != 0) {
+        return false;
+    }
+    dir[0] = work.x.x * tool.z.x + work.x.y * tool.z.y + work.x.z * tool.z.z;
+    dir[1] = work.y.x * tool.z.x + work.y.y * tool.z.y + work.y.z * tool.z.z;
+    dir[2] = work.z.x * tool.z.x + work.z.y * tool.z.y + work.z.z * tool.z.z;
+    return true;
+}
+
+// How close the tool comes to a pole along a straight move, and where:
+// the angle between the tool and the axis of the rotary that carries the
+// other, read as how fast turning that rotary turns the tool, which is the
+// sine of it.  Evenly along the move, then closed in on the nearest; a
+// move whose ends are further from the pole than the tool can turn along
+// it is not looked into.  False where the module reports no frames or
+// more or fewer than two rotaries orient the tool, or the move keeps
+// further than within from the pole.
+static const int KINS_NEAR_SAMPLES = 64, KINS_NEAR_STEPS = 40;
+// the cap's samples can step over a pass closer than this, in degrees
+static const double KINS_NEAR_POLE = 1.0;
+
+static bool kins_pole_distance(KinematicsUserContext *ctx, int primary, const double *joints, double *by)
+{
+    const double step = 1e-3;   // degrees of the primary
+    double turned[EMCMOT_MAX_JOINTS], a[3], b[3];
+
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { turned[j] = joints[j]; }
+    turned[primary] += step;
+    if (!kins_tool_dir(ctx, joints, a) || !kins_tool_dir(ctx, turned, b)) { return false; }
+    *by = asin(fmin(1.0, sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])
+                              + (b[2] - a[2]) * (b[2] - a[2])) / (step * M_PI / 180.0)));
+    return true;
+}
+
+static bool kins_pole_near(const CANON_POSITION &to, double within, double *near_at, double *near_by)
+{
+    KinematicsUserContext *ctx = kins_here();
+    motion_planning::SegmentLine line;
+    double joints[KINS_NEAR_SAMPLES + 1][EMCMOT_MAX_JOINTS], by[KINS_NEAR_SAMPLES + 1];
+    int orient[2], best = 0;
+
+    if (!ctx) { return false; }
+    line.start = to_ext_pose(canon.endPoint);
+    line.end = to_ext_pose(to);
+    kins_seed(ctx, &line.start);
+    if (kinematicsUserOrientJoints(ctx, kins.joints, &orient[0], &orient[1]) != 0) { return false; }
+    // the tool turns no further along the move than its angles do, so it
+    // comes no nearer the pole than half what the ends' distances leave
+    {
+        double end[EMCMOT_MAX_JOINTS], d0, d1;
+        const double turn = fabs(line.end.a - line.start.a) + fabs(line.end.b - line.start.b)
+            + fabs(line.end.c - line.start.c);
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { end[j] = kins.joints[j]; }
+        if (kinematicsUserInverse(ctx, &line.end, end) != 0
+            || !kins_pole_distance(ctx, orient[0], kins.joints, &d0)
+            || !kins_pole_distance(ctx, orient[0], end, &d1)) {
+            return false;
+        }
+        if (0.5 * ((d0 + d1) * 180.0 / M_PI - turn) > within) { return false; }
+    }
+    for (int k = 0; k <= KINS_NEAR_SAMPLES; k++) {
+        EmcPose p;
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { joints[k][j] = k ? joints[k - 1][j] : kins.joints[j]; }
+        motion_planning::segmentLinePose((double)k / KINS_NEAR_SAMPLES, &p, &line);
+        if (kinematicsUserInverse(ctx, &p, joints[k]) != 0 || !kins_pole_distance(ctx, orient[0], joints[k], &by[k])) {
+            return false;
+        }
+        if (by[k] < by[best]) { best = k; }
+    }
+    // the nearest lies within a sample of the nearest sample: golden
+    // section on the distance, which is smooth along the move
+    {
+        const double g = 0.5 * (sqrt(5.0) - 1.0);
+        double lo = fmax(0.0, (best - 1.0) / KINS_NEAR_SAMPLES), hi = fmin(1.0, (best + 1.0) / KINS_NEAR_SAMPLES);
+        double seed[EMCMOT_MAX_JOINTS];
+        auto at = [&](double f) {
+            double j[EMCMOT_MAX_JOINTS], d = by[best];
+            EmcPose p;
+            for (int i = 0; i < EMCMOT_MAX_JOINTS; i++) { j[i] = seed[i]; }
+            motion_planning::segmentLinePose(f, &p, &line);
+            if (kinematicsUserInverse(ctx, &p, j) != 0 || !kins_pole_distance(ctx, orient[0], j, &d)) {
+                return by[best];
+            }
+            return d;
+        };
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { seed[j] = joints[best][j]; }
+        double x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), d1 = at(x1), d2 = at(x2);
+        for (int n = 0; n < KINS_NEAR_STEPS; n++) {
+            if (d1 < d2) { hi = x2; x2 = x1; d2 = d1; x1 = hi - g * (hi - lo); d1 = at(x1); }
+            else { lo = x1; x1 = x2; d1 = d2; x2 = lo + g * (hi - lo); d2 = at(x2); }
+        }
+        *near_at = 0.5 * (lo + hi);
+        *near_by = fmin(by[best], fmin(d1, d2)) * 180.0 / M_PI;
+        if (by[best] * 180.0 / M_PI <= *near_by) { *near_at = (double)best / KINS_NEAR_SAMPLES; }
+    }
+    if (kins.debug) {
+        fprintf(stderr, "canon kins: nearest the pole %.6f deg at %.7f\n", *near_by, *near_at);
+    }
+    return true;
+}
+
 // the stretch of a piece from one angle of the swing to another, where
 // the path is as fast per unit of progress as on a plain piece at match
 static void kins_warp_set(double from, double to, double match)
@@ -1603,6 +1710,18 @@ static void kins_straight_pieces(KinsStraightSend send, bool feed, int line_numb
         && canon.rotary_unlock_for_traverse == -1 && kins_line_plan(to, &cap)) {
         const CANON_POSITION from = canon.endPoint;
         kins_pieces_left--;
+        // where the move passes the pole closest; within a degree of it,
+        // with no swing seen, the cap's samples stepped over it
+        double near_at = -1.0, near_by = 180.0;
+        const bool near = kins_pole_near(to, KINS_NEAR_POLE, &near_at, &near_by);
+        const bool unseen = near && near_by < KINS_NEAR_POLE && !cap.jump && !cap.warp
+            && near_at > hair && near_at < 1.0 - hair;
+        // cut there, so that each piece has the pole at an end
+        if (unseen) {
+            kins_straight_pieces(send, feed, line_number, tag, kins_between(from, to, near_at), depth + 1);
+            kins_straight_pieces(send, feed, line_number, tag, to, depth + 1);
+            return;
+        }
         if (cap.jump) {
             if (cap.jump_at > hair) {
                 kins_straight_pieces(send, feed, line_number, tag, kins_between(from, to, cap.jump_at), depth + 1);
