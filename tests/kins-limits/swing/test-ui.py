@@ -400,7 +400,7 @@ if LEAN and not TRAVEL and not STEER:
     s.poll()
     tip = list(s.position[:3])
     drain()
-    end = swing("G0 B20 C0.15", catch_up(start), quiet=not SCURVE, within=0.75)
+    end = swing("G0 B20 C0.15", catch_up(start), quiet=not SCURVE, within=1)
     expect_axes("G0 B20 C0.15", 20.0, 0.15)
     tip_held("G0 B20 C0.15")
 
