@@ -2019,10 +2019,23 @@ int Interp::ptp_joint_move(const char *name, int move, block_pointer block, setu
 {
     KinematicsUserContext *ctx = (KinematicsUserContext *)vctx;
     EmcPose pose;
-    double prog[9];
-    int j;
+    double prog[9], start[EMCMOT_MAX_JOINTS], most = 0.0;
+    int j, k, steps;
 
+    // the pose as motion names it where the joints arrive: the forward
+    // along the joint move, each point seeded with the one before, so that
+    // a rotary the forward may name by any number of turns keeps its turn
     current_machine_pose(s, &pose);
+    CHP(current_joints(s, ctx, start));
+    for (j = 0; j < EMCMOT_MAX_JOINTS; j++) { most = fmax(most, fabs(joints[j] - start[j])); }
+    steps = (int)fmin(1000.0, ceil(most / 5.0));
+    for (k = 1; k < steps; k++) {
+        double at[EMCMOT_MAX_JOINTS];
+        EmcPose seeded = pose;
+        for (j = 0; j < EMCMOT_MAX_JOINTS; j++) { at[j] = start[j] + (joints[j] - start[j]) * k / steps; }
+        if (s->kins_ops->forward(ctx, at, &seeded) != 0) { break; }
+        pose = seeded;
+    }
     CHKS((s->kins_ops->forward(ctx, joints, &pose) != 0),
          _("%s: the kinematics cannot place those joints"), name);
     for (j = 0; j < EMCMOT_MAX_JOINTS; j++) { s->kins_seed[j] = joints[j]; }

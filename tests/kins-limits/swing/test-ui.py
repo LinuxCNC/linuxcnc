@@ -545,6 +545,16 @@ if LEAN and WHOLE:
     print("the joint move took %.3f s" % took)
     if took < 1.99 or took > 2.1:
         error("the joint move at G93 F30 took %.3f s, not 2" % took)
+    # a joint move turning C two turns, then C 10 degrees on in the same
+    # program: on from where the joint move left it, not from the turn of
+    # C nearest where it started
+    s.poll()
+    mdi("#<_turn> = %d" % (360 * round((s.position[5] - s.joint_position[4]) / 360)))
+    end = swing("turn.ngc", catch_up(end), quiet=True)
+    c.mode(linuxcnc.MODE_MDI)
+    c.wait_complete(30)
+    if abs(end[4] - 730) > 1:
+        error("joint C ended at %.4f, not 730" % end[4])
 if not LEAN:
     # the tool centre point kinematics, the head laid over by a joint move so
     # that getting there cannot swing anything; the carriage at X-400 puts the

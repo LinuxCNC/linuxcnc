@@ -537,11 +537,10 @@ int kinematicsUserForward(KinematicsUserContext* ctx,
     for (i = 0; i < EMCMOT_MAX_JOINTS; i++) {
         j[i] = (i < ctx->num_joints) ? joints[i] : 0.0;
     }
-    /* a forward that iterates starts from the pose it is handed, so the
-       caller's world is the seed; any other gets a clean one */
-    if (!ctx->info.ops[ctx->ktype]->fwd_iterates) {
-        memset(world, 0, sizeof(*world));
-    }
+    /* the caller's world is the seed, as motion hands every module its
+       last pose: a forward that iterates starts from it, and one with two
+       names for a pose, a rotary by any number of turns, takes the one
+       nearest it */
     return kinsOpsForward(ctx->info.ops[ctx->ktype], &ctx->params, &ctx->scratch,
                           j, world, &fflags, &iflags);
 }

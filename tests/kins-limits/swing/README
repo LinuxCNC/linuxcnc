@@ -58,6 +58,11 @@ joints arrive with C half a turn from that guess; motion plans the joint
 move again from the joints held as it starts, and it takes the 2 s its
 feed asks for.
 
+turn.ngc turns joint C two turns by a joint move, then moves C 10
+degrees on, absolute: the pose the joint move ends on is the one motion
+follows the joints to, the forward taken along the move, not the turn of
+C nearest the pose it started from, which would send C two turns on.
+
 From 0.19 degrees past the pole, G0 B-20 C0.15 passes back beside it
 0.0003 degrees to its side, closer than canon's samples along the move
 are apart.  leankins reports its work and tool frames, from which canon
