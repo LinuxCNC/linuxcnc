@@ -74,7 +74,10 @@ the swing is cut so that the nearer one is the one the piece gets to, not
 the one that does not swing and goes on to -270, past the travel.
 At B-100, C-100 to C80 turns joint C a hair more than half a turn, the
 lean adding 0.07 degrees: a move canon does not otherwise cut is cut in
-two where motion would end it on the other turn, past the travel.
+two where motion would end it on the other turn, past the travel.  At
+B-119.8000005, C-5 to C5 at a feed takes joint B to -120.0000005 halfway,
+past its travel by more than motion lets a command go: canon refuses it
+before it starts, rather than motion stopping it on its soft limit.
 
 steer.ini has [KINS] POLE_LIMIT = 0.005.  The pass at C0.15, 0.0005
 degrees beside the pole, is steered through it: B and C go straight from

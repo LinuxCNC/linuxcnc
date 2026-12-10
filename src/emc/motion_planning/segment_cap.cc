@@ -50,6 +50,9 @@ enum { GRADE_POINTS = 160 };
 
 /* a hair past a limit is the inverse rounding, not travel */
 static const double TRAVEL_HAIR = 1e-6;
+/* a joint past its limit by more than this stops motion on its soft
+   limit, at the endpoint check or as it runs */
+static const double LIMIT_HAIR = 1e-12;
 
 /* the step of the rate's difference against the gap to the next point:
    a share of it, at most the modules' own step, at least a step the
@@ -215,8 +218,8 @@ static bool travel_past(const TravelPoint &p, const SegmentCapLimits *lim,
 {
     for (int j = 0; j < njoints; j++) {
         int side = 0;
-        if ((watch[j] & WATCH_MAX) && p.q[j] > lim->max[j] + TRAVEL_HAIR) { side = 1; }
-        if ((watch[j] & WATCH_MIN) && p.q[j] < lim->min[j] - TRAVEL_HAIR) { side = -1; }
+        if ((watch[j] & WATCH_MAX) && p.q[j] > lim->max[j] + LIMIT_HAIR) { side = 1; }
+        if ((watch[j] & WATCH_MIN) && p.q[j] < lim->min[j] - LIMIT_HAIR) { side = -1; }
         if (side) {
             out->travel_joint = j;
             out->travel_side = side;
@@ -341,7 +344,7 @@ static int travel_between(KinematicsUserContext *ctx, const SegmentCapLimits *li
                 }
                 /* how far past the limit the true peak can be */
                 limit = side > 0 ? lim->max[j] : lim->min[j];
-                past = side * (peak - limit) + TRAVEL_DOUBT * bulge - TRAVEL_HAIR;
+                past = side * (peak - limit) + TRAVEL_DOUBT * bulge - LIMIT_HAIR;
                 if (past > worst) {
                     worst = past;
                     at = u;
@@ -389,8 +392,8 @@ static void travel(KinematicsUserContext *ctx, const SegmentCapLimits *lim,
        may be the one bringing it back */
     for (j = 0; j < njoints; j++) {
         watch[j] = 0;
-        if (std::isfinite(lim->max[j]) && q[0][j] <= lim->max[j] + TRAVEL_HAIR) { watch[j] |= WATCH_MAX; }
-        if (std::isfinite(lim->min[j]) && q[0][j] >= lim->min[j] - TRAVEL_HAIR) { watch[j] |= WATCH_MIN; }
+        if (std::isfinite(lim->max[j]) && q[0][j] <= lim->max[j] + LIMIT_HAIR) { watch[j] |= WATCH_MAX; }
+        if (std::isfinite(lim->min[j]) && q[0][j] >= lim->min[j] - LIMIT_HAIR) { watch[j] |= WATCH_MIN; }
         any |= watch[j];
     }
     if (!any) { return; }

@@ -328,6 +328,19 @@ if LEAN and TRAVEL:
     expect_axes("G0 C80", -100.0, 80.0)
     end = swing("G0 C-100", catch_up(end), quiet=True)
     expect_axes("G0 C-100", -100.0, -100.0)
+    # C across 0 at a feed with the tool laid over to B-119.8000005, the
+    # carriage lifted clear of its own travel: joint B gets to -120.0000005
+    # halfway, past its travel by more than motion lets a command go, and
+    # the move is refused before it starts
+    mdi("G0 Z200")
+    mdi("G0 B-119.8000005 C-5")
+    c.mdi("G1 C5 F600")
+    c.wait_complete(60)
+    settled()
+    said = drain()
+    if not any("joint 3 past its limit" in m[1] for m in said):
+        error("G1 C5 at B-119.8000005 was not refused: %s" % said)
+    expect_axes("the refused G1 C5", -119.8000005, -5.0)
 
 if LEAN and STEER:
     # POLE_LIMIT 0.005 degrees.  Past the pole 0.0005 degrees to its side
