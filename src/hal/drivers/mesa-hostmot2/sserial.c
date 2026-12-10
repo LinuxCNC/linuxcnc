@@ -669,11 +669,12 @@ int hm2_sserial_parse_md(hostmot2_t *hm2, int md_index){
                 int unit = hm2->pin[pin].sec_unit;
                 int chan = hm2->pin[pin].sec_pin & 0x0F; // 1-based
                 if (unit >= num_inst || chan < 1 || chan > max_chan) {
-                    // outside the tables: leave the pin a GPIO
+                    // outside the instances in use or the mode table: leave
+                    // the pin a GPIO
                     HM2_ERR("Smart Serial pin %d (instance %d, pin code 0x%02x) is "
-                            "beyond what the driver handles (%d instances x %d "
-                            "channels), used as GPIO\n",
-                            pin, unit, hm2->pin[pin].sec_pin, max_inst, max_chan);
+                            "outside the %d instance(s) x %d channels in use, "
+                            "used as GPIO\n",
+                            pin, unit, hm2->pin[pin].sec_pin, num_inst, max_chan);
                     hm2->pin[pin].sec_tag = 0;
                     continue;
                 }

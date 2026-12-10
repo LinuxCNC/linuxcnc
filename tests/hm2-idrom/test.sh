@@ -16,7 +16,7 @@ Error[12]="hm2/hm2_test\.0: [^:]+: invalid pin number 0"
 Error[13]="hm2/hm2_test\.0: invalid IDROM PortWidth 24, this board has 5 pins per connector, aborting load"
 Error[14]="hm2/hm2_test\.0: IDROM IOPorts is 0 but llio num_ioport_connectors is \d+"
 Error[15]="hm2/hm2_test\.0: the bitfile has 5 Smart Serial instances, the driver handles 4"
-Error[16]="hm2/hm2_test\.0: Smart Serial pin 2 \(instance 0, pin code 0x09\) is beyond what the driver handles"
+Error[16]="hm2/hm2_test\.0: Smart Serial pin 2 \(instance 0, pin code 0x09\) is outside the 1 instance\(s\) x 8 channels in use"
 
 result=0
 
