@@ -70,9 +70,7 @@ e = linuxcnc.error_channel()
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 c.mode(linuxcnc.MODE_MANUAL)
-c.home(0)
-c.home(1)
-c.home(2)
+c.home(-1)
 c.wait_complete()
 
 # wait for homing to complete
