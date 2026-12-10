@@ -320,6 +320,14 @@ if LEAN and TRAVEL:
     end = swing("G0 B-5.2 C-90", catch_up(end), quiet=True, within=2)
     expect_axes("G0 B-5.2 C-90", -5.2, -90.0)
     tip_held("G0 B-5.2 C-90")
+    # far from the pole, C half a turn each way: the lean turns joint C a
+    # hair more than half a turn, and motion, solving the end from the
+    # start, would find the other way round, past C's travel
+    start = mdi("G0 B-100 C-100")
+    end = swing("G0 C80", catch_up(start), quiet=True)
+    expect_axes("G0 C80", -100.0, 80.0)
+    end = swing("G0 C-100", catch_up(end), quiet=True)
+    expect_axes("G0 C-100", -100.0, -100.0)
 
 if LEAN and STEER:
     # POLE_LIMIT 0.005 degrees.  Past the pole 0.0005 degrees to its side

@@ -72,6 +72,9 @@ and ending at -87.  Motion checks the end of each piece from the joints
 the piece before it ended on and takes the nearer of the two solutions;
 the swing is cut so that the nearer one is the one the piece gets to, not
 the one that does not swing and goes on to -270, past the travel.
+At B-100, C-100 to C80 turns joint C a hair more than half a turn, the
+lean adding 0.07 degrees: a move canon does not otherwise cut is cut in
+two where motion would end it on the other turn, past the travel.
 
 steer.ini has [KINS] POLE_LIMIT = 0.005.  The pass at C0.15, 0.0005
 degrees beside the pole, is steered through it: B and C go straight from

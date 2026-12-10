@@ -1520,19 +1520,17 @@ static bool kins_line_plan(const CANON_POSITION &to, motion_planning::SegmentCap
     return true;
 }
 
-// whether the joints a piece ends on are the ones motion finds for it:
-// motion solves the end of a piece from the joints the piece before it
-// ended on, and where a joint turns far along the piece the solution
-// nearest those is not the one the piece gets to
-static bool kins_piece_lands(const CANON_POSITION &to)
+// whether the joints a move ends on along its path, along, are the ones
+// motion finds for it: motion solves the end of a move from the joints
+// the one before it ended on, and where a joint turns far along the move,
+// half a turn of C, the solution nearest those is not the one the move
+// gets to
+static bool kins_lands(const CANON_POSITION &to, const double *along)
 {
-    motion_planning::SegmentCap cap;
-    double along[EMCMOT_MAX_JOINTS], direct[EMCMOT_MAX_JOINTS];
+    double direct[EMCMOT_MAX_JOINTS];
     EmcPose start = to_ext_pose(canon.endPoint), end = to_ext_pose(to);
-    KinematicsUserContext *ctx;
+    KinematicsUserContext *ctx = kins_here();
 
-    if (!kins_line_plan(to, &cap, along) || cap.jump || cap.unanswered) { return true; }
-    ctx = kins_here();
     if (!ctx) { return true; }
     kins_seed(ctx, &start);
     for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { direct[j] = kins.joints[j]; }
@@ -1547,6 +1545,15 @@ static bool kins_piece_lands(const CANON_POSITION &to)
         if (fabs(direct[j] - along[j]) > 1e-3) { return false; }
     }
     return true;
+}
+
+static bool kins_piece_lands(const CANON_POSITION &to)
+{
+    motion_planning::SegmentCap cap;
+    double along[EMCMOT_MAX_JOINTS];
+
+    if (!kins_line_plan(to, &cap, along) || cap.jump || cap.unanswered) { return true; }
+    return kins_lands(to, along);
 }
 
 // a piece of a move that is cut, cut again in two while motion would
@@ -1865,12 +1872,13 @@ static void kins_straight_pieces(KinsStraightSend send, bool feed, int line_numb
                                  const CANON_POSITION &to, int depth)
 {
     motion_planning::SegmentCap cap;
+    double ends[EMCMOT_MAX_JOINTS];
     const double hair = 1e-6;   // a piece shorter than this share is no piece
 
     if (depth == 0) { kins_pieces_left = KINS_PIECES; }
     kins_feed = feed;
     if (depth < KINS_PIECE_DEPTH && kins_pieces_left > 0 && !refusal.pending && !canon.feed_mode
-        && canon.rotary_unlock_for_traverse == -1 && kins_line_plan(to, &cap)) {
+        && canon.rotary_unlock_for_traverse == -1 && kins_line_plan(to, &cap, ends)) {
         const CANON_POSITION from = canon.endPoint;
         kins_pieces_left--;
         // where the move passes the pole closest; within a degree of it,
@@ -1909,6 +1917,12 @@ static void kins_straight_pieces(KinsStraightSend send, bool feed, int line_numb
                 kins_send_piece(send, line_number, tag, kins_between(from, to, cap.cut_at[i]));
             }
             if (cap.cuts) {
+                kins_send_piece(send, line_number, tag, to);
+                return;
+            }
+            // a move motion would end on other joints goes in pieces
+            if (!cap.unanswered && !kins_lands(to, ends)) {
+                kins_send_piece(send, line_number, tag, kins_between(from, to, 0.5));
                 kins_send_piece(send, line_number, tag, to);
                 return;
             }
