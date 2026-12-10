@@ -1410,6 +1410,31 @@ AH_VERBATIM([_GNU_SOURCE],
 AC_HEADER_SYS_WAIT
 AC_CHECK_FUNCS(semtimedop)
 
+# Check the declarations and linkage used by the tool-data mmap code.
+LIBS_hold=$LIBS
+LIBS=
+AC_MSG_CHECKING([for usable secure_getenv])
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#ifndef _GNU_SOURCE
+# define _GNU_SOURCE
+#endif
+#include <stdlib.h>
+]], [[
+    return (secure_getenv)("HOME") != NULL;
+]])], [
+    AC_MSG_RESULT([yes])
+    AC_DEFINE([HAVE_SECURE_GETENV], [1], [Define if secure_getenv is available])
+], [AC_MSG_RESULT([no])])
+
+AC_MSG_CHECKING([for usable issetugid])
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <unistd.h>]], [[
+    return (issetugid)();
+]])], [
+    AC_MSG_RESULT([yes])
+    AC_DEFINE([HAVE_ISSETUGID], [1], [Define if issetugid is available])
+], [AC_MSG_RESULT([no])])
+LIBS=$LIBS_hold
+
 AC_MSG_CHECKING([for optreset])
 AC_LINK_IFELSE([AC_LANG_PROGRAM([[
 #include <unistd.h>
