@@ -360,6 +360,22 @@ if LEAN and STEER:
     if turned > 0.01:
         error("joint C turned %.4f through the steered pass" % turned)
 
+    # the same pass on half circles of radius 5 in XY, back and out: the
+    # chord past the pole is steered, and C turns no more than the arc
+    # about it makes it, a tenth of a degree, not half a turn
+    mdi("G91")
+    for cmd, b in (("G2 X0 Y-10 I0 J-5 B-40 F6000", -20.0), ("G3 X0 Y10 I0 J5 B40 F6000", 20.0)):
+        n0 = catch_up(end)
+        c0 = end[4]
+        end = swing(cmd, n0, quiet=True, within=0.5)
+        expect_axes(cmd + " steered", b, 0.15)
+        turned = max(abs(p[4] - c0) for p, v in log_samples()[n0:])
+        print("joint C turned %.4f at most on the steered arc" % turned)
+        if turned > 1:
+            error("joint C turned %.4f through the steered arc %s" % (turned, cmd))
+    mdi("G90")
+    tip_held("the steered arcs")
+
     # 0.0105 degrees beside it is past the limit: C swings as without one
     start = mdi("G0 B-20 C3")
     drain()
@@ -446,8 +462,14 @@ if LEAN and not TRAVEL and not STEER:
         s.poll()
         if abs(abs(s.position[0] - x0) - 50) > 1e-3 or max(abs(s.position[k] - tip[k]) for k in (1, 2)) > 1e-3:
             error("the tip went from X%.4f to %s through %s" % (x0, s.position[:3], cmd))
+    # and on half circles of radius 5 in XY at a feed of 100 a second, out
+    # and back: the arcs are cut like the lines, and the stretch past the
+    # pole is a chord within a millionth of a millimetre of the arc
+    for cmd, b in (("G3 X0 Y10 I0 J5 B40 F6000", 20.0), ("G2 X0 Y-10 I0 J-5 B-40 F6000", -20.0)):
+        end = swing(cmd, catch_up(end), quiet=not SCURVE, within=1.5)
+        expect_axes(cmd, b, 0.15)
     mdi("G90")
-    tip_held("the passes along X")
+    tip_held("the passes along X and the arcs")
 
     # a short pass as a program at a fifth of its feed, paused while C
     # swings, run backwards part of the swing, paused again, run backwards

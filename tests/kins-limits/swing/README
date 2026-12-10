@@ -44,7 +44,10 @@ there, and the swing itself is run by C's angle, not evenly along the
 move, so that C turns at its own velocity and acceleration: within 1 s,
 as is the pass at C1.  Back past it at G1 F6000, B reaches 100 degrees a
 second away from the pole and never passes it.  Past it twice more with
-the tip moving 50 along X at F3000.  pass.ngc is a short pass at a feed,
+the tip moving 50 along X at F3000, and twice on half circles of radius 5
+in XY at F6000, each within 1.5 s: an arc is cut the way a line is, and
+the stretch about the pole goes as a chord, within a millionth of a
+millimetre of the arc, through the same pieces as a line.  pass.ngc is a short pass at a feed,
 run at a fifth of it: paused while C swings, run backwards part of the
 swing, paused again, run backwards to its start within 5 s and forwards
 to the end, the joints within their limits throughout.
@@ -83,6 +86,8 @@ steer.ini has [KINS] POLE_LIMIT = 0.005.  The pass at C0.15, 0.0005
 degrees beside the pole, is steered through it: B and C go straight from
 joint to joint, C turning 0.003 degrees, the tip on the line, within
 0.35 s.  The pass at C3, 0.0105 degrees beside it, is past the limit and
-swings as without one.  steer.ngc, the steered pass at a feed, is paused
+swings as without one.  The pass at C0.15 on half circles of radius 5
+in XY, back and out: the chord about the pole is steered, and C turns a
+tenth of a degree, as the arc about the chord makes it.  steer.ngc, the steered pass at a feed, is paused
 next to the pole and resumed, then aborted there: the machine stops on
 the steered joints, and the move back runs within the joints' limits.

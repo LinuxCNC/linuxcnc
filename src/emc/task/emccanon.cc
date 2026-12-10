@@ -1634,26 +1634,24 @@ static bool kins_pole_distance(KinematicsUserContext *ctx, int primary, const do
     return true;
 }
 
-static bool kins_pole_near(const CANON_POSITION &to, double within, double *near_at, double *near_by)
+static bool kins_pole_near_path(const EmcPose &start, const EmcPose &stop,
+                                motion_planning::SegmentPoseFn pose_at, void *arg,
+                                double within, double *near_at, double *near_by)
 {
     KinematicsUserContext *ctx = kins_here();
-    motion_planning::SegmentLine line;
     double joints[KINS_NEAR_SAMPLES + 1][EMCMOT_MAX_JOINTS], by[KINS_NEAR_SAMPLES + 1];
     int orient[2], best = 0;
 
     if (!ctx) { return false; }
-    line.start = to_ext_pose(canon.endPoint);
-    line.end = to_ext_pose(to);
-    kins_seed(ctx, &line.start);
+    kins_seed(ctx, &start);
     if (kinematicsUserOrientJoints(ctx, kins.joints, &orient[0], &orient[1]) != 0) { return false; }
     // the tool turns no further along the move than its angles do, so it
     // comes no nearer the pole than half what the ends' distances leave
     {
         double end[EMCMOT_MAX_JOINTS], d0, d1;
-        const double turn = fabs(line.end.a - line.start.a) + fabs(line.end.b - line.start.b)
-            + fabs(line.end.c - line.start.c);
+        const double turn = fabs(stop.a - start.a) + fabs(stop.b - start.b) + fabs(stop.c - start.c);
         for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { end[j] = kins.joints[j]; }
-        if (kinematicsUserInverse(ctx, &line.end, end) != 0
+        if (kinematicsUserInverse(ctx, &stop, end) != 0
             || !kins_pole_distance(ctx, orient[0], kins.joints, &d0)
             || !kins_pole_distance(ctx, orient[0], end, &d1)) {
             return false;
@@ -1663,7 +1661,7 @@ static bool kins_pole_near(const CANON_POSITION &to, double within, double *near
     for (int k = 0; k <= KINS_NEAR_SAMPLES; k++) {
         EmcPose p;
         for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { joints[k][j] = k ? joints[k - 1][j] : kins.joints[j]; }
-        motion_planning::segmentLinePose((double)k / KINS_NEAR_SAMPLES, &p, &line);
+        pose_at((double)k / KINS_NEAR_SAMPLES, &p, arg);
         if (kinematicsUserInverse(ctx, &p, joints[k]) != 0 || !kins_pole_distance(ctx, orient[0], joints[k], &by[k])) {
             return false;
         }
@@ -1679,7 +1677,7 @@ static bool kins_pole_near(const CANON_POSITION &to, double within, double *near
             double j[EMCMOT_MAX_JOINTS], d = by[best];
             EmcPose p;
             for (int i = 0; i < EMCMOT_MAX_JOINTS; i++) { j[i] = seed[i]; }
-            motion_planning::segmentLinePose(f, &p, &line);
+            pose_at(f, &p, arg);
             if (kinematicsUserInverse(ctx, &p, j) != 0 || !kins_pole_distance(ctx, orient[0], j, &d)) {
                 return by[best];
             }
@@ -1699,6 +1697,13 @@ static bool kins_pole_near(const CANON_POSITION &to, double within, double *near
         fprintf(stderr, "canon kins: nearest the pole %.6f deg at %.7f\n", *near_by, *near_at);
     }
     return true;
+}
+
+static bool kins_pole_near(const CANON_POSITION &to, double within, double *near_at, double *near_by)
+{
+    motion_planning::SegmentLine line = { to_ext_pose(canon.endPoint), to_ext_pose(to) };
+
+    return kins_pole_near_path(line.start, line.end, motion_planning::segmentLinePose, &line, within, near_at, near_by);
 }
 
 // Steer a move that passes beside a pole through it, where [KINS]
@@ -3758,6 +3763,197 @@ static double axis_acc_time(const CANON_POSITION & start, const CANON_POSITION &
 }
 #endif
 
+static void arc_send(int line_number, const PM_CARTESIAN &center_cart, const PM_CARTESIAN &normal_cart,
+                     const PM_CARTESIAN &plane_x, const PM_CARTESIAN &plane_y, int shift_ind,
+                     const PM_CARTESIAN &end_cart, const CANON_POSITION &endpt, int rotation);
+
+// An arc through the kinematics is cut the way a straight move is: where
+// its cap changes along it, and where motion would not land on the joints
+// a piece ends on.  Where it passes a pole, the stretch about the pole
+// goes as a chord, for the straight moves' pieces to take through the
+// pole, the chord no further from the arc than G64 Q, or a millionth of
+// a millimetre.  Pieces of one turn or less only.
+struct KinsArcWhole {
+    PmCircle circle;            // in canon's units
+    CANON_POSITION from, to;
+    PM_CARTESIAN center, normal, plane_x, plane_y;
+    int shift_ind, rotation;
+};
+
+static int kins_arc_pieces_left;
+
+static CANON_POSITION kins_arc_at(const KinsArcWhole &w, double f)
+{
+    PmCartesian p;
+    CANON_POSITION at = kins_between(w.from, w.to, f);
+
+    if (f >= 1.0) { return w.to; }
+    pmCirclePoint(&w.circle, f * w.circle.angle, &p);
+    at.x = p.x;
+    at.y = p.y;
+    at.z = p.z;
+    return at;
+}
+
+// the arc from canon.endPoint to f, with its centre in the plane of its
+// end, the way ARC_FEED puts the centre of the whole arc
+static bool kins_arc_piece_at(const KinsArcWhole &w, double f, motion_planning::SegmentArc *arc, PM_CARTESIAN *center)
+{
+    const CANON_POSITION to = kins_arc_at(w, f);
+    const PM_CARTESIAN end(to.x, to.y, to.z);
+    PmCartesian s = { canon.endPoint.x, canon.endPoint.y, canon.endPoint.z };
+    PmCartesian e = { to.x, to.y, to.z };
+    PmCartesian c, n = { w.normal.x, w.normal.y, w.normal.z };
+
+    *center = w.center + w.normal * dot(end - w.center, w.normal);
+    c = (PmCartesian){ center->x, center->y, center->z };
+    arc->ends.start = to_ext_pose(canon.endPoint);
+    arc->ends.end = to_ext_pose(to);
+    arc->scale = TO_EXT_LEN(1.0);
+    arc->line = false;
+    return pmCircleInit(&arc->circle, &s, &e, &c, &n, w.rotation > 0 ? 0 : -1) == 0;
+}
+
+// the cap of the piece from canon.endPoint to f, read and not said; the
+// joints canon holds are left at the start, and the ones the piece ends
+// on are handed out
+static bool kins_arc_plan(const KinsArcWhole &w, double f, motion_planning::SegmentArc *arc,
+                          motion_planning::SegmentCap *cap, double *ends)
+{
+    KinematicsUserContext *ctx = kins_here();
+    PM_CARTESIAN center;
+    KinsTravel travel;
+    double held[EMCMOT_MAX_JOINTS], vel, acc, length, helix;
+
+    if (!ctx || !kins_arc_piece_at(w, f, arc, &center)) { return false; }
+    pmCartMag(&arc->circle.rHelix, &helix);
+    length = TO_EXT_LEN(hypot(arc->circle.angle * arc->circle.radius, helix));
+    if (!(length > 0.0)) { return false; }
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { held[j] = kins.joints[j]; }
+    kins.cutting = true;
+    kins_cap(ctx, &arc->ends.start, &arc->ends.end, length,
+             kins_samples(&arc->ends.start, &arc->ends.end, fabs(arc->circle.angle) * 180.0 / M_PI),
+             motion_planning::segmentArcPose, arc, &vel, &acc, &travel, cap);
+    kins.cutting = false;
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) {
+        ends[j] = kins.joints[j];
+        kins.joints[j] = held[j];
+    }
+    return true;
+}
+
+static void kins_arc_send(int line_number, const KinsArcWhole &w, double f)
+{
+    const CANON_POSITION to = kins_arc_at(w, f);
+    const PM_CARTESIAN end(to.x, to.y, to.z);
+    const PM_CARTESIAN center = w.center + w.normal * dot(end - w.center, w.normal);
+
+    arc_send(line_number, center, w.normal, w.plane_x, w.plane_y, w.shift_ind, end, to,
+             w.rotation > 0 ? 1 : -1);
+}
+
+// a piece from f0 to f, cut again in two while motion would not find the
+// joints it ends on
+static void kins_arc_piece(int line_number, const KinsArcWhole &w, double f0, double f, int depth = 0)
+{
+    motion_planning::SegmentCap cap;
+    motion_planning::SegmentArc arc;
+    double ends[EMCMOT_MAX_JOINTS];
+
+    if (depth < 3 && kins_arc_plan(w, f, &arc, &cap, ends) && !cap.jump && !cap.unanswered
+        && !kins_lands(kins_arc_at(w, f), ends)) {
+        kins_arc_piece(line_number, w, f0, 0.5 * (f0 + f), depth + 1);
+        kins_arc_piece(line_number, w, 0.5 * (f0 + f), f, depth + 1);
+        return;
+    }
+    kins_arc_send(line_number, w, f);
+}
+
+// how far either side of a point of the arc, as a share of it, a chord
+// keeps within the tolerance of it
+static double kins_arc_chord(const KinsArcWhole &w)
+{
+    double tol = canon.motionMode == CANON_CONTINUOUS ? canon.naivecamTolerance : 0.0;
+    const double r = w.circle.radius + fabs(w.circle.spiral);
+
+    tol = fmax(tol, 1e-6);
+    if (!(fabs(w.circle.angle) > 0.0)) { return 1.0; }
+    return (tol >= r ? M_PI : acos(1.0 - tol / r)) / fabs(w.circle.angle);
+}
+
+static void kins_arc_cut(int line_number, const KinsArcWhole &w, double f0, double f1, int depth)
+{
+    motion_planning::SegmentCap cap;
+    motion_planning::SegmentArc arc;
+    double ends[EMCMOT_MAX_JOINTS], at = -1.0;
+    const double hair = 1e-6;
+
+    if (depth >= KINS_PIECE_DEPTH || kins_arc_pieces_left <= 0 || refusal.pending
+        || !kins_arc_plan(w, f1, &arc, &cap, ends)) {
+        kins_arc_send(line_number, w, f1);
+        return;
+    }
+    kins_arc_pieces_left--;
+    // where along the piece the tool passes a pole, if it does
+    if (cap.jump) {
+        at = cap.jump_at;
+    } else if (cap.warp) {
+        at = cap.warp_at;
+    } else {
+        double near_at, near_by;
+        if (kins_pole_near_path(arc.ends.start, arc.ends.end, motion_planning::segmentArcPose, &arc,
+                                fmax(KINS_NEAR_POLE, khal.pole_limit), &near_at, &near_by)
+            && (near_by < KINS_NEAR_POLE || near_by <= khal.pole_limit)) {
+            at = near_at;
+        }
+    }
+    if (at >= 0.0) {
+        const double fp = f0 + at * (f1 - f0), h = kins_arc_chord(w);
+        const double a = fmax(f0, fp - h), b = fmin(f1, fp + h);
+        if (a > f0 + hair) { kins_arc_cut(line_number, w, f0, a, depth + 1); }
+        kins_straight_pieces(feed_piece, true, line_number, _tag, kins_arc_at(w, b < f1 - hair ? b : f1), 0);
+        if (b < f1 - hair) { kins_arc_cut(line_number, w, b, f1, depth + 1); }
+        return;
+    }
+    if (cap.cuts) {
+        double from = f0;
+        for (int i = 0; i < cap.cuts; i++) {
+            const double f = f0 + cap.cut_at[i] * (f1 - f0);
+            kins_arc_piece(line_number, w, from, f);
+            from = f;
+        }
+        kins_arc_piece(line_number, w, from, f1);
+        return;
+    }
+    kins_arc_piece(line_number, w, f0, f1);
+}
+
+static void kins_arc_pieces(int line_number, const PM_CARTESIAN &center, const PM_CARTESIAN &normal,
+                            const PM_CARTESIAN &plane_x, const PM_CARTESIAN &plane_y, int shift_ind,
+                            const PM_CARTESIAN &end, const CANON_POSITION &endpt, int rotation)
+{
+    KinsArcWhole w;
+    PmCartesian s = { canon.endPoint.x, canon.endPoint.y, canon.endPoint.z };
+    PmCartesian e = { end.x, end.y, end.z }, c = { center.x, center.y, center.z };
+    PmCartesian n = { normal.x, normal.y, normal.z };
+
+    if (abs(rotation) != 1 || canon.feed_mode || canon.spindle[canon.spindle_num].synched
+        || !kins_here() || pmCircleInit(&w.circle, &s, &e, &c, &n, rotation > 0 ? 0 : -1) != 0) {
+        arc_send(line_number, center, normal, plane_x, plane_y, shift_ind, end, endpt, rotation);
+        return;
+    }
+    w.from = canon.endPoint;
+    w.to = endpt;
+    w.center = center;
+    w.normal = normal;
+    w.plane_x = plane_x;
+    w.plane_y = plane_y;
+    w.shift_ind = shift_ind;
+    w.rotation = rotation;
+    kins_arc_pieces_left = KINS_PIECES;
+    kins_arc_cut(line_number, w, 0.0, 1.0, 0);
+}
+
 void ARC_FEED(int line_number, 
 				double first_end, double second_end,
 				double first_axis, double second_axis, int rotation,
@@ -3766,8 +3962,6 @@ void ARC_FEED(int line_number,
 				double u, double v, double w)
 {
 
-	auto circularMoveMsg = std::make_unique<EMC_TRAJ_CIRCULAR_MOVE>();
-	auto linearMoveMsg = std::make_unique<EMC_TRAJ_LINEAR_MOVE>();
 
 	canon_debug("line = %d\n", line_number);
 	canon_debug("first_end = %f, second_end = %f\n", first_end,second_end);
@@ -3807,8 +4001,6 @@ void ARC_FEED(int line_number,
 			}
 		}
 
-    linearMoveMsg->feed_mode = canon.feed_mode;
-    circularMoveMsg->feed_mode = canon.feed_mode;
     flush_segments();
 
     // Start by defining 3D points for the motion end and center.
@@ -3911,7 +4103,21 @@ void ARC_FEED(int line_number,
             normal_cart.x,
             normal_cart.y,
             normal_cart.z);
-    // Note that the "start" point is already rotated and offset
+    kins_arc_pieces(line_number, center_cart, normal_cart, plane_x, plane_y, shift_ind,
+                    end_cart, endpt, rotation);
+}
+
+// one arc, or a piece of one, from canon.endPoint to endpt: its rates, the
+// kinematics' cap on them, and the move to motion
+static void arc_send(int line_number, const PM_CARTESIAN &center_cart, const PM_CARTESIAN &normal_cart,
+                     const PM_CARTESIAN &plane_x, const PM_CARTESIAN &plane_y, int shift_ind,
+                     const PM_CARTESIAN &end_cart, const CANON_POSITION &endpt, int rotation)
+{
+    auto circularMoveMsg = std::make_unique<EMC_TRAJ_CIRCULAR_MOVE>();
+    auto linearMoveMsg = std::make_unique<EMC_TRAJ_LINEAR_MOVE>();
+
+    linearMoveMsg->feed_mode = canon.feed_mode;
+    circularMoveMsg->feed_mode = canon.feed_mode;
 
     // Define displacement vectors from center to end and center to start (3D)
     PM_CARTESIAN end_rel = end_cart - center_cart;
