@@ -9,7 +9,7 @@ TARGETS += ../lib/liblinuxcncini.so ../lib/liblinuxcncini.so.1
 	$(ECHO) Creating shared library $(notdir $@)
 	@mkdir -p ../lib
 	@rm -f $(basename $@).[0-9]*
-	$(Q)$(CXX) $(LDFLAGS) -Wl,-soname,$(notdir $@) -shared -o $@ $^ -lfmt
+	$(Q)$(CXX) $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ -lfmt
 
 # Explicit symlink rule: the generic ../lib/%.so pattern rules in src/Makefile
 # match both %.so.0 and %.so.1, and the %.so.0 rule wins when a stale .so.0 is

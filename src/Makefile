@@ -277,9 +277,16 @@ CFLAGS   += $(TOOL_NML_FLAG)
 CXXFLAGS += $(TOOL_NML_FLAG)
 
 ifeq ($(RUN_IN_PLACE),yes)
-LDFLAGS := -L$(LIB_DIR) -Wl,-rpath,$(LIB_DIR) $(LIBTIRPC_LIBS) $(LDFLAGS)
+LDFLAGS := -L$(LIB_DIR) -Wl,-rpath,$(LIB_DIR) $(LDFLAGS)
 else
-LDFLAGS := -Wl,-rpath-link,../lib $(LIBTIRPC_LIBS) $(LDFLAGS)
+LDFLAGS := -Wl,-rpath-link,../lib $(LDFLAGS)
+endif
+
+# Use recursive expansion so $@ names the library in each link recipe.
+ifneq ($(filter darwin% macos%,$(HOST_OS)),)
+SHLIB_ID_LDFLAGS = -Wl,-install_name,@rpath/$(notdir $@)
+else
+SHLIB_ID_LDFLAGS = -Wl,-soname,$(notdir $@)
 endif
 
 # Rules to make .o (object) files

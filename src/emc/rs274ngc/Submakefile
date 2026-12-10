@@ -50,7 +50,7 @@ TARGETS += ../lib/librs274.so ../lib/librs274.so.0
 	$(ECHO) Linking $(notdir $@)
 	@mkdir -p ../lib
 	@rm -f $@
-	$(CXX) -g $(LDFLAGS) -Wl,-soname,$(notdir $@) -shared -o $@ $^ -lstdc++ $(BOOST_PYTHON_LIB)
+	$(CXX) -g $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ -lstdc++ $(BOOST_PYTHON_LIB)
 
 GCODEMODULESRCS := emc/rs274ngc/gcodemodule.cc emc/rs274ngc/gcode_renderer.cc \
 	emc/rs274ngc/time_estimate.cc

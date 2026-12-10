@@ -27,4 +27,4 @@ TARGETS += ../lib/libnml.so ../lib/libnml.so.0
 	$(ECHO) Creating shared library $(notdir $@)
 	@mkdir -p ../lib
 	@rm -f $@
-	$(Q)$(CXX) -Wl,-soname,$(notdir $@) -shared -o $@ $^ $(LDFLAGS)
+	$(Q)$(CXX) $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ $(LIBTIRPC_LIBS)
