@@ -577,6 +577,12 @@ int hm2_sserial_parse_md(hostmot2_t *hm2, int md_index){
     int r = -EINVAL;
     int count = 0;
     int chan_counts[] = {0,0,0,0,0,0,0,0};
+    // the config holds the modes of 4 instances of 8 channels
+    // (sserial_port_0..3=xxxxxxxx); sserial_modes[][] and chan_counts[] are
+    // indexed by the instance and channel numbers in the bitfile
+    const int max_inst = sizeof(hm2->config.sserial_modes) / sizeof(hm2->config.sserial_modes[0]);
+    const int max_chan = sizeof(hm2->config.sserial_modes[0]);
+    int num_inst = md->instances;
 
     hm2->sserial.version = md->version;
 
@@ -613,12 +619,18 @@ int hm2_sserial_parse_md(hostmot2_t *hm2, int md_index){
                 );
         return -EINVAL;
     }
-    if (hm2->config.num_sserials > md->instances) {
+    if (num_inst > max_inst) {
+        HM2_ERR("the bitfile has %d Smart Serial instances, the driver handles "
+                "%d: instances %d and up are not used\n",
+                num_inst, max_inst, max_inst);
+        num_inst = max_inst;
+    }
+    if (hm2->config.num_sserials > num_inst) {
         HM2_ERR(
                 "num_sserials references %d instances, but only %d are available"
                 ", not loading driver\n",
                 hm2->config.num_sserials,
-                md->instances
+                num_inst
                 );
         return -EINVAL;
     }
@@ -628,7 +640,7 @@ int hm2_sserial_parse_md(hostmot2_t *hm2, int md_index){
     //
 
     if (hm2->config.num_sserials == -1) {
-        hm2->sserial.num_instances = md->instances;
+        hm2->sserial.num_instances = num_inst;
     } else {
         hm2->sserial.num_instances = hm2->config.num_sserials;
     }
@@ -654,6 +666,17 @@ int hm2_sserial_parse_md(hostmot2_t *hm2, int md_index){
             pin++;
             if (hm2->pin[pin].sec_tag == HM2_GTAG_SMARTSERIAL
                 || hm2->pin[pin].sec_tag == HM2_GTAG_SMARTSERIALB) {
+                int unit = hm2->pin[pin].sec_unit;
+                int chan = hm2->pin[pin].sec_pin & 0x0F; // 1-based
+                if (unit >= num_inst || chan < 1 || chan > max_chan) {
+                    // outside the tables: leave the pin a GPIO
+                    HM2_ERR("Smart Serial pin %d (instance %d, pin code 0x%02x) is "
+                            "beyond what the driver handles (%d instances x %d "
+                            "channels), used as GPIO\n",
+                            pin, unit, hm2->pin[pin].sec_pin, max_inst, max_chan);
+                    hm2->pin[pin].sec_tag = 0;
+                    continue;
+                }
                 // look for highest-indexed pin to determine number of channels
                 if ((hm2->pin[pin].sec_pin & 0x0F) > chan_counts[hm2->pin[pin].sec_unit]) {
                     chan_counts[hm2->pin[pin].sec_unit] = (hm2->pin[pin].sec_pin & 0x0F);
@@ -677,7 +700,7 @@ int hm2_sserial_parse_md(hostmot2_t *hm2, int md_index){
     }
 
     // Now iterate through the sserial instances, seeing what is on the enabled pins.
-    for (i = 0 ; i < md->instances ; i++) {
+    for (i = 0 ; i < num_inst ; i++) {
         hm2_sserial_instance_t *inst = &hm2->sserial.instance[count];
         inst->index = i;
         inst->num_channels = chan_counts[i];
