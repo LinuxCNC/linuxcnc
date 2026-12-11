@@ -101,7 +101,7 @@ class LinuxCNC2MQTT():
                     print(f"info: Publishing MQTT message ({self.mqtt_prefix}):", json.dumps(data))
                     self.mqttc.publish(self.mqtt_prefix, json.dumps(data))
                 else:
-                    print("info: Not publishing MQTT message ({self.mqtt_prefix}):", json.dumps(data))
+                    print(f"info: Not publishing MQTT message ({self.mqtt_prefix}):", json.dumps(data))
                 self.hal['lastpublish'] = time.time()
             try:
                 time.sleep(self.hal['period'])
