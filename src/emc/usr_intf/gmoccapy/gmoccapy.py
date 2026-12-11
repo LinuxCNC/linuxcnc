@@ -4416,10 +4416,7 @@ class gmoccapy(object):
         # home axis or joint?
         LOG.debug("on button home clicked = {0}".format(widget.get_property("name")))
         self.stat.poll()
-        for j in range(self.stat.joints):
-            if self.stat.joint[j]["homing"]:
-                self._show_error((linuxcnc.OPERATOR_DISPLAY, _("Homing not possible until current homing process is finished.")))
-                return
+        homing = any(self.stat.joint[j]["homing"] for j in range(self.stat.joints))
         if "axis" in widget.get_property("name"):
             value = widget.get_property("name")[-1]
             # now get the joint from directory by the value
@@ -4429,7 +4426,10 @@ class gmoccapy(object):
         elif "all" in widget.get_property("name"):
             joint_or_axis = -1
 
-        self._set_motion_mode(0)
+        # while homing, already in joint mode; waiting would block until
+        # the homing joints stop
+        if not homing:
+            self._set_motion_mode(0)
         self.command.home(joint_or_axis)
 
     def _unhome_signal(self, object, joint):

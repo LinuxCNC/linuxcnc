@@ -286,6 +286,7 @@ If any joint has a *negative* HOME_SEQUENCE value, then all joints with the same
 A *negative* HOME_SEQUENCE also applies to commands to home a single joint.
 If the HOME_SEQUENCE value is *negative*, all joints having the same absolute value of that HOME_SEQUENCE will be *homed together with a synchronized final move*.
 If the HOME_SEQUENCE value is zero or positive, a command to home the joint will home only the specified joint.
+A command to home a single joint (or synchronized group) while other joints are homing starts it right away, next to them. It is refused during a *HOME ALL*, and when that joint or a joint already homing has HOME_IS_SHARED set: two joints searching at once would latch on each other's switch.
 
 The joints of a synchronized group are treated as rigidly coupled sides of one machine, so no joint moves alone for an unknown distance:
 if any joint starts on its home switch, every joint of the group backs off together until every switch is clear, and then every joint searches together;
