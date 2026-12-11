@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# Runs sync.ngc with PLANNER_TYPE = 1 and samples Z against the spindle, see README.
+# Runs sync.ngc with PLANNER_TYPE = 1 and samples Z against the spindle, and Y, see README.
 
 import linuxcnc
 import linuxcnc_util
@@ -15,16 +15,20 @@ GCODETIMEOUT = 120   # Max seconds for the gcode program to run
 PITCH = 1.5          # K word of the synchronized moves, mm/rev
 JERK = 30000.0       # [TRAJ]MAX_LINEAR_JERK, mm/s^3
 DT = 0.0005          # [EMCMOT]SERVO_PERIOD, s
+VMAX = 500.0         # [AXIS_Y]MAX_VELOCITY, mm/s
+AMAX = 1500.0        # [AXIS_Y]MAX_ACCELERATION, mm/s^2
 
 # line numbers in sync.ngc
 L_G1, L_G33, L_TAP = 5, 7, 9
+L_Y = (13, 14, 15)   # short moves of Y, which has no MAX_JERK
 
 # sampler field order, see sample.hal
-LINE, REVS, ZPOS = range(3)
+LINE, REVS, ZPOS, YPOS = range(4)
 
 VEL_RIPPLE_MAX = 1.0     # mm/s, Z velocity spread while tracking a steady spindle
 TRACKING_MAX = 0.01      # mm, spread of Z against the spindle mid move
 JERK_MARGIN = 3.0        # a trapezoidal G1 would exceed this by orders of magnitude
+LIMIT_MARGIN = 1.05      # on the Y limits; master went 50x over them
 
 failures = []
 
@@ -75,7 +79,7 @@ if not ngcfile or not os.path.exists(ngcfile):
     sys.exit(1)
 
 h = hal.component("python-ui")
-sampler = hal.stream(h, hal.sampler_base, "sff")
+sampler = hal.stream(h, hal.sampler_base, "sfff")
 h.ready()
 
 c = linuxcnc.command()
@@ -141,9 +145,11 @@ for m in messages[:5]:
 # below would read as velocity ripple or jerk
 check("no sampler overruns", overruns == 0, "{} overruns".format(overruns))
 
+NO_JERK = "segment max jerk < 1"   # Y falls back to trapezoidal, as it should
 check("no Ruckig limit errors", not any("invalid limits" in m for m in messages),
       "{} messages".format(len(messages)))
-check("no other errors", all("invalid limits" in m or "realtime delay" in m for m in messages))
+check("no other errors", all("invalid limits" in m or "realtime delay" in m or NO_JERK in m
+                             for m in messages))
 
 for name, line in (("G33", L_G33), ("G33.1", L_TAP)):
     part = moving_part(samples, line)
@@ -166,6 +172,19 @@ if len(part) < 200:
 else:
     jerk = max_jerk(part)
     check("G1 is still jerk limited", jerk < JERK_MARGIN * JERK, "{:.0f} mm/s^3".format(jerk))
+
+# Y has no jerk limit, so its segments run trapezoidal under PLANNER_TYPE = 1;
+# the split into the next segment must not take an S-curve end from them
+y = [d[YPOS] for d in samples if d[LINE] in L_Y]
+if len(y) < 20:
+    check("Y moves ran", False, "{} samples".format(len(y)))
+else:
+    vel = [(y[i + 1] - y[i]) / DT for i in range(len(y) - 1)]
+    acc = [(vel[i + 1] - vel[i]) / DT for i in range(len(vel) - 1)]
+    vmax = max(abs(v) for v in vel)
+    amax = max(abs(a) for a in acc)
+    check("Y velocity within its limit", vmax < LIMIT_MARGIN * VMAX, "{:.1f} mm/s".format(vmax))
+    check("Y acceleration within its limit", amax < LIMIT_MARGIN * AMAX, "{:.0f} mm/s^2".format(amax))
 
 if failures:
     print("Test Failed")

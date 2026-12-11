@@ -206,6 +206,7 @@ typedef struct {
     int accel_mode;
     int splitting;          // the segment is less than 1 cycle time
                             // away from the end.
+    int split_scurve;       // the cycle that found the split ran S-curve
     int remove;             // Flag to remove the segment from the queue
     int active_depth;       /* Active depth (i.e. how many segments
                             * after this will it take to slow to zero

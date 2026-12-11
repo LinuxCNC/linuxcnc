@@ -1,4 +1,4 @@
-(A plain feed, a thread and a rigid tap with the S-curve planner on.)
+(A plain feed, a thread, a rigid tap and short moves of an axis with no jerk limit, with the S-curve planner on.)
 g21 g18 g90 g8
 s500 m3
 g4 p2 (let the simulated spindle reach speed)
@@ -9,4 +9,8 @@ g0 x10 z5
 g33.1 z-20 k1.5
 g0 x10 z5
 m5
+g64
+g1 y0.15 f30000
+g1 y20.15
+g1 y20.25
 m2
