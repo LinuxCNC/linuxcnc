@@ -856,6 +856,7 @@ int tcSetupState(TC_STRUCT * const tc, TP_STRUCT const * const tp)
 {
     tcSetTermCond(tc, NULL, tp->termCond);
     tc->tolerance = tp->tolerance;
+    tc->angular_tolerance = tp->angular_tolerance;
     tc->synchronized = tp->synchronized;
     tc->uu_per_rev = tp->uu_per_rev;
     tc->angle_offset = tp->spindle.pending_offset;

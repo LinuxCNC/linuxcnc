@@ -1,0 +1,9 @@
+# core_sim.hal loops back X Y Z; A here
+net Apos joint.3.motor-pos-cmd => joint.3.motor-pos-fb
+
+# X and A as motion commands them
+loadrt sampler depth=4000 cfg=ff
+setp sampler.0.enable 0
+addf sampler.0 servo-thread
+net x-cmd joint.0.pos-cmd => sampler.0.pin.0
+net a-cmd joint.3.pos-cmd => sampler.0.pin.1
