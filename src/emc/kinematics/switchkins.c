@@ -139,7 +139,7 @@ static void write_block(int ktype)
 }
 
 // the forward of one type, whichever way it was provided, from the pose
-// it is handed: no seeding, which is the caller's business
+// it is handed, with the tool as the type in force applies it
 static int call_forward(int ktype, const double *joint, EmcPose *pos,
                         const KINEMATICS_FORWARD_FLAGS *fflags,
                         KINEMATICS_INVERSE_FLAGS *iflags)
@@ -147,13 +147,30 @@ static int call_forward(int ktype, const double *joint, EmcPose *pos,
     int r;
     if (kops[ktype]) {
         read_block(ktype);
-        r = kops[ktype]->forward(&rt_params, &rt_scratch[ktype],
-                                 joint, pos, fflags, iflags);
+        r = kinsOpsForward(kops[ktype], &rt_params, &rt_scratch[ktype],
+                           joint, pos, fflags, iflags);
         write_block(ktype);
         return r;
     }
     if (!kfwds[ktype]) { return -1; }
     return kfwds[ktype](joint, pos, fflags, iflags);
+}
+
+// and its inverse, seeded from the joints it is handed
+static int call_inverse(int ktype, const EmcPose *pos, double *joint,
+                        const KINEMATICS_INVERSE_FLAGS *iflags,
+                        KINEMATICS_FORWARD_FLAGS *fflags)
+{
+    int r;
+    if (kops[ktype]) {
+        read_block(ktype);
+        r = kinsOpsInverse(kops[ktype], &rt_params, &rt_scratch[ktype],
+                           pos, joint, iflags, fflags);
+        write_block(ktype);
+        return r;
+    }
+    if (!kinvs[ktype]) { return -1; }
+    return kinvs[ktype](pos, joint, iflags, fflags);
 }
 
 static void set_gui_pins(const EmcPose *p)
@@ -302,8 +319,6 @@ int kinematicsInverse(const EmcPose * pos,
                       const KINEMATICS_INVERSE_FLAGS * iflags,
                       KINEMATICS_FORWARD_FLAGS * fflags)
 {
-    int r;
-
     if (   switchkins_type < 0
         || switchkins_type >= kins_count
         || (!kinvs[switchkins_type] && !kops[switchkins_type])) {
@@ -312,57 +327,62 @@ int kinematicsInverse(const EmcPose * pos,
                         switchkins_type);
         return -1;
     }
-    if (kops[switchkins_type]) {
-        read_block(switchkins_type);
-        r = kinsOpsInverse(kops[switchkins_type], &rt_params,
-                           &rt_scratch[switchkins_type],
-                           pos, joint, iflags, fflags);
-        write_block(switchkins_type);
-        return r;
-    }
-    r = kinvs[switchkins_type](pos, joint, iflags, fflags);
-    return r;
+    return call_inverse(switchkins_type, pos, joint, iflags, fflags);
 } // kinematicsInverse()
+
+int kinematicsToolFrameOf(int ktype,
+                          const double *joint,
+                          PmRotationMatrix *rot,
+                          const KINEMATICS_FORWARD_FLAGS *fflags)
+{
+    int r;
+
+    if (ktype < 0 || ktype >= kins_count) { return -1; }
+    if (kops[ktype]) {
+        read_block(ktype);
+        return kinsOpsToolFrame(kops[ktype], &rt_params, &rt_scratch[ktype], joint, rot, fflags);
+    }
+    if (!ktools[ktype]) {
+        return -1; // this type does not supply one; not an error
+    }
+    r = ktools[ktype](joint, rot, fflags);
+    if (r) { return r; }
+
+    // the type answers in its own frame; put it in the convention here so
+    // no module has to get the half turn right for itself
+    return toolFrameApplyNative(rot, &knative[ktype]);
+} // kinematicsToolFrameOf()
+
+int kinematicsWorkFrameOf(int ktype,
+                          const double *joint,
+                          PmRotationMatrix *rot,
+                          const KINEMATICS_FORWARD_FLAGS *fflags)
+{
+    if (ktype < 0 || ktype >= kins_count) { return -1; }
+    if (kops[ktype]) {
+        read_block(ktype);
+        return kinsOpsWorkFrame(kops[ktype], &rt_params, &rt_scratch[ktype], joint, rot, fflags);
+    }
+    if (!kworks[ktype]) {
+        return -1; // this type does not supply one; not an error
+    }
+    // no native rotation here: the work frame has no tool axis to point the
+    // wrong way, so there are not two conventions for it to be caught between
+    return kworks[ktype](joint, rot, fflags);
+} // kinematicsWorkFrameOf()
 
 int kinematicsToolFrame(const double *joint,
                         PmRotationMatrix *rot,
                         const KINEMATICS_FORWARD_FLAGS *fflags)
 {
-    int r;
-
-    if (switchkins_type < 0 || switchkins_type >= kins_count) { return -1; }
-    if (kops[switchkins_type]) {
-        read_block(switchkins_type);
-        return kinsOpsToolFrame(kops[switchkins_type], &rt_params,
-                                joint, rot, fflags);
-    }
-    if (!ktools[switchkins_type]) {
-        return -1; // this type does not supply one; not an error
-    }
-    r = ktools[switchkins_type](joint, rot, fflags);
-    if (r) { return r; }
-
-    // the type answers in its own frame; put it in the convention here so
-    // no module has to get the half turn right for itself
-    return toolFrameApplyNative(rot, &knative[switchkins_type]);
+    return kinematicsToolFrameOf(switchkins_type, joint, rot, fflags);
 } // kinematicsToolFrame()
 
 int kinematicsWorkFrame(const double *joint,
                         PmRotationMatrix *rot,
                         const KINEMATICS_FORWARD_FLAGS *fflags)
 {
-    if (switchkins_type < 0 || switchkins_type >= kins_count) { return -1; }
-    if (kops[switchkins_type]) {
-        read_block(switchkins_type);
-        return kinsOpsWorkFrame(kops[switchkins_type], &rt_params,
-                                joint, rot, fflags);
-    }
-    if (!kworks[switchkins_type]) {
-        return -1; // this type does not supply one; not an error
-    }
-    // no native rotation here: the work frame has no tool axis to point the
-    // wrong way, so there are not two conventions for it to be caught between
-    return kworks[switchkins_type](joint, rot, fflags);
+    return kinematicsWorkFrameOf(switchkins_type, joint, rot, fflags);
 } // kinematicsWorkFrame()
 
 int kinematicsToolFrameInverse(const PmCartesian *axis_in_work,
@@ -481,6 +501,20 @@ int kinematicsMachineFrame(const double *joint, EmcPose *pos)
     KINEMATICS_INVERSE_FLAGS iflags = 0;
     int k;
 
+    // A parallel machine, a type with pose frames, has struts, not slides:
+    // the identity type standing in for its machine frame is the strut
+    // lengths, not a frame.  Its machine frame is the platform, the pose
+    // with the tool left out, as a robot's is its flange.  Struts have more
+    // than one platform pose, and the forward finds the one near the pose
+    // the frames read, which only the pose type in force keeps current; under
+    // another type the struts are moved as joints, and only their limits apply.
+    for (k = 0; k < kins_count; k++) {
+        if (kops[k] && !kops[k]->tool && kops[k]->pose_tool) {
+            if (!kops[switchkins_type] || !kops[switchkins_type]->pose_tool) { return 1; }
+            read_block(k);
+            return kinsOpsMachinePose(kops[k], &rt_params, &rt_scratch[k], joint, pos);
+        }
+    }
     for (k = 0; k < kins_count; k++) {
         int f = kinematicsTypeFlags(k);
         if (f < 0 || !(f & KINSTYPE_MACHINE)) { continue; }
@@ -488,6 +522,26 @@ int kinematicsMachineFrame(const double *joint, EmcPose *pos)
     }
     return -1;
 } // kinematicsMachineFrame()
+
+int kinematicsForwardOf(int ktype,
+                        const double *joint,
+                        EmcPose *pos,
+                        const KINEMATICS_FORWARD_FLAGS *fflags,
+                        KINEMATICS_INVERSE_FLAGS *iflags)
+{
+    if (kinematicsTypeFlags(ktype) < 0) { return -1; }
+    return call_forward(ktype, joint, pos, fflags, iflags);
+} // kinematicsForwardOf()
+
+int kinematicsInverseOf(int ktype,
+                        const EmcPose *pos,
+                        double *joint,
+                        const KINEMATICS_INVERSE_FLAGS *iflags,
+                        KINEMATICS_FORWARD_FLAGS *fflags)
+{
+    if (kinematicsTypeFlags(ktype) < 0) { return -1; }
+    return call_inverse(ktype, pos, joint, iflags, fflags);
+} // kinematicsInverseOf()
 
 int switchkinsRegisterOps(int ktype, const kins_ops *ops)
 {
@@ -513,7 +567,7 @@ int switchkinsRegisterOps(int ktype, const kins_ops *ops)
         register_error = 1;
         return -1;
     }
-    if (ops->tool && ops->native && !toolFrameIsProper(ops->native)) {
+    if ((ops->tool || ops->pose_tool) && ops->native && !toolFrameIsProper(ops->native)) {
         rtapi_print_msg(RTAPI_MSG_ERR,
                         "switchkinsRegisterOps: switchkins-type %d"
                         " declared a rotation that is not orthonormal with"
@@ -589,6 +643,8 @@ EXPORT_SYMBOL(kinematicsForward);
 EXPORT_SYMBOL(kinematicsInverse);
 EXPORT_SYMBOL(kinematicsToolFrame);
 EXPORT_SYMBOL(kinematicsWorkFrame);
+EXPORT_SYMBOL(kinematicsToolFrameOf);
+EXPORT_SYMBOL(kinematicsWorkFrameOf);
 EXPORT_SYMBOL(kinematicsToolFrameInverse);
 EXPORT_SYMBOL(kinematicsJacobian);
 EXPORT_SYMBOL(kinematicsSetTool);
@@ -598,6 +654,8 @@ EXPORT_SYMBOL(switchkinsRegisterToolFrameInverse);
 EXPORT_SYMBOL(switchkinsDeclare);
 EXPORT_SYMBOL(kinematicsTypeFlags);
 EXPORT_SYMBOL(kinematicsMachineFrame);
+EXPORT_SYMBOL(kinematicsForwardOf);
+EXPORT_SYMBOL(kinematicsInverseOf);
 EXPORT_SYMBOL(switchkinsRegisterJacobian);
 EXPORT_SYMBOL(switchkinsRegisterOps);
 EXPORT_SYMBOL(switchkinsInit);

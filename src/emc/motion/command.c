@@ -76,6 +76,8 @@
 #pragma weak kinematicsSetTool
 // old modules export no kinematicsMachineFrame; keep it optional
 #pragma weak kinematicsMachineFrame
+// and only modules built on switchkins.c the forward of another type
+#pragma weak kinematicsForwardOf
 
 
 #define ABS(x) (((x) < 0) ? -(x) : (x))
@@ -142,6 +144,38 @@ static int inverse_settled(EmcPose *pos, double *joints,
     return 0;
 }
 
+/* An end of a line on another kinematics type: that type's forward of the
+   joints, the angles put on the turn the interpreter gave, so that a rotary
+   goes the way the program asked.  -1 where the forward fails, or where it
+   puts the joints off the pose the interpreter has there: the queue does
+   not end where the interpreter thinks, or the tool is not the one it
+   solved with. */
+static int path_end_pose(int type, const double *joint, const EmcPose *asked, EmcPose *pose)
+{
+    const double tol = 1e-4;
+    KINEMATICS_FORWARD_FLAGS ff = 0;
+    KINEMATICS_INVERSE_FLAGS inv = 0;
+    double *angle[3] = { &pose->a, &pose->b, &pose->c };
+    const double want[3] = { asked->a, asked->b, asked->c };
+
+    *pose = *asked;
+    if (!kinematicsForwardOf || kinematicsForwardOf(type, joint, pose, &ff, &inv) != 0) {
+        return -1;
+    }
+    for (int k = 0; k < 3; k++) {
+        *angle[k] += 360.0 * floor((want[k] - *angle[k]) / 360.0 + 0.5);
+    }
+    if (fabs(pose->tran.x - asked->tran.x) > tol || fabs(pose->tran.y - asked->tran.y) > tol
+        || fabs(pose->tran.z - asked->tran.z) > tol
+        || fabs(pose->a - asked->a) > tol || fabs(pose->b - asked->b) > tol
+        || fabs(pose->c - asked->c) > tol
+        || fabs(pose->u - asked->u) > tol || fabs(pose->v - asked->v) > tol
+        || fabs(pose->w - asked->w) > tol) {
+        return -1;
+    }
+    return 0;
+}
+
 /* Where the queue leaves the joints, which is the seed an iterative
    inverse wants: the reading runs ahead of the machine, so the joints to
    hand it are not the ones the machine is standing in.  A joint
@@ -164,6 +198,112 @@ static int queue_end_joints(double *joints_out)
         joints_out[j] = (j < ALL_JOINTS) ? joints[j].pos_cmd : 0.0;
     }
     return 0;
+}
+
+/* how far the forward of a joint move's joints may be from the pose they
+   were solved for and still place it, as canon checks them */
+#define JOINT_POSE_SNAP 1e-6
+
+static int poses_within(const EmcPose *a, const EmcPose *b, double tol)
+{
+    return fabs(a->tran.x - b->tran.x) <= tol && fabs(a->tran.y - b->tran.y) <= tol
+	&& fabs(a->tran.z - b->tran.z) <= tol && fabs(a->a - b->a) <= tol
+	&& fabs(a->b - b->b) <= tol && fabs(a->c - b->c) <= tol
+	&& fabs(a->u - b->u) <= tol && fabs(a->v - b->v) <= tol && fabs(a->w - b->w) <= tol;
+}
+
+/* The rates of a joint interpolated move: the endpoint must be inside the
+   joint limits, and every joint that moves needs limits to move within; the
+   length is the joint space distance, or path_length for a line on another
+   type, and each joint's limits are scaled onto it so that the slowest
+   joint sets the pace.  Returns 0, or -1 after
+   reporting why not. */
+static int joint_line_rates(const double *start, const double *target, int id, double path_length,
+                            double *length, double *vmax, double *amax, double *jmax)
+{
+    int j, bad = 0, moving = 0, jerk_limited = 0;
+    double len = 0.0;
+
+    *vmax = *amax = *jmax = 0.0;
+    for (j = 0; j < NO_OF_KINS_JOINTS; j++) {
+	double d = target[j] - start[j];
+	emcmot_joint_t *joint = &joints[j];
+	if (!GET_JOINT_ACTIVE_FLAG(joint)) { continue; }
+	if (!isfinite(target[j])) {
+	    reportError(_("joint interpolated move on line %d gave non-finite joint location on joint %d"), id, j);
+	    bad = 1;
+	} else if (target[j] > joint->max_pos_limit || target[j] < joint->min_pos_limit) {
+	    reportError(_("joint interpolated move on line %d would exceed joint %d's limit"), id, j);
+	    bad = 1;
+	}
+	len += d * d;
+    }
+    len = path_length > 0.0 ? path_length : sqrt(len);
+    for (j = 0; j < NO_OF_KINS_JOINTS && !bad; j++) {
+	double d = fabs(target[j] - start[j]);
+	emcmot_joint_t *joint = &joints[j];
+	if (!GET_JOINT_ACTIVE_FLAG(joint) || d < TP_POS_EPSILON) { continue; }
+	if (joint->vel_limit <= 0.0 || joint->acc_limit <= 0.0) {
+	    reportError(_("joint interpolated move on line %d: joint %d has no velocity or acceleration limit"), id, j);
+	    bad = 1;
+	    break;
+	}
+	if (!moving || joint->vel_limit * len / d < *vmax) { *vmax = joint->vel_limit * len / d; }
+	if (!moving || joint->acc_limit * len / d < *amax) { *amax = joint->acc_limit * len / d; }
+	if (joint->jerk_limit > 0.0) {
+	    if (!jerk_limited || joint->jerk_limit * len / d < *jmax) { *jmax = joint->jerk_limit * len / d; }
+	    jerk_limited = 1;
+	}
+	moving = 1;
+    }
+    /* nothing moves: any rate finishes it */
+    if (!moving) { *vmax = *amax = 1.0; }
+    *length = len;
+    return bad ? -1 : 0;
+}
+
+/* A joint interpolated move queued behind others was planned from the
+   joints the queue was guessed to end on, the inverse at the last endpoint
+   seeded from the one before.  The servo seeds every point from the last
+   and can end on another solution of the same pose (beside a pole), so
+   before the move runs its start is checked against the joints held and
+   replanned from them; a different pose there is refused.  The move is
+   entered from rest, so the replan changes nothing else. */
+#define JOINT_RESYNC_HAIR 1e-9
+
+void emcmotJointLineResync(void)
+{
+    double start[EMCMOT_MAX_JOINTS], target[EMCMOT_MAX_JOINTS], held[EMCMOT_MAX_JOINTS];
+    double length, vmax, amax, jmax, worst = 0.0;
+    KINEMATICS_FORWARD_FLAGS ff = 0;
+    KINEMATICS_INVERSE_FLAGS ifl = 0;
+    EmcPose planned, now;
+    int n, j;
+
+    n = tpPeekJointStart(&emcmotInternal->coord_tp, start, target, &planned);
+    if (n <= 0) { return; }
+    for (j = 0; j < n; j++) {
+	held[j] = joints[j].coarse_pos;
+	worst = fmax(worst, fabs(held[j] - start[j]));
+    }
+    if (worst < JOINT_RESYNC_HAIR) { return; }
+    now = planned;
+    /* a forward that cannot answer here, as an iterating one may at a
+       singularity, leaves the move as planned */
+    if (kinematicsForward(held, &now, &ff, &ifl) != 0) { return; }
+    if (!poses_within(&now, &planned, JOINT_POSE_SNAP)) {
+	reportError(_("joint interpolated move: the joints held do not place the pose it was planned from"));
+	tpAbort(&emcmotInternal->coord_tp);
+	SET_MOTION_ERROR_FLAG(1);
+	return;
+    }
+    if (joint_line_rates(held, target, emcmotStatus->id, 0.0, &length, &vmax, &amax, &jmax) != 0
+	|| tpRebaseJointStart(&emcmotInternal->coord_tp, held, planned, vmax, vmax, amax, jmax) != 0) {
+	tpAbort(&emcmotInternal->coord_tp);
+	SET_MOTION_ERROR_FLAG(1);
+	return;
+    }
+    rtapi_print_msg(RTAPI_MSG_DBG, "joint interpolated move replanned from the joints held, %g off\n", worst);
 }
 
 /* limits_ok() returns 1 if none of the hard limits are set,
@@ -277,7 +417,9 @@ void apply_spindle_limits(spindle_status_t *s){
    head tilts or a tool is loaded.  Where the module names its machine
    frame type, the endpoint's joints go through that type's forward and
    the box is read there, whatever type is in force; a module that names
-   none keeps the box on the world of the type in force, as before.
+   none keeps the box on the world of the type in force, as before.  A
+   parallel machine's struts moved as joints, under a type that does not
+   follow the platform, have no box: their joint limits apply.
    Returns non-zero when the endpoint is inside the box, and reports each
    letter outside it. */
 STATIC int box_ok(const double *joint_pos, const EmcPose *pos, int id, const char *move_type)
@@ -292,10 +434,13 @@ STATIC int box_ok(const double *joint_pos, const EmcPose *pos, int id, const cha
         rtapi_print_msg(RTAPI_MSG_ERR, "BUG: %s(): invalid number of axes defined", __func__);
         return 1;
     }
-    if (kinematicsMachineFrame && kinematicsMachineFrame(joint_pos, &frame) == -2) {
+    switch (kinematicsMachineFrame ? kinematicsMachineFrame(joint_pos, &frame) : -1) {
+    case -2:
         reportError(_("%s move on line %d cannot be placed in the machine frame"),
                     move_type, id);
         return 0;
+    case 1:
+        return 1;
     }
     targets[0] = frame.tran.x;
     targets[1] = frame.tran.y;
@@ -1102,6 +1247,8 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 					emcmotCommand->acc,
 					emcmotCommand->ini_maxjerk,
                                         emcmotCommand->vlimit_scale,
+                                        emcmotCommand->warp,
+                                        emcmotCommand->steer,
 					emcmotStatus->enables_new,
 					issue_atspeed,
 					emcmotCommand->turn,
@@ -1134,11 +1281,15 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 	    /* a move interpolated in joint space to a Cartesian endpoint: the
 	       inverse runs once here, at the endpoint, and the planner takes
 	       the joints from there; or the endpoint is given as joints and
-	       the forward says where that is */
+	       the forward says where that is.  Or a line on another
+	       kinematics type to the joints given, which the servo thread
+	       follows with that type's inverse */
 	    double start[EMCMOT_MAX_JOINTS], target[EMCMOT_MAX_JOINTS];
 	    EmcPose end = emcmotCommand->pos;
+	    EmcPose path_start, path_end;
 	    double length = 0.0, vmax = 0.0, amax = 0.0, jmax = 0.0;
-	    int moving = 0, jerk_limited = 0, bad = 0, axis_num;
+	    const int path = emcmotCommand->path_type;
+	    int bad = 0, axis_num;
 
 	    rtapi_print_msg(RTAPI_MSG_DBG, "SET_JOINT_LINE");
 	    if (!GET_MOTION_COORD_FLAG() || !GET_MOTION_ENABLE_FLAG()) {
@@ -1184,6 +1335,14 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 	    }
 
 	    for (joint_num = 0; joint_num < EMCMOT_MAX_JOINTS; joint_num++) { target[joint_num] = start[joint_num]; }
+	    if (path >= 0 && !emcmotCommand->have_joint_target) {
+		reportError(_("the move on line %d along kinematics type %d names no joints to end on"),
+			    emcmotCommand->id, path);
+		emcmotStatus->commandStatus = EMCMOT_COMMAND_INVALID_PARAMS;
+		tpAbort(&emcmotInternal->coord_tp);
+		SET_MOTION_ERROR_FLAG(1);
+		break;
+	    }
 	    if (emcmotCommand->have_joint_target) {
 		for (joint_num = 0; joint_num < NO_OF_KINS_JOINTS; joint_num++) {
 		    target[joint_num] = emcmotCommand->joint_target[joint_num];
@@ -1196,6 +1355,10 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 		    SET_MOTION_ERROR_FLAG(1);
 		    break;
 		}
+		/* the joints were solved for the pose sent: the move ends on
+		   it, not on the forward's rounding of it, or a rotary move
+		   after it under TCP would carry that rounding as its length */
+		if (poses_within(&end, &emcmotCommand->pos, JOINT_POSE_SNAP)) { end = emcmotCommand->pos; }
 		/* the joints named still have to keep the machine frame in the box */
 		if (!box_ok(target, &end, emcmotCommand->id, "Joint interpolated")) {
 		    reportError(_("invalid params in joint interpolated move"));
@@ -1222,49 +1385,41 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 		}
 	    }
 
-	    /* the endpoint must be inside the joint limits, and every joint
-	       that moves needs limits to move within; the segment length is
-	       the joint space distance and each joint's limits are scaled
-	       onto it so that the slowest joint sets the pace */
-	    for (joint_num = 0; joint_num < NO_OF_KINS_JOINTS; joint_num++) {
-		double d = target[joint_num] - start[joint_num];
-		joint = &joints[joint_num];
-		if (!GET_JOINT_ACTIVE_FLAG(joint)) { continue; }
-		if (!isfinite(target[joint_num])) {
-		    reportError(_("joint interpolated move on line %d gave non-finite joint location on joint %d"),
-				emcmotCommand->id, joint_num);
-		    bad = 1;
-		} else if (target[joint_num] > joint->max_pos_limit || target[joint_num] < joint->min_pos_limit) {
-		    reportError(_("joint interpolated move on line %d would exceed joint %d's limit"),
-				emcmotCommand->id, joint_num);
-		    bad = 1;
-		}
-		length += d * d;
-	    }
-	    length = sqrt(length);
-	    for (joint_num = 0; joint_num < NO_OF_KINS_JOINTS && !bad; joint_num++) {
-		double d = fabs(target[joint_num] - start[joint_num]);
-		joint = &joints[joint_num];
-		if (!GET_JOINT_ACTIVE_FLAG(joint) || d < TP_POS_EPSILON) { continue; }
-		if (joint->vel_limit <= 0.0 || joint->acc_limit <= 0.0) {
-		    reportError(_("joint interpolated move on line %d: joint %d has no velocity or acceleration limit"),
-				emcmotCommand->id, joint_num);
-		    bad = 1;
-		    break;
-		}
-		if (!moving || joint->vel_limit * length / d < vmax) { vmax = joint->vel_limit * length / d; }
-		if (!moving || joint->acc_limit * length / d < amax) { amax = joint->acc_limit * length / d; }
-		if (joint->jerk_limit > 0.0) {
-		    if (!jerk_limited || joint->jerk_limit * length / d < jmax) { jmax = joint->jerk_limit * length / d; }
-		    jerk_limited = 1;
-		}
-		moving = 1;
-	    }
-	    if (bad) {
+	    /* a line on another type runs between that type's poses of the
+	       two joint sets: the ones the interpreter solved, if the joints
+	       still give them */
+	    if (path >= 0
+		&& (path_end_pose(path, start, &emcmotCommand->path_start, &path_start) != 0
+		    || path_end_pose(path, target, &emcmotCommand->path_end, &path_end) != 0
+		    || !(emcmotCommand->path_length > 0.0))) {
+		reportError(_("the move on line %d along kinematics type %d does not start or end"
+			      " where the interpreter solved it"),
+			    emcmotCommand->id, path);
 		emcmotStatus->commandStatus = EMCMOT_COMMAND_INVALID_PARAMS;
 		tpAbort(&emcmotInternal->coord_tp);
 		SET_MOTION_ERROR_FLAG(1);
 		break;
+	    }
+
+	    /* a line on another type is as long as canon measured it, and a
+	       joint has at least its own distance to go over that length */
+	    if (joint_line_rates(start, target, emcmotCommand->id, path >= 0 ? emcmotCommand->path_length : 0.0,
+				 &length, &vmax, &amax, &jmax) != 0) {
+		emcmotStatus->commandStatus = EMCMOT_COMMAND_INVALID_PARAMS;
+		tpAbort(&emcmotInternal->coord_tp);
+		SET_MOTION_ERROR_FLAG(1);
+		break;
+	    }
+
+	    /* and canon's caps for the line, which sampled what the joints
+	       do along it on that type */
+	    if (path >= 0) {
+		if (emcmotCommand->vel > 0.0 && emcmotCommand->vel < vmax) {
+		    vmax = emcmotCommand->vel;
+		}
+		if (emcmotCommand->acc > 0.0 && emcmotCommand->acc < amax) {
+		    amax = emcmotCommand->acc;
+		}
 	    }
 
 	    /* a feed asks for a time; the joint limits still cap it */
@@ -1275,8 +1430,10 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 	    tpSetId(&emcmotInternal->coord_tp, emcmotCommand->id);
 	    int res_addjoint = tpAddJointLine(&emcmotInternal->coord_tp,
 					      start, target, NO_OF_KINS_JOINTS, end,
+					      path, &path_start, &path_end, length,
 					      emcmotCommand->motion_type,
 					      vreq, vmax, amax, jmax,
+					      emcmotCommand->joint_seconds,
 					      emcmotStatus->enables_new,
 					      emcmotCommand->tag);
 	    if (res_addjoint < 0) {
@@ -1798,6 +1955,8 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 				emcmotCommand->acc,
 				emcmotCommand->ini_maxjerk,
                                 emcmotCommand->vlimit_scale,
+                                NULL,
+                                NULL,
 				emcmotStatus->enables_new,
 				issue_atspeed,
 				-1,
@@ -2266,6 +2425,42 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 	    emcmotConfig->switchkins_type = emcmotCommand->switchkins_type;
 	    emcmotConfig->switchkins_seq++;
 	    break;
+
+        case EMCMOT_SET_WORK_PLANE:
+            /* in program order, after the moves before it; a frame jog under
+               way keeps the frame it started in */
+            rtapi_print_msg(RTAPI_MSG_DBG, "SET_WORK_PLANE");
+            for (n = 0; n < 9; n++) {
+                emcmotInternal->work_plane[n] = emcmotCommand->work_plane[n];
+            }
+            emcmotInternal->work_plane_active = emcmotCommand->work_plane_active;
+            emcmotUpdateJogFrame();
+            break;
+
+        case EMCMOT_SET_JOG_FRAME:
+            rtapi_print_msg(RTAPI_MSG_DBG, "SET_JOG_FRAME");
+            if (emcmotCommand->jog_frame < EMC_JOG_FRAME_MACHINE
+                || emcmotCommand->jog_frame > EMC_JOG_FRAME_TOOL) {
+                reportError(_("unknown jog frame %d"), emcmotCommand->jog_frame);
+                break;
+            }
+            if (emcmotCommand->jog_frame == emcmotStatus->jog_frame) {
+                break;
+            }
+            /* not while a jog is under way, nor while one slows down: a
+               jog in the new frame would move the same world axes at once.
+               Planners left moving by leaving teleop mode are put at rest
+               when teleop mode is entered again */
+            if (axis_jog_is_active()
+                || (emcmotStatus->motion_state == EMCMOT_MOTION_TELEOP
+                    && axis_jog_is_moving())) {
+                reportError(_("the jog frame cannot change while jogging"));
+                break;
+            }
+            emcmotStatus->jog_frame = emcmotCommand->jog_frame;
+            /* in force for a jog wheel count in this very cycle */
+            emcmotUpdateJogFrame();
+            break;
 
 	default:
 	    rtapi_print_msg(RTAPI_MSG_DBG, "UNKNOWN");

@@ -12,3 +12,8 @@ the kinematics it kept.  The machine switches to identity and the joints
 are put at a few units each as coordinates.  Six struts that short are
 not a platform position the hexapod forward can converge to, so G12.1 P0
 asks for exactly that switch.
+
+The struts at 30 each are no platform the machine is on, so the box must
+not read them as one: [AXIS_A] to [AXIS_C] are narrower than the platform
+poses an iterative forward finds for them.  Under identity the struts move
+as joints and only their joint limits apply.

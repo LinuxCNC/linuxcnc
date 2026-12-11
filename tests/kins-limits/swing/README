@@ -13,3 +13,86 @@ following error, and that no joint's commanded velocity or acceleration
 went over the joint's INI limit, sampled every servo cycle.  The slowest
 joint has to set the pace of the move; how slow the tip goes is not
 asserted.
+
+The second run, pole.ini, is a head whose C axis leans 0.2 degrees,
+leankins.comp built here with halcompile (skipped when testing installed
+packages).  Its pole, where C turns the tool about itself, is not the
+vertical tool, and every other direction has two joint solutions.  From
+the pole with C at 72, G0 B0 C0 needs C at 0 before the tool can leave:
+C turns there first, the tool still.  G0 B-20 C1 to B20 C1 passes the
+pole 0.0035 degrees to its side: C swings half a turn over a few
+thousandths of a degree, and the joints change solution there, on the
+other side from the one the planner guessed the queue would end on.  The
+same limits are asserted, and that nothing is said on the error channel.
+
+reverse.ngc runs a joint move, then a cut; paused in the cut and run
+backwards, it stops at the end of the joint move, which cannot be run
+backwards, and runs forwards again to the end with nothing said.
+
+Off the pole to B-20 C90 and back onto it at B0.2 C0, C turning as the
+move goes: on the pole any C is the same pose, and neither move may crawl
+(each within 1 s).  From B0.2005 C0, just past the pole, the move to B-20
+C90 passes it a hair to the side and C swings half a turn at once, and
+the move back ends there; B0.2 C30 to B10 C120 and back starts and ends
+with C part of the way round its swing.  Each is run by C's angle from
+where the move starts or to where it ends, within 1 s.  B-20 C0.15 to
+B20 C0.15 passes
+0.0005 degrees beside the pole, where C's rate along the move is a
+hundred thousand times the move's: no joint may go over its limits for
+it.  The move is cut so that each piece is only as slow as C makes it
+there, and the swing itself is run by C's angle, not evenly along the
+move, so that C turns at its own velocity and acceleration: within 1 s,
+as is the pass at C1.  Back past it at G1 F6000, B reaches 100 degrees a
+second away from the pole and never passes it.  Past it twice more with
+the tip moving 50 along X at F3000, and twice on half circles of radius 5
+in XY at F6000, each within 1.5 s: an arc is cut the way a line is, and
+the stretch about the pole goes as a chord, within a millionth of a
+millimetre of the arc, through the same pieces as a line.  pass.ngc is a short pass at a feed,
+run at a fifth of it: paused while C swings, run backwards part of the
+swing, paused again, run backwards to its start within 5 s and forwards
+to the end, the joints within their limits throughout.
+
+feed.ngc moves onto the pole from B-20 C90, then a joint move at G93 F30,
+planned when queued from the joints the line was guessed to end on.  The
+joints arrive with C half a turn from that guess; motion plans the joint
+move again from the joints held as it starts, and it takes the 2 s its
+feed asks for.
+
+turn.ngc turns joint C two turns by a joint move, then moves C 10
+degrees on, absolute: the pose the joint move ends on is the one motion
+follows the joints to, the forward taken along the move, not the turn of
+C nearest the pose it started from, which would send C two turns on.
+
+From 0.19 degrees past the pole, G0 B-20 C0.15 passes back beside it
+0.0003 degrees to its side, closer than canon's samples along the move
+are apart.  leankins reports its work and tool frames, from which canon
+finds where the move passes the pole closest and cuts it there, so that
+C swings at its own limits rather than at once.
+
+test.sh makes four more runs of pole.ini.  scurve.ini has the S-curve
+planner and noblend.ini has ARC_BLEND_ENABLE = 0: both run the passes at
+C0.15 and pass.ngc to the same bounds.  The S-curve planner says where it
+falls back to the trapezoid, which is not an error here, and does not run
+backwards, so its pass.ngc is paused in the swing and resumed.  travel.ini
+has joint C's travel at 200 either way: B-5.2 C-90 to B4.8 C-269.7 passes
+beside the pole at B-0.2 C-180 with joint C at -175, swinging back to 0
+and ending at -87.  Motion checks the end of each piece from the joints
+the piece before it ended on and takes the nearer of the two solutions;
+the swing is cut so that the nearer one is the one the piece gets to, not
+the one that does not swing and goes on to -270, past the travel.
+At B-100, C-100 to C80 turns joint C a hair more than half a turn, the
+lean adding 0.07 degrees: a move canon does not otherwise cut is cut in
+two where motion would end it on the other turn, past the travel.  At
+B-119.8000005, C-5 to C5 at a feed takes joint B to -120.0000005 halfway,
+past its travel by more than motion lets a command go: canon refuses it
+before it starts, rather than motion stopping it on its soft limit.
+
+steer.ini has [KINS] POLE_LIMIT = 0.005.  The pass at C0.15, 0.0005
+degrees beside the pole, is steered through it: B and C go straight from
+joint to joint, C turning 0.003 degrees, the tip on the line, within
+0.35 s.  The pass at C3, 0.0105 degrees beside it, is past the limit and
+swings as without one.  The pass at C0.15 on half circles of radius 5
+in XY, back and out: the chord about the pole is steered, and C turns a
+tenth of a degree, as the arc about the chord makes it.  steer.ngc, the steered pass at a feed, is paused
+next to the pole and resumed, then aborted there: the machine stops on
+the steered joints, and the move back runs within the joints' limits.

@@ -1,0 +1,6 @@
+(C two turns round by a joint move, then 10 degrees on from where the)
+(move leaves it, absolute: #<_turn> is the whole turns pose C is from)
+(joint C, which the pole has made of it earlier)
+G53.7 G0 J3=10 J4=720
+G0 C[730 + #<_turn>]
+M2

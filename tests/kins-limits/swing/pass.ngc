@@ -1,0 +1,4 @@
+(past the pole 0.0005 degrees to its side at a feed, to be paused in the)
+(swing, run backwards in it and forwards through it again)
+G1 B2 C0.15 F1200
+M2

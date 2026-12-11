@@ -1,0 +1,192 @@
+component leankins "Test kinematics: a tool centre point head whose C axis leans";
+
+description
+"""
+A switchable kinematics for the kins-limits/swing test: XYZBCW on six
+joints, a head that tilts the tool about Y by B and turns it about Z by C,
+the tool tip held under a pivot 'pivot-length' long, and the C axis itself
+leaning by 'lean' degrees about Y, so that the pole, where C turns the
+tool about its own axis, is not at the vertical tool.
+
+The pose names the tool the way the head would without the lean: B and C
+are angles of the real tool direction, and the inverse finds the joints
+that give it.  Every direction but the pole has two joint solutions,
+(B', C') and (-B', C'+180); the inverse takes the one nearest the joints it
+is handed, C unwrapped next to theirs, and at the pole keeps their C.
+Passing beside the pole, C swings half a turn over a short stretch; passing
+through it, the joints jump between the two solutions.
+
+type0 is the tool centre point, type1 a plain identity.
+""";
+pin out si32 dummy=0 "one pin, which halcompile requires";
+option period no;
+option extra_setup;
+license "GPL";
+author "Luca Toniolo";
+;;
+
+#include <rtapi_math.h>
+// out of tree, the way the switchkinscomp template builds: the switchkins
+// implementation is switchkins_core, loaded ahead of this module
+#include <switchkins.h>
+
+static char *coordinates;
+RTAPI_MP_STRING(coordinates, "Axes-to-joints-ordering");
+
+static const kins_param_desc lean_params[] = {
+    { "pivot-length", KINS_PARAM_REAL, KINS_IN, 0, { .r = 0.0 } },
+    { "lean",         KINS_PARAM_REAL, KINS_IN, 0, { .r = 0.0 } },
+};
+enum { P_PIVOT, P_LEAN };
+
+// a tilt this small is the pole: the azimuth is the joints' own
+#define LEAN_POLE 1e-9
+
+// the tool direction from the pivot to the tip for tilt b, turn c (deg)
+static void head_dir(double b, double c, PmCartesian *d)
+{
+    double sb = sin(b * TO_RAD), cb = cos(b * TO_RAD);
+    d->x = -sb * cos(c * TO_RAD);
+    d->y = -sb * sin(c * TO_RAD);
+    d->z = -cb;
+}
+
+// the lean about Y, or its inverse
+static void lean_turn(const kins_params *p, int inv, PmCartesian *d)
+{
+    double l = (inv ? -1.0 : 1.0) * p->geometry[P_LEAN] * TO_RAD;
+    double x = d->x, z = d->z;
+    d->x = cos(l) * x + sin(l) * z;
+    d->z = -sin(l) * x + cos(l) * z;
+}
+
+// tilt and turn of a direction, of the two the one nearest (sb, sc); at
+// the pole the turn is sc
+static void tilt_turn(const PmCartesian *d, double sb, double sc, double *b, double *c)
+{
+    double ph = atan2(sqrt(d->x * d->x + d->y * d->y), -d->z) / TO_RAD;
+    double th = atan2(-d->y, -d->x) / TO_RAD, best = -1.0;
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        double bb = i ? -ph : ph;
+        double cc = i ? th + 180.0 : th, cost;
+        cc += 360.0 * rint((sc - cc) / 360.0);
+        if (ph <= LEAN_POLE) { cc = sc; }
+        cost = fabs(bb - sb) + fabs(cc - sc);
+        if (best < 0.0 || cost < best) {
+            best = cost;
+            *b = bb;
+            *c = cc;
+        }
+    }
+}
+
+static int lean_forward(const kins_params *p, kins_scratch *s,
+                        const double *j, EmcPose *pos,
+                        const KINEMATICS_FORWARD_FLAGS *fflags,
+                        KINEMATICS_INVERSE_FLAGS *iflags)
+{
+    double L = p->geometry[P_PIVOT];
+    PmCartesian d;
+    (void)s; (void)fflags; (void)iflags;
+
+    head_dir(j[3], j[4], &d);
+    lean_turn(p, 0, &d);
+    // the tip, folded so that it is the carriage with the tool vertical
+    pos->tran.x = j[0] + L * d.x;
+    pos->tran.y = j[1] + L * d.y;
+    pos->tran.z = j[2] + L * (d.z + 1.0);
+    // the pose nearest the one handed in
+    tilt_turn(&d, pos->b, pos->c, &pos->b, &pos->c);
+    pos->a = 0;
+    pos->u = 0;
+    pos->v = 0;
+    pos->w = j[5];
+    return 0;
+}
+
+static int lean_inverse(const kins_params *p, kins_scratch *s,
+                        const EmcPose *pos, double *j,
+                        const KINEMATICS_INVERSE_FLAGS *iflags,
+                        KINEMATICS_FORWARD_FLAGS *fflags)
+{
+    double L = p->geometry[P_PIVOT];
+    PmCartesian d, m;
+    (void)s; (void)iflags; (void)fflags;
+
+    head_dir(pos->b, pos->c, &d);
+    m = d;
+    lean_turn(p, 1, &m);
+    tilt_turn(&m, j[3], j[4], &j[3], &j[4]);
+    j[0] = pos->tran.x - L * d.x;
+    j[1] = pos->tran.y - L * d.y;
+    j[2] = pos->tran.z - L * (d.z + 1.0);
+    j[5] = pos->w;
+    return 0;
+}
+
+// the tool frame, Ry(lean) Rz(C) Ry(B): its third column points from the
+// tip up the tool
+static int lean_tool_frame(const kins_params *p, const double *j,
+                           PmRotationMatrix *rot,
+                           const KINEMATICS_FORWARD_FLAGS *fflags)
+{
+    double sb = sin(j[3] * TO_RAD), cb = cos(j[3] * TO_RAD);
+    double sc = sin(j[4] * TO_RAD), cc = cos(j[4] * TO_RAD);
+    (void)fflags;
+
+    rot->x = (PmCartesian){ cc * cb, sc * cb, -sb };
+    rot->y = (PmCartesian){ -sc, cc, 0.0 };
+    rot->z = (PmCartesian){ cc * sb, sc * sb, cb };
+    lean_turn(p, 0, &rot->x);
+    lean_turn(p, 0, &rot->y);
+    lean_turn(p, 0, &rot->z);
+    return 0;
+}
+
+static const kins_ops lean_ops = {
+    .forward = lean_forward,
+    .inverse = lean_inverse,
+    .work    = kinsIdentityFrame,
+    .tool    = lean_tool_frame,
+    .primary = 1,
+};
+
+int switchkinsSetup(kparms* kp,
+                    KS* kset0, KS* kset1, KS* kset2,
+                    KF* kfwd0, KF* kfwd1, KF* kfwd2,
+                    KI* kinv0, KI* kinv1, KI* kinv2
+                   )
+{
+    (void)kset0; (void)kset1; (void)kset2;
+    (void)kfwd0; (void)kfwd1; (void)kfwd2;
+    (void)kinv0; (void)kinv1; (void)kinv2;
+    kp->kinsname    = "leankins";
+    kp->halprefix   = "leankins";
+    kp->required_coordinates = "xyzbcw";
+    kp->allow_duplicates     = 0;
+    kp->max_joints           = strlen(kp->required_coordinates);
+    kp->params               = lean_params;
+    kp->nparams              = sizeof(lean_params)/sizeof(lean_params[0]);
+
+    switchkinsRegisterOps(0, &lean_ops);
+    switchkinsRegisterOps(1, &KINS_IDENTITY_OPS);
+    return 0;
+}
+
+int kinsDescribe(const char *coords, const char *sparm,
+                 kins_module_info *info)
+{
+    return switchkinsDescribeWith(switchkinsSetup, coords, sparm, info);
+}
+
+EXPORT_SYMBOL(kinsDescribe);
+
+EXTRA_SETUP() {
+    kparms kp;
+    (void)__comp_inst; (void)prefix; (void)extra_arg;
+
+    if (switchkinsRunSetupWith(switchkinsSetup, &kp, NULL)) { return -1; }
+    return switchkinsInit(comp_id, &kp, coordinates);
+}

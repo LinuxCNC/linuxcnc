@@ -1,0 +1,5 @@
+(a joint move, then a cut to run backwards into it)
+G53.7 G0 J0=0 J1=0 J2=0 J3=10 J4=0 J5=0
+G91 G1 X50 F1500
+G90
+M2

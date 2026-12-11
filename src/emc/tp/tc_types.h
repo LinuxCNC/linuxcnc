@@ -122,13 +122,25 @@ typedef struct {
  * end together, the longest one setting the pace.  The world poses at the
  * two ends are what the segments around it see; the position along the way
  * is not a line in world space and the servo thread reports it from the
- * forward kinematics. */
+ * forward kinematics.
+ *
+ * Or, where path_type is a kinematics type, a line on that type while
+ * another is in force: the pose runs straight from path_start to path_end
+ * as that type has them, the progress measured as canon measured it, and
+ * the servo thread solves the joints with that type's inverse every cycle
+ * and writes them back to now.  start and end are still the ends, exact. */
 typedef struct {
     double start[EMCMOT_MAX_JOINTS];
     double end[EMCMOT_MAX_JOINTS];
     int num_joints;
     EmcPose world_start;
     EmcPose world_end;
+    int path_type;
+    EmcPose path_start;
+    EmcPose path_end;
+    double now[EMCMOT_MAX_JOINTS];
+    int now_valid;
+    double seconds;     // the time a feed asked for, 0 for none
 } PmJointLine;
 
 typedef struct {
@@ -137,6 +149,18 @@ typedef struct {
     double target;          // actual segment length
     double progress;        // where are we in the segment?  0..target
     double nominal_length;
+    // a line run by the angle of a swing beside a pole: along it the
+    // fraction is tan of an angle that goes evenly from warp_from to
+    // warp_to with progress, and target is the line's length times
+    // warp_stretch; 0 for a line run evenly
+    double warp_from, warp_to, warp_stretch;
+    // a line steered through a pole: the steer_n joints in steer_joint go
+    // straight from steer_from to steer_to with the fraction, the tool
+    // points where the kinematics has them point it and the tip stays on
+    // the line; 0 for a line run on its pose
+    int steer_n;
+    int steer_joint[EMCMOT_STEER_JOINTS];
+    double steer_from[EMCMOT_STEER_JOINTS], steer_to[EMCMOT_STEER_JOINTS];
 
     //Velocity
     double reqvel;          // vel requested by F word, calc'd by task

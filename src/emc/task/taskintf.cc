@@ -15,6 +15,7 @@
 #include "logutil.hh"
 #include <stdio.h>
 #include <cmath>
+#include <algorithm>            // std::max
 #include <float.h>		// DBL_MAX
 #include <string.h>		// memcpy() strncpy()
 #include <unistd.h>             // unlink()
@@ -840,6 +841,17 @@ int emcJointUnhome(int joint)
 	return usrmotWriteEmcmotCommand(&emcmotCommand);
 }
 
+// The fastest a jog of axis nr may ask for: the axis's own MAX_VELOCITY,
+// or in a jog frame, where X, Y and Z jog along turned axes, the fastest of
+// the three; motion holds a frame jog to what each world axis allows
+static double jogMaxVel(int nr)
+{
+    if (nr < 3 && emcmotStatus.jog_frame != EMC_JOG_FRAME_MACHINE) {
+        return std::max({AxisConfig[0].MaxVel, AxisConfig[1].MaxVel, AxisConfig[2].MaxVel});
+    }
+    return AxisConfig[nr].MaxVel;
+}
+
 int emcJogCont(int nr, double vel, int jjogmode)
 {
     if (jjogmode) {
@@ -853,10 +865,10 @@ int emcJogCont(int nr, double vel, int jjogmode)
         emcmotCommand.axis = -1;  //NA
     } else {
         if (nr < 0 || nr >= EMCMOT_MAX_AXIS) { return 0; }
-        if (vel > AxisConfig[nr].MaxVel) {
-            vel = AxisConfig[nr].MaxVel;
-        } else if (vel < -AxisConfig[nr].MaxVel) {
-            vel = -AxisConfig[nr].MaxVel;
+        if (vel > jogMaxVel(nr)) {
+            vel = jogMaxVel(nr);
+        } else if (vel < -jogMaxVel(nr)) {
+            vel = -jogMaxVel(nr);
         }
         emcmotCommand.joint = -1; //NA
         emcmotCommand.axis = nr;
@@ -880,10 +892,10 @@ int emcJogIncr(int nr, double incr, double vel, int jjogmode)
         emcmotCommand.axis = -1; //NA
     } else {
         if (nr < 0 || nr >= EMCMOT_MAX_AXIS) { return 0; }
-        if (vel > AxisConfig[nr].MaxVel) {
-            vel = AxisConfig[nr].MaxVel;
-        } else if (vel < -AxisConfig[nr].MaxVel) {
-            vel = -AxisConfig[nr].MaxVel;
+        if (vel > jogMaxVel(nr)) {
+            vel = jogMaxVel(nr);
+        } else if (vel < -jogMaxVel(nr)) {
+            vel = -jogMaxVel(nr);
         }
         emcmotCommand.joint = -1; //NA
         emcmotCommand.axis = nr;
@@ -1466,7 +1478,9 @@ double emcTrajGetAngularUnits()
     return TrajConfig.AngularUnits;
 }
 
-int emcTrajJointMove(const EmcPose& end, const double *joints, int have_joints, double seconds)
+int emcTrajJointMove(const EmcPose& end, const double *joints, int have_joints, double seconds,
+                     int path_type, const EmcPose& path_start, const EmcPose& path_end,
+                     double path_length, double vel, double acc)
 {
     int i;
 
@@ -1480,6 +1494,12 @@ int emcTrajJointMove(const EmcPose& end, const double *joints, int have_joints, 
     for (i = 0; i < EMCMOT_MAX_JOINTS; i++) {
         emcmotCommand.joint_target[i] = (have_joints && joints) ? joints[i] : 0.0;
     }
+    emcmotCommand.path_type = path_type;
+    emcmotCommand.path_start = path_start;
+    emcmotCommand.path_end = path_end;
+    emcmotCommand.path_length = path_length;
+    emcmotCommand.vel = vel;
+    emcmotCommand.acc = acc;
     return usrmotWriteEmcmotCommand(&emcmotCommand);
 }
 
@@ -1491,6 +1511,25 @@ int emcTrajSetOffset(const EmcPose& tool_offset, const EmcPose *point)
     if (point) {
         emcmotCommand.pos = *point;
     }
+    return usrmotWriteEmcmotCommand(&emcmotCommand);
+}
+
+int emcTrajSetWorkPlane(const double rotation[9], int active)
+{
+    emcmotCommand.command = EMCMOT_SET_WORK_PLANE;
+    for (int i = 0; i < 9; i++) { emcmotCommand.work_plane[i] = rotation[i]; }
+    emcmotCommand.work_plane_active = active;
+    return usrmotWriteEmcmotCommand(&emcmotCommand);
+}
+
+int emcTrajSetJogFrame(int frame)
+{
+    if (frame < EMC_JOG_FRAME_MACHINE || frame > EMC_JOG_FRAME_TOOL) {
+        emcOperatorError("unknown jog frame %d", frame);
+        return -1;
+    }
+    emcmotCommand.command = EMCMOT_SET_JOG_FRAME;
+    emcmotCommand.jog_frame = frame;
     return usrmotWriteEmcmotCommand(&emcmotCommand);
 }
 
@@ -1515,7 +1554,8 @@ int emcTrajSetTermCond(int cond, double tolerance)
 }
 
 int emcTrajLinearMove(const EmcPose& end, int type, double vel, double ini_maxvel, double acc, double ini_maxjerk,
-                      double vlimit_scale, int indexer_jnum)
+                      double vlimit_scale, const double *warp, const double *steer,
+                      int indexer_jnum)
 {
 #ifdef ISNAN_TRAP
     if (std::isnan(end.tran.x) || std::isnan(end.tran.y) || std::isnan(end.tran.z) ||
@@ -1538,6 +1578,8 @@ int emcTrajLinearMove(const EmcPose& end, int type, double vel, double ini_maxve
     emcmotCommand.acc = acc;
     emcmotCommand.ini_maxjerk = ini_maxjerk;
     emcmotCommand.vlimit_scale = vlimit_scale;
+    for (int n = 0; n < 3; n++) { emcmotCommand.warp[n] = warp[n]; }
+    for (int n = 0; n < 3 * EMCMOT_STEER_JOINTS; n++) { emcmotCommand.steer[n] = steer[n]; }
     emcmotCommand.turn = indexer_jnum;
 
     return usrmotWriteEmcmotCommand(&emcmotCommand);
@@ -1708,6 +1750,12 @@ int emcTrajUpdate(EMC_TRAJ_STAT * stat)
     stat->position = emcmotStatus.carte_pos_cmd;
 
     stat->actualPosition = emcmotStatus.carte_pos_fb;
+
+    stat->part_position = emcmotStatus.part_pos_cmd;
+
+    for (int i = 0; i < 9; i++) { stat->tool_frame[i] = emcmotStatus.tool_frame[i]; }
+    stat->tool_frame_ok = emcmotStatus.tool_frame_ok;
+    stat->jog_frame = emcmotStatus.jog_frame;
 
     stat->velocity = emcmotStatus.vel;
     stat->acceleration = emcmotStatus.acc;

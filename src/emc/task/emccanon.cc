@@ -56,6 +56,7 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <vector>
 #include <ctype.h>		// isspace()
 #include <nml_intf/emc.hh>		// EMC NML
 #include <nml_intf/emc_nml.hh>
@@ -236,14 +237,43 @@ static void g68_rotate(double &x, double &y, double &z) {
     z = r[6]*px + r[7]*py + r[8]*pz;
 }
 
+// The rotation of the coordinate system: about Z alone as it always was,
+// or the matrix where it is also turned about X or Y.
+static bool g5x_tilted() {
+    return canon.yz_rotation != 0.0 || canon.zx_rotation != 0.0;
+}
+
+static void g5x_rotate(double &x, double &y, double &z) {
+    if (!g5x_tilted()) {
+        rotate(x, y, canon.xy_rotation);
+        return;
+    }
+    const double *r = canon.g5xRotation;
+    double px = x, py = y, pz = z;
+    x = r[0]*px + r[1]*py + r[2]*pz;
+    y = r[3]*px + r[4]*py + r[5]*pz;
+    z = r[6]*px + r[7]*py + r[8]*pz;
+}
+
+static void g5x_unrotate(double &x, double &y, double &z) {
+    if (!g5x_tilted()) {
+        rotate(x, y, -canon.xy_rotation);
+        return;
+    }
+    const double *r = canon.g5xRotation;
+    double px = x, py = y, pz = z;
+    x = r[0]*px + r[3]*py + r[6]*pz;
+    y = r[1]*px + r[4]*py + r[7]*pz;
+    z = r[2]*px + r[5]*py + r[8]*pz;
+}
+
 /**
  * Rotation of a direction vector into the world frame: the tilted work
- * plane first, then the planar rotation about Z.
- * The use of static "xy_rotation" is ugly here, but is at least consistent.
+ * plane first, then the rotation of the coordinate system.
  */
 static void to_rotated(PM_CARTESIAN &vec) {
     g68_rotate(vec.x, vec.y, vec.z);
-    rotate(vec.x,vec.y,canon.xy_rotation);
+    g5x_rotate(vec.x, vec.y, vec.z);
 }
 #if 0
 static void from_rotated(PM_CARTESIAN &vec) {
@@ -256,7 +286,7 @@ static void rotate_and_offset(CANON_POSITION & pos) {
 
     pos += canon.g92Offset;
 
-    rotate(pos.x, pos.y, canon.xy_rotation);
+    g5x_rotate(pos.x, pos.y, pos.z);
 
     pos += canon.g5xOffset;
 
@@ -269,7 +299,7 @@ static void rotate_and_offset_xyz(PM_CARTESIAN & xyz) {
 
     xyz += canon.g92Offset.xyz();
 
-    rotate(xyz.x, xyz.y, canon.xy_rotation);
+    g5x_rotate(xyz.x, xyz.y, xyz.z);
 
     xyz += canon.g5xOffset.xyz();
 
@@ -287,7 +317,7 @@ static CANON_POSITION unoffset_and_unrotate_pos(const CANON_POSITION& pos) {
     
     res -= canon.g5xOffset;
 
-    rotate(res.x, res.y, -canon.xy_rotation);
+    g5x_unrotate(res.x, res.y, res.z);
 
     res -= canon.g92Offset;
 
@@ -309,7 +339,7 @@ static void rotate_and_offset_pos(double &x, double &y, double &z, double &a, do
     v += canon.g92Offset.v;
     w += canon.g92Offset.w;
 
-    rotate(x, y, canon.xy_rotation);
+    g5x_rotate(x, y, z);
 
     x += canon.g5xOffset.x;
     y += canon.g5xOffset.y;
@@ -535,12 +565,34 @@ static void send_g92_msg(void) {
     interp_list.append(std::move(set_g92_msg));
 }
 
-void SET_XY_ROTATION(double t) {
-    auto sr = std::make_unique<EMC_TRAJ_SET_ROTATION>();
-    sr->rotation = t;
-    interp_list.append(std::move(sr));
+// Status has the three angles; canon the matrix they make,
+// Rz(xy) * Ry(zx) * Rx(yz).
+static void send_rotation() {
+    double a = D2R(canon.yz_rotation), b = D2R(canon.zx_rotation), c = D2R(canon.xy_rotation);
+    double ca = cos(a), sa = sin(a), cb = cos(b), sb = sin(b), cc = cos(c), sc = sin(c);
+    double *r = canon.g5xRotation;
 
+    r[0] = cc*cb; r[1] = cc*sb*sa - sc*ca; r[2] = cc*sb*ca + sc*sa;
+    r[3] = sc*cb; r[4] = sc*sb*sa + cc*ca; r[5] = sc*sb*ca - cc*sa;
+    r[6] = -sb;   r[7] = cb*sa;            r[8] = cb*ca;
+
+    auto sr = std::make_unique<EMC_TRAJ_SET_ROTATION>();
+    sr->rotation = canon.xy_rotation;
+    sr->rotation_yz = canon.yz_rotation;
+    sr->rotation_zx = canon.zx_rotation;
+    interp_list.append(std::move(sr));
+}
+
+void SET_XY_ROTATION(double t) {
     canon.xy_rotation = t;
+    send_rotation();
+}
+
+void SET_YZ_ZX_ROTATION(double yz, double zx) {
+    flush_segments();
+    canon.yz_rotation = yz;
+    canon.zx_rotation = zx;
+    send_rotation();
 }
 
 
@@ -569,7 +621,11 @@ void HOME_CYCLE_JOINT(int joint)
 }
 
 void SET_G68_FRAME(double x, double y, double z,
-                   const double rotation[9], int active)
+                   const double rotation[9], int active,
+                   const double defined_origin[3],
+                   const double defined_rotation[9],
+                   const double kins_shift[3],
+                   const double kins_rotation[9])
 {
     flush_segments();
 
@@ -579,12 +635,18 @@ void SET_G68_FRAME(double x, double y, double z,
     for (int i = 0; i < 9; i++) { canon.g68Rotation[i] = rotation[i]; }
     canon.g68Active = active;
 
+    // status has the plane as defined and the second feature coordinate
+    // system apart, as the standard controls report them
     auto msg = std::make_unique<EMC_TRAJ_SET_G68>();
-    msg->origin.tran.x = TO_EXT_LEN(canon.g68Offset[0]);
-    msg->origin.tran.y = TO_EXT_LEN(canon.g68Offset[1]);
-    msg->origin.tran.z = TO_EXT_LEN(canon.g68Offset[2]);
-    for (int i = 0; i < 9; i++) { msg->rotation[i] = rotation[i]; }
+    msg->origin.tran.x = TO_EXT_LEN(FROM_PROG_LEN(defined_origin[0]));
+    msg->origin.tran.y = TO_EXT_LEN(FROM_PROG_LEN(defined_origin[1]));
+    msg->origin.tran.z = TO_EXT_LEN(FROM_PROG_LEN(defined_origin[2]));
+    for (int i = 0; i < 9; i++) { msg->rotation[i] = defined_rotation[i]; }
     msg->active = active;
+    msg->kins_offset.tran.x = kins_shift[0];
+    msg->kins_offset.tran.y = kins_shift[1];
+    msg->kins_offset.tran.z = kins_shift[2];
+    for (int i = 0; i < 9; i++) { msg->kins_rotation[i] = kins_rotation[i]; }
     interp_list.append(std::move(msg));
 }
 
@@ -868,6 +930,15 @@ static double getStraightJerk(double x, double y, double z,
 // motion runs, loaded through the non-RT loader in kinematics_userspace/
 // the first time a segment asks.  A module that runs only in realtime,
 // and a kinematics type that is the identity, cap nothing.
+//
+// The same samples follow every joint against its travel.  Motion checks
+// the joints at the end of a move only, so a tilted head turning under
+// the tool centre point can swing a carriage past its limit in the middle
+// of a move whose ends are both inside; motion then stops on the soft
+// limit partway through it, with the joint past the limit.  Here such a
+// move is refused before it is sent: it is dropped, every move after it
+// is dropped too, since one sent after it would start from where the
+// dropped one began, and task fails the line with the reason.
 //----------------------------------------------------------------------
 
 // The HAL component the module is loaded on, canon's and the
@@ -880,7 +951,8 @@ static struct {
     char module[LINELEN];       // [KINS] KINEMATICS
     int joints;                 // [KINS] JOINTS
     const char *why;            // why there is no component
-} khal = { false, -1, {}, {}, 0, NULL };
+    double pole_limit;          // [KINS] POLE_LIMIT, degrees, 0 for none
+} khal = { false, -1, {}, {}, 0, NULL, 0.0 };
 
 static bool kins_hal(void)
 {
@@ -901,6 +973,7 @@ static bool kins_hal(void)
         khal.why = "the INI file gives no [KINS] JOINTS";
         return false;
     }
+    khal.pole_limit = ini.findRealV("POLE_LIMIT", "KINS", 0.0, 0.0, 90.0);
     snprintf(khal.module, sizeof(khal.module), "%s", module->c_str());
     snprintf(khal.name, sizeof(khal.name), "canon.%d", (int)getpid());
     khal.comp_id = hal_init(khal.name);
@@ -973,12 +1046,29 @@ int GET_EXTERNAL_HAL_VALUE(const char *name, double *value)
     }
 }
 
+// where a joint would leave its travel along a segment, joint -1 for nowhere
+struct KinsTravel {
+    int joint;
+    int side;                   // 1 past MAX_LIMIT, -1 past MIN_LIMIT
+    double limit;               // the limit, as motion held it
+    double pos;                 // where the joint would be
+    double at;                  // the fraction of the segment it is found at
+};
+
+// the first move refused, until task takes it
+static struct {
+    bool pending;
+    int line;                   // of the move dropped for it, -1 until then
+    KinsTravel travel;
+} refusal = { false, -1, { -1, 0, 0.0, 0.0, 0.0 } };
+
 static struct {
     KinematicsUserContext *ctx;
     bool tried;                 // loading was attempted, once
     int type;                   // the kinematics type the program is in, -1 for the machine's
     double joints[EMCMOT_MAX_JOINTS];   // the joints at canon.endPoint, as far as canon knows
     bool in_arc;                // ARC_FEED caps the arc itself; the straight helpers stand back
+    bool cutting;               // reading a straight move to cut it: no warnings yet
     bool debug;                 // EMCCANON_KINS_DEBUG in the environment: say what every segment got
     motion_planning::SegmentCapLimits limits;
     // the last straight segment's answer, since its velocity and its
@@ -988,8 +1078,10 @@ static struct {
         EmcPose start, end;
         bool capped;
         double vel, acc;
+        KinsTravel travel;
+        motion_planning::SegmentCap cap;    // all of it, for cutting the segment
     } memo;
-} kins = { NULL, false, -1, {}, false, false, {}, { false, {}, {}, false, 0.0, 0.0 } };
+} kins = { NULL, false, -1, {}, false, false, false, {}, { false, {}, {}, false, 0.0, 0.0, { -1, 0, 0.0, 0.0, 0.0 }, {} } };
 
 // the machine's own module, once
 static bool kins_load(void)
@@ -1013,7 +1105,9 @@ static bool kins_load(void)
         kins.limits.vel[j] = vel > 0.0 ? vel : SEGMENT_CAP_NONE;
         kins.limits.acc[j] = acc > 0.0 ? acc : SEGMENT_CAP_NONE;
     }
-    for (j = 0; j < EMCMOT_MAX_JOINTS; j++) { kins.joints[j] = 0.0; }
+    // kins.joints are not touched: a joint move sent before this first
+    // load has already said where the joints are, and at a pole the point
+    // alone cannot tell
     kins.debug = getenv("EMCCANON_KINS_DEBUG") != NULL;
     if (kins.debug) {
         fprintf(stderr, "canon kins: %s, %d joints, limits", khal.module, kins.limits.joints);
@@ -1086,34 +1180,40 @@ static void kins_seed(KinematicsUserContext *ctx, const EmcPose *start)
     }
 }
 
-// how many points to sample a segment at: enough that a turn of the
-// rotaries, a stretch of travel on a machine whose Jacobian changes with
-// position, or a sweep of arc is seen every few degrees or centimetres
+// how many points to sample a segment at
 static int kins_samples(const EmcPose *start, const EmcPose *end, double sweep_deg)
 {
-    const double turn[6] = {end->a - start->a, end->b - start->b, end->c - start->c,
-                            end->u - start->u, end->v - start->v, end->w - start->w};
-    double rot = 0.0;
-    for (int n = 0; n < 6; n++) {
-        if (AXIS_ANG(n + 3)) { rot = fmax(rot, fabs(turn[n])); }
-    }
-    double lin = sqrt(pow(end->tran.x - start->tran.x, 2) + pow(end->tran.y - start->tran.y, 2)
-                      + pow(end->tran.z - start->tran.z, 2));
-    int n = 3 + (int)ceil(rot / 10.0) + (int)ceil(lin / 50.0) + (int)ceil(sweep_deg / 10.0);
+    return motion_planning::segmentSamples(start, end, sweep_deg, kinds.angular);
+}
 
-    return n > SEGMENT_CAP_MAX_SAMPLES ? SEGMENT_CAP_MAX_SAMPLES : n;
+// the travel motion holds the joints to now, MIN_LIMIT and MAX_LIMIT or
+// what the ini.N pins have made of them since, on the joints that are
+// homed: the position of one that is not means nothing to its limits
+static void kins_travel_limits(void)
+{
+    for (int j = 0; j < kins.limits.joints; j++) {
+        bool homed = emcStatus->motion.joint[j].homed;
+        kins.limits.min[j] = homed ? emcStatus->motion.joint[j].minPositionLimit : -HUGE_VAL;
+        kins.limits.max[j] = homed ? emcStatus->motion.joint[j].maxPositionLimit : HUGE_VAL;
+    }
 }
 
 // what the joints allow along a segment, in the machine's units per second
-// of the path parameter canon plans it with; false where nothing binds
+// of the path parameter canon plans it with, false where nothing binds,
+// and where along it a joint would leave its travel
 static bool kins_cap(KinematicsUserContext *ctx, const EmcPose *start, const EmcPose *end,
                      double length, int samples, motion_planning::SegmentPoseFn pose_at, void *arg,
-                     double *vel, double *acc)
+                     double *vel, double *acc, KinsTravel *travel,
+                     motion_planning::SegmentCap *whole = NULL, double free_vel = SEGMENT_CAP_NONE)
 {
     motion_planning::SegmentCap cap;
+    struct timespec t0, t1;
 
+    travel->joint = -1;
     kins_seed(ctx, start);
-    if (motion_planning::segmentCap(ctx, &kins.limits, length, samples, pose_at, arg, kins.joints, &cap) != 0) {
+    kins_travel_limits();
+    if (kins.debug) { clock_gettime(CLOCK_MONOTONIC, &t0); }
+    if (motion_planning::segmentCap(ctx, &kins.limits, length, samples, pose_at, arg, kins.joints, &cap, free_vel) != 0) {
         CANON_ERROR(fmt::format("the kinematics cannot reach the move to X{:.3f} Y{:.3f} Z{:.3f} A{:.3f} B{:.3f} C{:.3f}, the joints are not checked along it",
                     end->tran.x, end->tran.y, end->tran.z, end->a, end->b, end->c));
         return false;
@@ -1124,40 +1224,143 @@ static bool kins_cap(KinematicsUserContext *ctx, const EmcPose *start, const Emc
     }
     // a pole: some joint would have to move at any speed at all for the
     // path to advance, and the move crawls rather than being dropped,
-    // since a dropped segment would send the next one along another path
-    if (cap.vel_joint >= 0 && cap.vel < 1e-3) {
+    // since a dropped segment would send the next one along another path;
+    // not while the move is being cut, the pieces say it if it still holds,
+    // the ones that take a while
+    if (cap.vel_joint >= 0 && cap.vel < 1e-3 && length > cap.vel && !kins.cutting) {
         CANON_ERROR(fmt::format("joint {} cannot follow the move to X{:.3f} Y{:.3f} Z{:.3f} A{:.3f} B{:.3f} C{:.3f} near {:.0f}% of its length: the kinematics is singular there and the move crawls",
                     cap.vel_joint, end->tran.x, end->tran.y, end->tran.z, end->a, end->b, end->c, 100.0 * cap.vel_at));
     }
+    if (cap.travel_joint >= 0) {
+        travel->joint = cap.travel_joint;
+        travel->side = cap.travel_side;
+        travel->limit = cap.travel_side > 0 ? kins.limits.max[cap.travel_joint]
+                                            : kins.limits.min[cap.travel_joint];
+        travel->pos = cap.travel_pos;
+        travel->at = cap.travel_at;
+    }
     if (kins.debug) {
-        fprintf(stderr, "canon kins: to X%.3f Y%.3f Z%.3f A%.3f B%.3f C%.3f length %.3f in %d samples: vel %.3f (joint %d at %.2f) acc %.3f (joint %d), %d unanswered; seed",
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+        fprintf(stderr, "canon kins: %.0f us: to X%.3f Y%.3f Z%.3f A%.3f B%.3f C%.3f length %.3f in %d samples: vel %.3f (joint %d at %.2f) acc %.3f (joint %d), %d unanswered, travel left by joint %d at %.2f; seed",
+                1e6 * (t1.tv_sec - t0.tv_sec) + 1e-3 * (t1.tv_nsec - t0.tv_nsec),
                 end->tran.x, end->tran.y, end->tran.z, end->a, end->b, end->c, length, cap.samples,
-                cap.vel, cap.vel_joint, cap.vel_at, cap.acc, cap.acc_joint, cap.unanswered);
+                cap.vel, cap.vel_joint, cap.vel_at, cap.acc, cap.acc_joint, cap.unanswered,
+                cap.travel_joint, cap.travel_at);
         for (int j = 0; j < kins.limits.joints; j++) { fprintf(stderr, " %.3f", kins.joints[j]); }
+        if (cap.warp) {
+            fprintf(stderr, "; swing at %.9f width %.3g, angle %.4f to %.4f matched at %.4f, %.7f to %.7f",
+                    cap.warp_at, cap.warp_width, cap.warp_from, cap.warp_to, cap.warp_match, cap.warp_lo, cap.warp_hi);
+        }
+        fprintf(stderr, "; jump %d at %.9f, %d cuts", cap.jump, cap.jump_at, cap.cuts);
+        for (int i = 0; i < cap.cuts; i++) { fprintf(stderr, " %.7f", cap.cut_at[i]); }
         fprintf(stderr, "\n");
     }
     *vel = cap.vel;
     *acc = cap.acc;
+    if (whole) { *whole = cap; }
     return cap.vel_joint >= 0 || cap.acc_joint >= 0;
 }
 
-struct KinsLine {
-    EmcPose start, end;
+// a segment a joint would leave its travel along refuses the move, the
+// first one only: the moves after it are dropped with it
+static void kins_refuse(const KinsTravel *travel)
+{
+    if (travel->joint < 0 || refusal.pending) { return; }
+    refusal.pending = true;
+    refusal.line = -1;
+    refusal.travel = *travel;
+}
+
+// whether the straight move being cut is a feed, held to its feed rate
+static bool kins_feed;
+
+// A piece beside a pole is read, and run by motion, by the angle of the
+// swing there, not evenly along its length: from one angle to another of
+// the arctangent the swinging joint follows, its progress stretched so
+// that the path is as fast per unit of it as on a plain piece where the
+// swing's stretch ends.
+static struct {
+    bool on;
+    double from, to;
+    double stretch;
+    // the path is slower per unit of the piece's progress nearer the
+    // middle of the swing: how much faster than a plain piece its
+    // progress may go for the path to keep to a feed or an axis limit, at
+    // the end where it is fastest, and at the middle
+    double gain, most;
+} kins_warp;
+
+struct KinsWarpLine {
+    motion_planning::SegmentLine line;
+    double from, to;
 };
 
-static void kins_line_pose(double f, EmcPose *pose, void *arg)
+static void kins_warp_pose(double f, EmcPose *pose, void *arg)
 {
-    const KinsLine *line = (const KinsLine *)arg;
+    const KinsWarpLine *warp = (const KinsWarpLine *)arg;
+    double from = tan(warp->from), to = tan(warp->to);
 
-    pose->tran.x = line->start.tran.x + f * (line->end.tran.x - line->start.tran.x);
-    pose->tran.y = line->start.tran.y + f * (line->end.tran.y - line->start.tran.y);
-    pose->tran.z = line->start.tran.z + f * (line->end.tran.z - line->start.tran.z);
-    pose->a = line->start.a + f * (line->end.a - line->start.a);
-    pose->b = line->start.b + f * (line->end.b - line->start.b);
-    pose->c = line->start.c + f * (line->end.c - line->start.c);
-    pose->u = line->start.u + f * (line->end.u - line->start.u);
-    pose->v = line->start.v + f * (line->end.v - line->start.v);
-    pose->w = line->start.w + f * (line->end.w - line->start.w);
+    motion_planning::segmentLinePose((tan(warp->from + f * (warp->to - warp->from)) - from) / (to - from), pose, (void *)&warp->line);
+}
+
+template <class M> static void kins_warp_msg(M &msg)
+{
+    msg.warp[0] = kins_warp.on ? kins_warp.from : 0.0;
+    msg.warp[1] = kins_warp.on ? kins_warp.to : 0.0;
+    msg.warp[2] = kins_warp.on ? kins_warp.stretch : 0.0;
+}
+
+// A move beside a pole steered through it ([KINS] POLE_LIMIT): its rotary
+// joints go straight from the ones it starts on to the ones the inverse
+// finds for its end from those, on the far side of the pole, the tool
+// points where they put it, and the tip stays on the line.
+static struct {
+    bool on;
+    int n;
+    int joint[EMCMOT_STEER_JOINTS];
+    double from[EMCMOT_STEER_JOINTS], to[EMCMOT_STEER_JOINTS];
+    double start[EMCMOT_MAX_JOINTS];    // all the joints at the start
+} kins_steer;
+
+static void kins_steer_joints(double f, const double *along, double *joints)
+{
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { joints[j] = along[j]; }
+    for (int i = 0; i < kins_steer.n; i++) {
+        joints[kins_steer.joint[i]] = kins_steer.from[i] + f * (kins_steer.to[i] - kins_steer.from[i]);
+    }
+}
+
+struct KinsSteerLine {
+    motion_planning::SegmentLine line;
+    KinematicsUserContext *ctx;
+};
+
+// the point of a steered move: the tip on the line, the tool where the
+// steered joints point it, as motion has it every servo cycle
+static void kins_steer_pose(double f, EmcPose *pose, void *arg)
+{
+    const KinsSteerLine *steer = (const KinsSteerLine *)arg;
+    double joints[EMCMOT_MAX_JOINTS];
+    EmcPose dir;
+
+    motion_planning::segmentLinePose(f, pose, (void *)&steer->line);
+    dir = *pose;
+    kins_steer_joints(f, kins_steer.start, joints);
+    if (kinematicsUserForward(steer->ctx, joints, &dir) == 0) {
+        pose->a = dir.a;
+        pose->b = dir.b;
+        pose->c = dir.c;
+    }
+}
+
+template <class M> static void kins_steer_msg(M &msg)
+{
+    for (int i = 0; i < EMCMOT_STEER_JOINTS; i++) {
+        const bool on = kins_steer.on && i < kins_steer.n;
+        msg.steer[i] = on ? kins_steer.joint[i] : -1;
+        msg.steer[EMCMOT_STEER_JOINTS + i] = on ? kins_steer.from[i] : 0.0;
+        msg.steer[2 * EMCMOT_STEER_JOINTS + i] = on ? kins_steer.to[i] : 0.0;
+    }
 }
 
 // the cap on a straight segment from canon.endPoint, in the machine's
@@ -1169,13 +1372,17 @@ static bool kins_straight_cap(double x, double y, double z,
                               double *vel, double *acc)
 {
     KinematicsUserContext *ctx;
-    KinsLine line;
-    double length;
+    KinsWarpLine warp;
+    motion_planning::SegmentLine &line = warp.line;
+    KinsSteerLine steer;
+    double length, tmax = 0.0, free_vel = SEGMENT_CAP_NONE;
+    int samples;
 
     if (kins.in_arc) { return false; }
     line.start = to_ext_pose(canon.endPoint);
     line.end = to_ext_pose(x, y, z, a, b, c, u, v, w);
     if (kins.memo.valid && kins_same(&kins.memo.start, &line.start) && kins_same(&kins.memo.end, &line.end)) {
+        kins_refuse(&kins.memo.travel);
         *vel = kins.memo.vel;
         *acc = kins.memo.acc;
         return kins.memo.capped;
@@ -1192,31 +1399,43 @@ static bool kins_straight_cap(double x, double y, double z,
     kins.memo.valid = true;
     kins.memo.start = line.start;
     kins.memo.end = line.end;
-    kins.memo.capped = kins_cap(ctx, &line.start, &line.end, length,
-                                kins_samples(&line.start, &line.end, 0.0),
-                                kins_line_pose, &line, &kins.memo.vel, &kins.memo.acc);
+    // for a move being cut, the velocity the axis limits alone give it, as
+    // getStraightVelocity() reads it, or its feed: a cap above it changes
+    // nothing
+    for (int n = 0; n < 9; n++) {
+        if (span.d[n]) { tmax = fmax(tmax, span.d[n] / FROM_EXT_AX(n, emcAxisGetMaxVelocity(n))); }
+    }
+    if (kins.cutting && tmax > 0.0) { free_vel = length / tmax; }
+    if (kins.cutting && kins_feed) {
+        double feed = !canon.cartesian_move && canon.angular_move ? canon.angularFeedRate : canon.linearFeedRate;
+        if (feed > 0.0) { free_vel = fmin(free_vel, toExtVel(feed)); }
+    }
+    samples = kins_samples(&line.start, &line.end, 0.0);
+    if (kins_steer.on) {
+        steer.line = line;
+        steer.ctx = ctx;
+        kins.memo.capped = kins_cap(ctx, &line.start, &line.end, length, samples,
+                                    kins_steer_pose, &steer, &kins.memo.vel, &kins.memo.acc,
+                                    &kins.memo.travel, &kins.memo.cap, free_vel);
+    } else if (kins_warp.on) {
+        // a sample every few degrees of the swing
+        free_vel *= kins_warp.most;
+        warp.from = kins_warp.from;
+        warp.to = kins_warp.to;
+        samples += (int)ceil((warp.to - warp.from) * 18.0 / M_PI);
+        if (samples > SEGMENT_CAP_MAX_SAMPLES) { samples = SEGMENT_CAP_MAX_SAMPLES; }
+        kins.memo.capped = kins_cap(ctx, &line.start, &line.end, length * kins_warp.stretch, samples,
+                                    kins_warp_pose, &warp, &kins.memo.vel, &kins.memo.acc,
+                                    &kins.memo.travel, &kins.memo.cap, free_vel);
+    } else {
+        kins.memo.capped = kins_cap(ctx, &line.start, &line.end, length, samples,
+                                    motion_planning::segmentLinePose, &line, &kins.memo.vel, &kins.memo.acc,
+                                    &kins.memo.travel, &kins.memo.cap, free_vel);
+    }
+    kins_refuse(&kins.memo.travel);
     *vel = kins.memo.vel;
     *acc = kins.memo.acc;
     return kins.memo.capped;
-}
-
-struct KinsArc {
-    PmCircle circle;            // in canon's units, as ARC_FEED builds it
-    bool line;                  // no turn at all: the chord
-    EmcPose start, end;
-};
-
-static void kins_arc_pose(double f, EmcPose *pose, void *arg)
-{
-    const KinsArc *arc = (const KinsArc *)arg;
-    PmCartesian p;
-
-    kins_line_pose(f, pose, (void *)&arc->start);
-    if (arc->line) { return; }
-    pmCirclePoint(&arc->circle, f * arc->circle.angle, &p);
-    pose->tran.x = TO_EXT_LEN(p.x);
-    pose->tran.y = TO_EXT_LEN(p.y);
-    pose->tran.z = TO_EXT_LEN(p.z);
 }
 
 // the cap on an arc from canon.endPoint, in the machine's units per
@@ -1227,11 +1446,14 @@ static bool kins_arc_cap(const PM_CARTESIAN &center, const PM_CARTESIAN &normal,
                          double *vel, double *acc)
 {
     KinematicsUserContext *ctx = kins_here();
-    KinsArc arc;
+    motion_planning::SegmentArc arc;
+    KinsTravel travel;
+    bool capped;
 
     if (!ctx || length <= 0.0) { return false; }
-    arc.start = to_ext_pose(canon.endPoint);
-    arc.end = to_ext_pose(endpt);
+    arc.ends.start = to_ext_pose(canon.endPoint);
+    arc.ends.end = to_ext_pose(endpt);
+    arc.scale = TO_EXT_LEN(1.0);
     arc.line = rotation == 0;
     if (!arc.line) {
         PmCartesian s = { canon.endPoint.x, canon.endPoint.y, canon.endPoint.z };
@@ -1242,9 +1464,507 @@ static bool kins_arc_cap(const PM_CARTESIAN &center, const PM_CARTESIAN &normal,
             return false;
         }
     }
-    return kins_cap(ctx, &arc.start, &arc.end, TO_EXT_LEN(length),
-                    kins_samples(&arc.start, &arc.end, fabs(full_angle) * 180.0 / M_PI),
-                    kins_arc_pose, &arc, vel, acc);
+    capped = kins_cap(ctx, &arc.ends.start, &arc.ends.end, TO_EXT_LEN(length),
+                      kins_samples(&arc.ends.start, &arc.ends.end, fabs(full_angle) * 180.0 / M_PI),
+                      motion_planning::segmentArcPose, &arc, vel, acc, &travel);
+    kins_refuse(&travel);
+    return capped;
+}
+
+// A straight move is sent in pieces where the joints ask for it.  Where
+// the cap changes along it, as beside a pole, where a rotary swings and
+// the cap grows with the distance from it, the line is cut into pieces
+// that each hold caps close to one another: they are on one line and
+// meet tangent, so the planner runs on through them, each at its own cap.
+// Where a joint jumps at a point and its far side places the same pose,
+// a pole, it is turned there first as a joint move, the machine standing
+// still: no velocity cap can make a jump.
+typedef void (*KinsStraightSend)(int line_number, const StateTag &tag, const CANON_POSITION &to);
+
+// how deep a move is cut again at its jumps, and how many times it is
+// read for them at most
+enum { KINS_PIECE_DEPTH = 4, KINS_PIECES = 32 };
+static int kins_pieces_left;
+
+static CANON_POSITION kins_between(const CANON_POSITION &a, const CANON_POSITION &b, double f)
+{
+    return CANON_POSITION(a.x + f * (b.x - a.x), a.y + f * (b.y - a.y), a.z + f * (b.z - a.z),
+                          a.a + f * (b.a - a.a), a.b + f * (b.b - a.b), a.c + f * (b.c - a.c),
+                          a.u + f * (b.u - a.u), a.v + f * (b.v - a.v), a.w + f * (b.w - a.w));
+}
+
+// the cap of the straight move from canon.endPoint, all of it, false where
+// it was not read; the joints canon holds are left at the start, where the
+// move is to be cut, and the ones the move ends on are handed out
+static bool kins_line_plan(const CANON_POSITION &to, motion_planning::SegmentCap *cap, double *ends = NULL)
+{
+    double held[EMCMOT_MAX_JOINTS], vel, acc;
+    EmcPose start = to_ext_pose(canon.endPoint), end = to_ext_pose(to);
+
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { held[j] = kins.joints[j]; }
+    kins.memo.valid = false;
+    kins.cutting = true;
+    kins_straight_cap(to.x, to.y, to.z, to.a, to.b, to.c, to.u, to.v, to.w, &vel, &acc);
+    kins.cutting = false;
+    if (!kins.memo.valid || !kins_same(&kins.memo.start, &start) || !kins_same(&kins.memo.end, &end)) {
+        return false;
+    }
+    *cap = kins.memo.cap;
+    // read again as it is sent, cut or not, so that what it says is said
+    // once, of the move that goes
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) {
+        if (ends) { ends[j] = kins.joints[j]; }
+        kins.joints[j] = held[j];
+    }
+    kins.memo.valid = false;
+    return true;
+}
+
+// whether the joints a move ends on along its path, along, are the ones
+// motion finds for it: motion solves the end of a move from the joints
+// the one before it ended on, and where a joint turns far along the move,
+// half a turn of C, the solution nearest those is not the one the move
+// gets to
+static bool kins_lands(const CANON_POSITION &to, const double *along)
+{
+    double direct[EMCMOT_MAX_JOINTS];
+    EmcPose start = to_ext_pose(canon.endPoint), end = to_ext_pose(to);
+    KinematicsUserContext *ctx = kins_here();
+
+    if (!ctx) { return true; }
+    kins_seed(ctx, &start);
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { direct[j] = kins.joints[j]; }
+    for (int pass = 0; pass < 8; pass++) {
+        double prev[EMCMOT_MAX_JOINTS], worst = 0.0;
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { prev[j] = direct[j]; }
+        if (kinematicsUserInverse(ctx, &end, direct) != 0) { return true; }
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { worst = fmax(worst, fabs(direct[j] - prev[j])); }
+        if (worst < 1e-9) { break; }
+    }
+    for (int j = 0; j < kins.limits.joints; j++) {
+        if (fabs(direct[j] - along[j]) > 1e-3) { return false; }
+    }
+    return true;
+}
+
+static bool kins_piece_lands(const CANON_POSITION &to)
+{
+    motion_planning::SegmentCap cap;
+    double along[EMCMOT_MAX_JOINTS];
+
+    if (!kins_line_plan(to, &cap, along) || cap.jump || cap.unanswered) { return true; }
+    return kins_lands(to, along);
+}
+
+// a piece of a move that is cut, cut again in two while motion would
+// not find the joints it ends on
+static void kins_send_piece(KinsStraightSend send, int line_number, const StateTag &tag,
+                            const CANON_POSITION &to, int depth = 0)
+{
+    if (depth < 3 && !kins_piece_lands(to)) {
+        kins_send_piece(send, line_number, tag, kins_between(canon.endPoint, to, 0.5), depth + 1);
+        kins_send_piece(send, line_number, tag, to, depth + 1);
+        return;
+    }
+    send(line_number, tag, to);
+}
+
+// turn the joints that jump at a point to their far side, the machine
+// standing still, where that places the same pose; false where it does not
+static bool kins_pole_turn(int line_number, const StateTag &tag, const motion_planning::SegmentCap &cap)
+{
+    KinematicsUserContext *ctx = kins_here();
+    EmcPose here = to_ext_pose(canon.endPoint), seen = here;
+    double target[EMCMOT_MAX_JOINTS];
+    int n = kins.limits.joints < EMCMOT_MAX_JOINTS ? kins.limits.joints : EMCMOT_MAX_JOINTS;
+
+    if (!ctx) { return false; }
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { target[j] = j < n ? cap.jump_joints[j] : kins.joints[j]; }
+    if (kinematicsUserForward(ctx, target, &seen) != 0 || !kins_same(&seen, &here)) { return false; }
+    auto msg = std::make_unique<EMC_TRAJ_JOINT_MOVE>();
+    msg->end = here;
+    msg->have_joints = 1;
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { msg->joints[j] = target[j]; }
+    msg->seconds = 0.0;
+    interp_list.set_line_number(line_number);
+    tag_and_send(std::move(msg), tag);
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { kins.joints[j] = target[j]; }
+    kins.memo.valid = false;
+    if (kins.debug) { fprintf(stderr, "canon kins: turned the joints at a pole\n"); }
+    return true;
+}
+
+// the way the tool points at joints, as a unit vector in the work, from
+// the frames the module reports; false where it reports none
+static bool kins_tool_dir(KinematicsUserContext *ctx, const double *joints, double *dir)
+{
+    PmRotationMatrix work, tool;
+
+    if (kinematicsUserWorkFrame(ctx, joints, &work) != 0 || kinematicsUserToolFrame(ctx, joints, &tool) != 0) {
+        return false;
+    }
+    dir[0] = work.x.x * tool.z.x + work.x.y * tool.z.y + work.x.z * tool.z.z;
+    dir[1] = work.y.x * tool.z.x + work.y.y * tool.z.y + work.y.z * tool.z.z;
+    dir[2] = work.z.x * tool.z.x + work.z.y * tool.z.y + work.z.z * tool.z.z;
+    return true;
+}
+
+// How close the tool comes to a pole along a straight move, and where:
+// the angle between the tool and the axis of the rotary that carries the
+// other, read as how fast turning that rotary turns the tool, which is the
+// sine of it.  Evenly along the move, then closed in on the nearest; a
+// move whose ends are further from the pole than the tool can turn along
+// it is not looked into.  False where the module reports no frames or
+// more or fewer than two rotaries orient the tool, or the move keeps
+// further than within from the pole.
+static const int KINS_NEAR_SAMPLES = 64, KINS_NEAR_STEPS = 40;
+// the cap's samples can step over a pass closer than this, in degrees
+static const double KINS_NEAR_POLE = 1.0;
+
+static bool kins_pole_distance(KinematicsUserContext *ctx, int primary, const double *joints, double *by)
+{
+    const double step = 1e-3;   // degrees of the primary
+    double turned[EMCMOT_MAX_JOINTS], a[3], b[3];
+
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { turned[j] = joints[j]; }
+    turned[primary] += step;
+    if (!kins_tool_dir(ctx, joints, a) || !kins_tool_dir(ctx, turned, b)) { return false; }
+    *by = asin(fmin(1.0, sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])
+                              + (b[2] - a[2]) * (b[2] - a[2])) / (step * M_PI / 180.0)));
+    return true;
+}
+
+static bool kins_pole_near_path(const EmcPose &start, const EmcPose &stop,
+                                motion_planning::SegmentPoseFn pose_at, void *arg,
+                                double within, double *near_at, double *near_by)
+{
+    KinematicsUserContext *ctx = kins_here();
+    double joints[KINS_NEAR_SAMPLES + 1][EMCMOT_MAX_JOINTS], by[KINS_NEAR_SAMPLES + 1];
+    int orient[2], best = 0;
+
+    if (!ctx) { return false; }
+    kins_seed(ctx, &start);
+    if (kinematicsUserOrientJoints(ctx, kins.joints, &orient[0], &orient[1]) != 0) { return false; }
+    // the tool turns no further along the move than its angles do, so it
+    // comes no nearer the pole than half what the ends' distances leave
+    {
+        double end[EMCMOT_MAX_JOINTS], d0, d1;
+        const double turn = fabs(stop.a - start.a) + fabs(stop.b - start.b) + fabs(stop.c - start.c);
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { end[j] = kins.joints[j]; }
+        if (kinematicsUserInverse(ctx, &stop, end) != 0
+            || !kins_pole_distance(ctx, orient[0], kins.joints, &d0)
+            || !kins_pole_distance(ctx, orient[0], end, &d1)) {
+            return false;
+        }
+        if (0.5 * ((d0 + d1) * 180.0 / M_PI - turn) > within) { return false; }
+    }
+    for (int k = 0; k <= KINS_NEAR_SAMPLES; k++) {
+        EmcPose p;
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { joints[k][j] = k ? joints[k - 1][j] : kins.joints[j]; }
+        pose_at((double)k / KINS_NEAR_SAMPLES, &p, arg);
+        if (kinematicsUserInverse(ctx, &p, joints[k]) != 0 || !kins_pole_distance(ctx, orient[0], joints[k], &by[k])) {
+            return false;
+        }
+        if (by[k] < by[best]) { best = k; }
+    }
+    // the nearest lies within a sample of the nearest sample: golden
+    // section on the distance, which is smooth along the move
+    {
+        const double g = 0.5 * (sqrt(5.0) - 1.0);
+        double lo = fmax(0.0, (best - 1.0) / KINS_NEAR_SAMPLES), hi = fmin(1.0, (best + 1.0) / KINS_NEAR_SAMPLES);
+        double seed[EMCMOT_MAX_JOINTS];
+        auto at = [&](double f) {
+            double j[EMCMOT_MAX_JOINTS], d = by[best];
+            EmcPose p;
+            for (int i = 0; i < EMCMOT_MAX_JOINTS; i++) { j[i] = seed[i]; }
+            pose_at(f, &p, arg);
+            if (kinematicsUserInverse(ctx, &p, j) != 0 || !kins_pole_distance(ctx, orient[0], j, &d)) {
+                return by[best];
+            }
+            return d;
+        };
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { seed[j] = joints[best][j]; }
+        double x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo), d1 = at(x1), d2 = at(x2);
+        for (int n = 0; n < KINS_NEAR_STEPS; n++) {
+            if (d1 < d2) { hi = x2; x2 = x1; d2 = d1; x1 = hi - g * (hi - lo); d1 = at(x1); }
+            else { lo = x1; x1 = x2; d1 = d2; x2 = lo + g * (hi - lo); d2 = at(x2); }
+        }
+        *near_at = 0.5 * (lo + hi);
+        *near_by = fmin(by[best], fmin(d1, d2)) * 180.0 / M_PI;
+        if (by[best] * 180.0 / M_PI <= *near_by) { *near_at = (double)best / KINS_NEAR_SAMPLES; }
+    }
+    if (kins.debug) {
+        fprintf(stderr, "canon kins: nearest the pole %.6f deg at %.7f\n", *near_by, *near_at);
+    }
+    return true;
+}
+
+static bool kins_pole_near(const CANON_POSITION &to, double within, double *near_at, double *near_by)
+{
+    motion_planning::SegmentLine line = { to_ext_pose(canon.endPoint), to_ext_pose(to) };
+
+    return kins_pole_near_path(line.start, line.end, motion_planning::segmentLinePose, &line, within, near_at, near_by);
+}
+
+// Steer a move that passes beside a pole through it, where [KINS]
+// POLE_LIMIT asks for it: the rotary joints go straight, so the one that
+// would swing round beside the pole hardly turns, and the move runs as
+// one line, stopping at both ends.  Only where the tool, all along the
+// move, points within POLE_LIMIT of where the move points it, and where
+// the kinematics solves the tip on the line with the steered joints as
+// they are; false, and nothing sent, where it is not.
+static const int KINS_STEER_SAMPLES = 64;
+
+static bool kins_steer_through(KinsStraightSend send, int line_number, const StateTag &tag,
+                               const CANON_POSITION &to, const motion_planning::SegmentCap &cap,
+                               double near_at)
+{
+    KinematicsUserContext *ctx;
+    motion_planning::SegmentLine line;
+    double start[EMCMOT_MAX_JOINTS], along[EMCMOT_MAX_JOINTS], end[EMCMOT_MAX_JOINTS];
+    int orient[2];
+    const double limit = khal.pole_limit * M_PI / 180.0;
+    std::vector<double> at;
+
+    if (limit <= 0.0 || canon.spindle[canon.spindle_num].synched) { return false; }
+    ctx = kins_here();
+    if (!ctx) { return false; }
+    line.start = to_ext_pose(canon.endPoint);
+    line.end = to_ext_pose(to);
+    kins_seed(ctx, &line.start);
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { start[j] = along[j] = kins.joints[j]; }
+    // the end as motion solves it from the start
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { end[j] = start[j]; }
+    for (int pass = 0; pass < 8; pass++) {
+        double prev[EMCMOT_MAX_JOINTS], worst = 0.0;
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { prev[j] = end[j]; }
+        if (kinematicsUserInverse(ctx, &line.end, end) != 0) { return false; }
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { worst = fmax(worst, fabs(end[j] - prev[j])); }
+        if (worst < 1e-9) { break; }
+    }
+    // the two rotaries that point the tool
+    if (kinematicsUserOrientJoints(ctx, start, &orient[0], &orient[1]) != 0) { return false; }
+    for (int i = 0; i < 2; i++) {
+        kins_steer.joint[i] = orient[i];
+        kins_steer.from[i] = start[orient[i]];
+        kins_steer.to[i] = end[orient[i]];
+    }
+    kins_steer.n = 2;
+    if (kins.debug) {
+        fprintf(stderr, "canon kins: steer joint %d %.6f to %.6f, joint %d %.6f to %.6f\n",
+                kins_steer.joint[0], kins_steer.from[0], kins_steer.to[0],
+                kins_steer.joint[1], kins_steer.from[1], kins_steer.to[1]);
+    }
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { kins_steer.start[j] = start[j]; }
+    // evenly along the move, and closely about the pole
+    for (int k = 0; k <= KINS_STEER_SAMPLES; k++) { at.push_back((double)k / KINS_STEER_SAMPLES); }
+    if (cap.warp) {
+        for (int k = -8; k <= 8; k++) { at.push_back(cap.warp_at + k * cap.warp_width); }
+    }
+    if (cap.jump) { at.push_back(cap.jump_at); }
+    for (int k = -8; k <= 8; k++) { at.push_back(near_at + k * 1e-3 / KINS_STEER_SAMPLES); }
+    std::sort(at.begin(), at.end());
+    for (double f : at) {
+        double steered[EMCMOT_MAX_JOINTS], back[EMCMOT_MAX_JOINTS], want[3], got[3];
+        EmcPose p, q;
+        KinsSteerLine steer = { line, ctx };
+
+        if (f < 0.0 || f > 1.0) { continue; }
+        motion_planning::segmentLinePose(f, &p, &line);
+        if (kinematicsUserInverse(ctx, &p, along) != 0) { return false; }
+        kins_steer_joints(f, along, steered);
+        if (!kins_tool_dir(ctx, along, want) || !kins_tool_dir(ctx, steered, got)) {
+            if (kins.debug) { fprintf(stderr, "canon kins: not steered, no tool direction at %.4f\n", f); }
+            return false;
+        }
+        if (acos(fmin(1.0, want[0] * got[0] + want[1] * got[1] + want[2] * got[2])) > limit) {
+            if (kins.debug) {
+                fprintf(stderr, "canon kins: not steered, the tool %.4f deg off at %.4f\n",
+                        acos(fmin(1.0, want[0] * got[0] + want[1] * got[1] + want[2] * got[2])) * 180.0 / M_PI, f);
+            }
+            return false;
+        }
+        kins_steer_pose(f, &q, &steer);
+        for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { back[j] = steered[j]; }
+        if (kinematicsUserInverse(ctx, &q, back) != 0) { return false; }
+        for (int i = 0; i < kins_steer.n; i++) {
+            if (fabs(back[kins_steer.joint[i]] - steered[kins_steer.joint[i]]) > 1e-6) {
+                if (kins.debug) {
+                    fprintf(stderr, "canon kins: not steered, joint %d solved at %.6f, steered %.6f, at %.4f\n",
+                            kins_steer.joint[i], back[kins_steer.joint[i]], steered[kins_steer.joint[i]], f);
+                }
+                return false;
+            }
+        }
+    }
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { kins.joints[j] = start[j]; }
+    kins_steer.on = true;
+    kins.memo.valid = false;
+    if (kins.debug) { fprintf(stderr, "canon kins: steered through the pole\n"); }
+    send(line_number, tag, to);
+    kins_steer.on = false;
+    kins.memo.valid = false;
+    return true;
+}
+
+// the stretch of a piece from one angle of the swing to another, where
+// the path is as fast per unit of progress as on a plain piece at match
+static void kins_warp_set(double from, double to, double match)
+{
+    kins_warp.on = true;
+    kins_warp.from = from;
+    kins_warp.to = to;
+    kins_warp.most = 1.0 + tan(match) * tan(match);
+    kins_warp.stretch = kins_warp.most * (to - from) / (tan(to) - tan(from));
+    kins_warp.gain = kins_warp.most / (1.0 + pow(tan(fmax(fabs(from), fabs(to))), 2));
+    kins.memo.valid = false;
+}
+
+// the pieces of a move that passes, starts or ends beside a pole: its
+// cuts up to the swing, the swing by its angle, cut where its own caps
+// change and where motion would not find the joints a piece ends on, and
+// the cuts after it
+static void kins_swing_pieces(KinsStraightSend send, int line_number, const StateTag &tag,
+                              const CANON_POSITION &from, const CANON_POSITION &to,
+                              const motion_planning::SegmentCap &cap)
+{
+    const double hair = 1e-6;
+    const bool ends = cap.warp_hi > 1.0 - hair;
+    const CANON_POSITION top = ends ? to : kins_between(from, to, cap.warp_hi);
+    motion_planning::SegmentCap swing;
+    std::vector<double> stops;
+    int i = 0, halvings = 16;
+
+    if (cap.warp_lo > hair) {
+        for (; i < cap.cuts && cap.cut_at[i] < cap.warp_lo - hair; i++) {
+            kins_send_piece(send, line_number, tag, kins_between(from, to, cap.cut_at[i]));
+        }
+        kins_send_piece(send, line_number, tag, kins_between(from, to, cap.warp_lo));
+    }
+    kins_warp_set(cap.warp_from, cap.warp_to, cap.warp_match);
+    stops.push_back(cap.warp_from);
+    if (kins_line_plan(top, &swing) && !swing.jump) {
+        for (int n = 0; n < swing.cuts; n++) {
+            stops.push_back(cap.warp_from + swing.cut_at[n] * (cap.warp_to - cap.warp_from));
+        }
+    }
+    stops.push_back(cap.warp_to);
+    for (size_t n = 0; n + 1 < stops.size(); ) {
+        const bool last = n + 2 == stops.size();
+        const CANON_POSITION next = last ? top
+            : kins_between(from, to, cap.warp_at + cap.warp_width * tan(stops[n + 1]));
+
+        kins_warp_set(stops[n], stops[n + 1], cap.warp_match);
+        if (halvings > 0 && !kins_piece_lands(next)) {
+            stops.insert(stops.begin() + n + 1, 0.5 * (stops[n] + stops[n + 1]));
+            halvings--;
+            continue;
+        }
+        send(line_number, tag, next);
+        n++;
+    }
+    kins_warp.on = false;
+    kins.memo.valid = false;
+    for (; i < cap.cuts; i++) {
+        if (cap.cut_at[i] > cap.warp_hi + hair) {
+            kins_send_piece(send, line_number, tag, kins_between(from, to, cap.cut_at[i]));
+        }
+    }
+    if (!ends) { kins_send_piece(send, line_number, tag, to); }
+}
+
+static void kins_straight_pieces(KinsStraightSend send, bool feed, int line_number, const StateTag &tag,
+                                 const CANON_POSITION &to, int depth)
+{
+    motion_planning::SegmentCap cap;
+    double ends[EMCMOT_MAX_JOINTS];
+    const double hair = 1e-6;   // a piece shorter than this share is no piece
+
+    if (depth == 0) { kins_pieces_left = KINS_PIECES; }
+    kins_feed = feed;
+    if (depth < KINS_PIECE_DEPTH && kins_pieces_left > 0 && !refusal.pending && !canon.feed_mode
+        && canon.rotary_unlock_for_traverse == -1 && kins_line_plan(to, &cap, ends)) {
+        const CANON_POSITION from = canon.endPoint;
+        kins_pieces_left--;
+        // where the move passes the pole closest; within a degree of it,
+        // with no swing seen, the cap's samples stepped over it
+        double near_at = -1.0, near_by = 180.0;
+        const bool near = kins_pole_near(to, fmax(KINS_NEAR_POLE, khal.pole_limit), &near_at, &near_by);
+        const bool unseen = near && near_by < KINS_NEAR_POLE && !cap.jump && !cap.warp
+            && near_at > hair && near_at < 1.0 - hair;
+        if ((cap.jump || cap.warp || (near && near_by <= khal.pole_limit))
+            && kins_steer_through(send, line_number, tag, to, cap, near_at)) {
+            return;
+        }
+        // cut there, so that each piece has the pole at an end
+        if (unseen) {
+            kins_straight_pieces(send, feed, line_number, tag, kins_between(from, to, near_at), depth + 1);
+            kins_straight_pieces(send, feed, line_number, tag, to, depth + 1);
+            return;
+        }
+        if (cap.jump) {
+            if (cap.jump_at > hair) {
+                kins_straight_pieces(send, feed, line_number, tag, kins_between(from, to, cap.jump_at), depth + 1);
+            }
+            if (kins_pole_turn(line_number, tag, cap)) {
+                kins_straight_pieces(send, feed, line_number, tag, to, depth + 1);
+                return;
+            }
+            if (cap.jump_at > hair) {
+                kins_straight_pieces(send, feed, line_number, tag, to, depth + 1);
+                return;
+            }
+        } else if (cap.warp) {
+            kins_swing_pieces(send, line_number, tag, from, to, cap);
+            return;
+        } else {
+            for (int i = 0; i < cap.cuts; i++) {
+                kins_send_piece(send, line_number, tag, kins_between(from, to, cap.cut_at[i]));
+            }
+            if (cap.cuts) {
+                kins_send_piece(send, line_number, tag, to);
+                return;
+            }
+            // a move motion would end on other joints goes in pieces
+            if (!cap.unanswered && !kins_lands(to, ends)) {
+                kins_send_piece(send, line_number, tag, kins_between(from, to, 0.5));
+                kins_send_piece(send, line_number, tag, to);
+                return;
+            }
+        }
+    }
+    send(line_number, tag, to);
+}
+
+// whether a move about to be sent is dropped: the one refused, or one
+// after it, which would start from where the refused one began, until
+// task has taken the refusal
+static bool kins_dropped(int line_number)
+{
+    if (!refusal.pending) { return false; }
+    if (refusal.line < 0) { refusal.line = line_number; }
+    return true;
+}
+
+int CANON_MOVE_REFUSED(char *message, size_t messagesize)
+{
+    const KinsTravel &t = refusal.travel;
+    const char *limit = t.side > 0 ? "MAX_LIMIT" : "MIN_LIMIT";
+    char move[32] = "the move";
+
+    if (!refusal.pending) { return 0; }
+    if (refusal.line > 0) { snprintf(move, sizeof(move), "the move on line %d", refusal.line); }
+    if (t.at > 1.0 - 1e-9) {
+        snprintf(message, messagesize, "%s would end with joint %d past its limit, at %.4f against %s %.4f",
+                 move, t.joint, t.pos, limit, t.limit);
+    } else {
+        snprintf(message, messagesize, "%s would take joint %d past its limit, to %.4f against %s %.4f, %.0f%% of the way along",
+                 move, t.joint, t.pos, limit, t.limit, 100.0 * t.at);
+    }
+    refusal.pending = false;
+    // the move may be asked for again, under other limits by then
+    kins.memo.valid = false;
+    return 1;
 }
 
 /**
@@ -1274,7 +1994,7 @@ static AccelData getStraightAcceleration(double x, double y, double z,
         }
     }
     if (out.tmax > 0.0) {
-        out.acc = out.dtot / out.tmax;
+        out.acc = out.dtot / out.tmax * (kins_warp.on ? kins_warp.gain : 1.0);
     }
     // and what the joints allow, through the kinematics
     {
@@ -1322,7 +2042,7 @@ static VelData getStraightVelocity(double x, double y, double z,
    we might as well go there at the canon.linearFeedRate...
 */
     if (out.tmax > 0.0) {
-        out.vel = out.dtot / out.tmax;
+        out.vel = out.dtot / out.tmax * (kins_warp.on ? kins_warp.gain : 1.0);
     } else if (!canon.cartesian_move && canon.angular_move) {
         out.vel = canon.angularFeedRate;
     } else {
@@ -1368,37 +2088,34 @@ static void drop_segments(void) {
     chained_points.clear();
 }
 
-static void flush_segments(void) {
-    if(chained_points.empty()) return;
-
-    struct pt &pos = chained_points.back();
-
-    double x = pos.x, y = pos.y, z = pos.z;
-    double a = pos.a, b = pos.b, c = pos.c;
-    double u = pos.u, v = pos.v, w = pos.w;
-    
-    int line_no = pos.line_no;
-
-#ifdef SHOW_JOINED_SEGMENTS
-    for(unsigned int i=0; i != chained_points.size(); i++) { printf("."); }
-    printf("\n");
-#endif
+// one straight feed, to the end of a piece or of the chain
+static void feed_piece(int line_no, const StateTag &tag, const CANON_POSITION &to)
+{
+    double x = to.x, y = to.y, z = to.z;
+    double a = to.a, b = to.b, c = to.c;
+    double u = to.u, v = to.v, w = to.w;
 
     VelData linedata = getStraightVelocity(x, y, z, a, b, c, u, v, w);
+    if (kins_dropped(line_no)) {
+        return;
+    }
     double jerk = getStraightJerk(x, y, z, a, b, c, u, v, w);
     double vel = linedata.vel;
+    // the feed is the path's: a piece run by the angle of a swing may
+    // go faster along its own progress for it
+    const double gain = kins_warp.on ? kins_warp.gain : 1.0;
 
     if (canon.cartesian_move && !canon.angular_move) {
-        if (vel > canon.linearFeedRate) {
-            vel = canon.linearFeedRate;
+        if (vel > canon.linearFeedRate * gain) {
+            vel = canon.linearFeedRate * gain;
         }
     } else if (!canon.cartesian_move && canon.angular_move) {
-        if (vel > canon.angularFeedRate) {
-            vel = canon.angularFeedRate;
+        if (vel > canon.angularFeedRate * gain) {
+            vel = canon.angularFeedRate * gain;
         }
     } else if (canon.cartesian_move && canon.angular_move) {
-        if (vel > canon.linearFeedRate) {
-            vel = canon.linearFeedRate;
+        if (vel > canon.linearFeedRate * gain) {
+            vel = canon.linearFeedRate * gain;
         }
     }
 
@@ -1427,16 +2144,31 @@ static void flush_segments(void) {
     linearMoveMsg->ini_maxjerk = toExtVel(jerk);
     linearMoveMsg->acc = toExtAcc(acc);
     toMotionLength(*linearMoveMsg, getStraightSpan(x, y, z, a, b, c, u, v, w));
+    kins_warp_msg(*linearMoveMsg);
+    kins_steer_msg(*linearMoveMsg);
 
     linearMoveMsg->type = EMC_MOTION_TYPE_FEED;
     linearMoveMsg->indexer_jnum = -1;
     if ((vel && acc) || canon.spindle[canon.spindle_num].synched) {
         interp_list.set_line_number(line_no);
-        tag_and_send(std::move(linearMoveMsg), pos.tag);
+        tag_and_send(std::move(linearMoveMsg), tag);
     }
     canonUpdateEndPoint(x, y, z, a, b, c, u, v, w);
+}
+
+static void flush_segments(void) {
+    if(chained_points.empty()) return;
+
+    struct pt pos = chained_points.back();
+
+#ifdef SHOW_JOINED_SEGMENTS
+    for(unsigned int i=0; i != chained_points.size(); i++) { printf("."); }
+    printf("\n");
+#endif
 
     drop_segments();
+    kins_straight_pieces(feed_piece, true, pos.line_no, pos.tag,
+                         CANON_POSITION(pos.x, pos.y, pos.z, pos.a, pos.b, pos.c, pos.u, pos.v, pos.w), 0);
 }
 
 static void get_last_pos(double &lx, double &ly, double &lz) {
@@ -1518,6 +2250,7 @@ void FINISH() {
 
 void ON_RESET() {
     drop_segments();
+    refusal.pending = false;
 }
 
 void SELECT_KINS_TYPE(int switchkins_type)
@@ -1586,6 +2319,7 @@ static void joint_move(int line_number, const double *joints, int have_joints,
     auto msg = std::make_unique<EMC_TRAJ_JOINT_MOVE>();
 
     flush_segments();
+    if (kins_dropped(line_number)) { return; }
     from_prog(x,y,z,a,b,c,u,v,w);
     rotate_and_offset_pos(x,y,z,a,b,c,u,v,w);
 
@@ -1597,6 +2331,12 @@ static void joint_move(int line_number, const double *joints, int have_joints,
     msg->seconds = seconds;
     interp_list.set_line_number(line_number);
     tag_and_send(std::move(msg), _tag);
+    // the joints the move ends on are known: the next segment starts from
+    // them, not from a solution of the pose the inverse picks
+    if (have_joints && joints) {
+        for (int i = 0; i < EMCMOT_MAX_JOINTS; i++) { kins.joints[i] = joints[i]; }
+        kins.memo.valid = false;
+    }
 
     canonUpdateEndPoint(x, y, z, a, b, c, u, v, w);
 }
@@ -1616,6 +2356,65 @@ void JOINT_FEED(int line_number, const double *joints, int have_joints,
                 double seconds)
 {
     joint_move(line_number, joints, have_joints, x, y, z, a, b, c, u, v, w, seconds);
+}
+
+void KINS_TYPE_TRAVERSE(int line_number, int ktype,
+                        const EmcPose &start, const EmcPose &end,
+                        const double *joints,
+                        double x, double y, double z,
+                        double a, double b, double c,
+                        double u, double v, double w)
+{
+    auto msg = std::make_unique<EMC_TRAJ_JOINT_MOVE>();
+    const double from[9] = {start.tran.x, start.tran.y, start.tran.z,
+                            start.a, start.b, start.c, start.u, start.v, start.w};
+    const double to[9] = {end.tran.x, end.tran.y, end.tran.z,
+                          end.a, end.b, end.c, end.u, end.v, end.w};
+    double f[9], e[9];
+
+    flush_segments();
+    if (kins_dropped(line_number)) { return; }
+    for (int n = 0; n < 9; n++) {
+        f[n] = FROM_EXT_AX(n, from[n]);
+        e[n] = FROM_EXT_AX(n, to[n]);
+    }
+
+    // the line as type ktype would plan it in force: measured, limited by
+    // the axes and capped through its kinematics from where it starts,
+    // which is not canon.endPoint, a point on the type in force
+    CANON_POSITION here = canon.endPoint;
+    int type = kins.type;
+    canon.endPoint = CANON_POSITION(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8]);
+    kins.type = ktype;
+    kins.memo.valid = false;
+    StraightSpan span = getStraightSpan(e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8]);
+    VelData veldata = getStraightVelocity(e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8]);
+    AccelData accdata = getStraightAcceleration(e[0], e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8]);
+    msg->path_length = axisKindsMeasuredAngular(kinds, span.measured) ?
+        TO_EXT_ANG(span.length) : TO_EXT_LEN(span.length);
+    msg->vel = toExtVel(veldata.vel);
+    msg->acc = toExtAcc(accdata.acc);
+    canon.endPoint = here;
+    kins.type = type;
+    kins.memo.valid = false;
+    if (kins_dropped(line_number)) { return; }
+
+    from_prog(x,y,z,a,b,c,u,v,w);
+    rotate_and_offset_pos(x,y,z,a,b,c,u,v,w);
+    msg->end = to_ext_pose(x, y, z, a, b, c, u, v, w);
+    msg->have_joints = 1;
+    for (int i = 0; i < EMCMOT_MAX_JOINTS; i++) { msg->joints[i] = joints[i]; }
+    msg->path_type = ktype;
+    msg->path_start = start;
+    msg->path_end = end;
+    // a line of no length, nothing to turn, is no move, as a straight
+    // traverse of no length is none
+    if (msg->path_length > 0.0) {
+        interp_list.set_line_number(line_number);
+        tag_and_send(std::move(msg), _tag);
+    }
+
+    canonUpdateEndPoint(x, y, z, a, b, c, u, v, w);
 }
 
 void generate_move(double vel,double x, double y, double z,
@@ -1654,14 +2453,13 @@ void generate_move(double vel,double x, double y, double z,
 }
 
 
-void STRAIGHT_TRAVERSE(int line_number,
-                       double x, double y, double z,
-		               double a, double b, double c,
-                       double u, double v, double w)
+// one straight traverse, to the end of a piece or of the move
+static void traverse_piece(int line_number, const StateTag &tag, const CANON_POSITION &to)
 {
+    double x = to.x, y = to.y, z = to.z;
+    double a = to.a, b = to.b, c = to.c;
+    double u = to.u, v = to.v, w = to.w;
     double vel, acc;
-
-    flush_segments();
 
     auto linearMoveMsg = std::make_unique<EMC_TRAJ_LINEAR_MOVE>();
 
@@ -1671,12 +2469,10 @@ void STRAIGHT_TRAVERSE(int line_number,
     else
         linearMoveMsg->type = EMC_MOTION_TYPE_TRAVERSE;
 
-    from_prog(x,y,z,a,b,c,u,v,w);
-    rotate_and_offset_pos(x,y,z,a,b,c,u,v,w);
-
     VelData veldata = getStraightVelocity(x, y, z, a, b, c, u, v, w);
     AccelData accdata = getStraightAcceleration(x, y, z, a, b, c, u, v, w);
     double jerk = getStraightJerk(x, y, z, a, b, c, u, v, w);
+    if (kins_dropped(line_number)) { return; }
 
     vel = veldata.vel;
     acc = accdata.acc;
@@ -1686,6 +2482,8 @@ void STRAIGHT_TRAVERSE(int line_number,
     linearMoveMsg->acc = toExtAcc(acc);
     linearMoveMsg->ini_maxjerk = toExtVel(jerk);
     toMotionLength(*linearMoveMsg, getStraightSpan(x, y, z, a, b, c, u, v, w));
+    kins_warp_msg(*linearMoveMsg);
+    kins_steer_msg(*linearMoveMsg);
     linearMoveMsg->indexer_jnum = canon.rotary_unlock_for_traverse;
 
     int old_feed_mode = canon.feed_mode;
@@ -1694,13 +2492,24 @@ void STRAIGHT_TRAVERSE(int line_number,
 
     if(vel && acc)  {
         interp_list.set_line_number(line_number);
-        tag_and_send(std::move(linearMoveMsg), _tag);
+        tag_and_send(std::move(linearMoveMsg), tag);
     }
 
     if(old_feed_mode)
 	START_SPEED_FEED_SYNCH(canon.spindle_num, canon.linearFeedRate, 1);
 
     canonUpdateEndPoint(x, y, z, a, b, c, u, v, w);
+}
+
+void STRAIGHT_TRAVERSE(int line_number,
+                       double x, double y, double z,
+		               double a, double b, double c,
+                       double u, double v, double w)
+{
+    flush_segments();
+    from_prog(x,y,z,a,b,c,u,v,w);
+    rotate_and_offset_pos(x,y,z,a,b,c,u,v,w);
+    kins_straight_pieces(traverse_piece, false, line_number, _tag, CANON_POSITION(x, y, z, a, b, c, u, v, w), 0);
 }
 
 void STRAIGHT_FEED(int line_number, double x, double y, double z, double a, double b, double c, double u, double v, double w)
@@ -1722,6 +2531,10 @@ void RIGID_TAP(int line_number, double x, double y, double z, double scale)
 
     from_prog(x,y,z,unused,unused,unused,unused,unused,unused);
     rotate_and_offset_pos(x,y,z,unused,unused,unused,unused,unused,unused);
+
+    // the segments before it first, so that the tap is read from where it
+    // starts
+    flush_segments();
 
     VelData veldata = getStraightVelocity(x, y, z, 
                               canon.endPoint.a, canon.endPoint.b, canon.endPoint.c, 
@@ -1746,7 +2559,7 @@ void RIGID_TAP(int line_number, double x, double y, double z, double scale)
     rigidTapMsg->ini_maxjerk = toExtVel(jerk);
     rigidTapMsg->acc = toExtAcc(acc);
     rigidTapMsg->scale = scale;
-    flush_segments();
+    if (kins_dropped(line_number)) { return; }
 
     if(ini_maxvel && acc)  {
         interp_list.set_line_number(line_number);
@@ -1796,6 +2609,7 @@ void STRAIGHT_PROBE(int line_number,
 
     AccelData accdata = getStraightAcceleration(x, y, z, a, b, c, u, v, w);
     acc = accdata.acc;
+    if (kins_dropped(line_number)) { return; }
 
     probeMsg->vel = toExtVel(vel);
     probeMsg->ini_maxvel = toExtVel(ini_maxvel);
@@ -2949,6 +3763,197 @@ static double axis_acc_time(const CANON_POSITION & start, const CANON_POSITION &
 }
 #endif
 
+static void arc_send(int line_number, const PM_CARTESIAN &center_cart, const PM_CARTESIAN &normal_cart,
+                     const PM_CARTESIAN &plane_x, const PM_CARTESIAN &plane_y, int shift_ind,
+                     const PM_CARTESIAN &end_cart, const CANON_POSITION &endpt, int rotation);
+
+// An arc through the kinematics is cut the way a straight move is: where
+// its cap changes along it, and where motion would not land on the joints
+// a piece ends on.  Where it passes a pole, the stretch about the pole
+// goes as a chord, for the straight moves' pieces to take through the
+// pole, the chord no further from the arc than G64 Q, or a millionth of
+// a millimetre.  Pieces of one turn or less only.
+struct KinsArcWhole {
+    PmCircle circle;            // in canon's units
+    CANON_POSITION from, to;
+    PM_CARTESIAN center, normal, plane_x, plane_y;
+    int shift_ind, rotation;
+};
+
+static int kins_arc_pieces_left;
+
+static CANON_POSITION kins_arc_at(const KinsArcWhole &w, double f)
+{
+    PmCartesian p;
+    CANON_POSITION at = kins_between(w.from, w.to, f);
+
+    if (f >= 1.0) { return w.to; }
+    pmCirclePoint(&w.circle, f * w.circle.angle, &p);
+    at.x = p.x;
+    at.y = p.y;
+    at.z = p.z;
+    return at;
+}
+
+// the arc from canon.endPoint to f, with its centre in the plane of its
+// end, the way ARC_FEED puts the centre of the whole arc
+static bool kins_arc_piece_at(const KinsArcWhole &w, double f, motion_planning::SegmentArc *arc, PM_CARTESIAN *center)
+{
+    const CANON_POSITION to = kins_arc_at(w, f);
+    const PM_CARTESIAN end(to.x, to.y, to.z);
+    PmCartesian s = { canon.endPoint.x, canon.endPoint.y, canon.endPoint.z };
+    PmCartesian e = { to.x, to.y, to.z };
+    PmCartesian c, n = { w.normal.x, w.normal.y, w.normal.z };
+
+    *center = w.center + w.normal * dot(end - w.center, w.normal);
+    c = (PmCartesian){ center->x, center->y, center->z };
+    arc->ends.start = to_ext_pose(canon.endPoint);
+    arc->ends.end = to_ext_pose(to);
+    arc->scale = TO_EXT_LEN(1.0);
+    arc->line = false;
+    return pmCircleInit(&arc->circle, &s, &e, &c, &n, w.rotation > 0 ? 0 : -1) == 0;
+}
+
+// the cap of the piece from canon.endPoint to f, read and not said; the
+// joints canon holds are left at the start, and the ones the piece ends
+// on are handed out
+static bool kins_arc_plan(const KinsArcWhole &w, double f, motion_planning::SegmentArc *arc,
+                          motion_planning::SegmentCap *cap, double *ends)
+{
+    KinematicsUserContext *ctx = kins_here();
+    PM_CARTESIAN center;
+    KinsTravel travel;
+    double held[EMCMOT_MAX_JOINTS], vel, acc, length, helix;
+
+    if (!ctx || !kins_arc_piece_at(w, f, arc, &center)) { return false; }
+    pmCartMag(&arc->circle.rHelix, &helix);
+    length = TO_EXT_LEN(hypot(arc->circle.angle * arc->circle.radius, helix));
+    if (!(length > 0.0)) { return false; }
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) { held[j] = kins.joints[j]; }
+    kins.cutting = true;
+    kins_cap(ctx, &arc->ends.start, &arc->ends.end, length,
+             kins_samples(&arc->ends.start, &arc->ends.end, fabs(arc->circle.angle) * 180.0 / M_PI),
+             motion_planning::segmentArcPose, arc, &vel, &acc, &travel, cap);
+    kins.cutting = false;
+    for (int j = 0; j < EMCMOT_MAX_JOINTS; j++) {
+        ends[j] = kins.joints[j];
+        kins.joints[j] = held[j];
+    }
+    return true;
+}
+
+static void kins_arc_send(int line_number, const KinsArcWhole &w, double f)
+{
+    const CANON_POSITION to = kins_arc_at(w, f);
+    const PM_CARTESIAN end(to.x, to.y, to.z);
+    const PM_CARTESIAN center = w.center + w.normal * dot(end - w.center, w.normal);
+
+    arc_send(line_number, center, w.normal, w.plane_x, w.plane_y, w.shift_ind, end, to,
+             w.rotation > 0 ? 1 : -1);
+}
+
+// a piece from f0 to f, cut again in two while motion would not find the
+// joints it ends on
+static void kins_arc_piece(int line_number, const KinsArcWhole &w, double f0, double f, int depth = 0)
+{
+    motion_planning::SegmentCap cap;
+    motion_planning::SegmentArc arc;
+    double ends[EMCMOT_MAX_JOINTS];
+
+    if (depth < 3 && kins_arc_plan(w, f, &arc, &cap, ends) && !cap.jump && !cap.unanswered
+        && !kins_lands(kins_arc_at(w, f), ends)) {
+        kins_arc_piece(line_number, w, f0, 0.5 * (f0 + f), depth + 1);
+        kins_arc_piece(line_number, w, 0.5 * (f0 + f), f, depth + 1);
+        return;
+    }
+    kins_arc_send(line_number, w, f);
+}
+
+// how far either side of a point of the arc, as a share of it, a chord
+// keeps within the tolerance of it
+static double kins_arc_chord(const KinsArcWhole &w)
+{
+    double tol = canon.motionMode == CANON_CONTINUOUS ? canon.naivecamTolerance : 0.0;
+    const double r = w.circle.radius + fabs(w.circle.spiral);
+
+    tol = fmax(tol, 1e-6);
+    if (!(fabs(w.circle.angle) > 0.0)) { return 1.0; }
+    return (tol >= r ? M_PI : acos(1.0 - tol / r)) / fabs(w.circle.angle);
+}
+
+static void kins_arc_cut(int line_number, const KinsArcWhole &w, double f0, double f1, int depth)
+{
+    motion_planning::SegmentCap cap;
+    motion_planning::SegmentArc arc;
+    double ends[EMCMOT_MAX_JOINTS], at = -1.0;
+    const double hair = 1e-6;
+
+    if (depth >= KINS_PIECE_DEPTH || kins_arc_pieces_left <= 0 || refusal.pending
+        || !kins_arc_plan(w, f1, &arc, &cap, ends)) {
+        kins_arc_send(line_number, w, f1);
+        return;
+    }
+    kins_arc_pieces_left--;
+    // where along the piece the tool passes a pole, if it does
+    if (cap.jump) {
+        at = cap.jump_at;
+    } else if (cap.warp) {
+        at = cap.warp_at;
+    } else {
+        double near_at, near_by;
+        if (kins_pole_near_path(arc.ends.start, arc.ends.end, motion_planning::segmentArcPose, &arc,
+                                fmax(KINS_NEAR_POLE, khal.pole_limit), &near_at, &near_by)
+            && (near_by < KINS_NEAR_POLE || near_by <= khal.pole_limit)) {
+            at = near_at;
+        }
+    }
+    if (at >= 0.0) {
+        const double fp = f0 + at * (f1 - f0), h = kins_arc_chord(w);
+        const double a = fmax(f0, fp - h), b = fmin(f1, fp + h);
+        if (a > f0 + hair) { kins_arc_cut(line_number, w, f0, a, depth + 1); }
+        kins_straight_pieces(feed_piece, true, line_number, _tag, kins_arc_at(w, b < f1 - hair ? b : f1), 0);
+        if (b < f1 - hair) { kins_arc_cut(line_number, w, b, f1, depth + 1); }
+        return;
+    }
+    if (cap.cuts) {
+        double from = f0;
+        for (int i = 0; i < cap.cuts; i++) {
+            const double f = f0 + cap.cut_at[i] * (f1 - f0);
+            kins_arc_piece(line_number, w, from, f);
+            from = f;
+        }
+        kins_arc_piece(line_number, w, from, f1);
+        return;
+    }
+    kins_arc_piece(line_number, w, f0, f1);
+}
+
+static void kins_arc_pieces(int line_number, const PM_CARTESIAN &center, const PM_CARTESIAN &normal,
+                            const PM_CARTESIAN &plane_x, const PM_CARTESIAN &plane_y, int shift_ind,
+                            const PM_CARTESIAN &end, const CANON_POSITION &endpt, int rotation)
+{
+    KinsArcWhole w;
+    PmCartesian s = { canon.endPoint.x, canon.endPoint.y, canon.endPoint.z };
+    PmCartesian e = { end.x, end.y, end.z }, c = { center.x, center.y, center.z };
+    PmCartesian n = { normal.x, normal.y, normal.z };
+
+    if (abs(rotation) != 1 || canon.feed_mode || canon.spindle[canon.spindle_num].synched
+        || !kins_here() || pmCircleInit(&w.circle, &s, &e, &c, &n, rotation > 0 ? 0 : -1) != 0) {
+        arc_send(line_number, center, normal, plane_x, plane_y, shift_ind, end, endpt, rotation);
+        return;
+    }
+    w.from = canon.endPoint;
+    w.to = endpt;
+    w.center = center;
+    w.normal = normal;
+    w.plane_x = plane_x;
+    w.plane_y = plane_y;
+    w.shift_ind = shift_ind;
+    w.rotation = rotation;
+    kins_arc_pieces_left = KINS_PIECES;
+    kins_arc_cut(line_number, w, 0.0, 1.0, 0);
+}
+
 void ARC_FEED(int line_number, 
 				double first_end, double second_end,
 				double first_axis, double second_axis, int rotation,
@@ -2957,15 +3962,13 @@ void ARC_FEED(int line_number,
 				double u, double v, double w)
 {
 
-	auto circularMoveMsg = std::make_unique<EMC_TRAJ_CIRCULAR_MOVE>();
-	auto linearMoveMsg = std::make_unique<EMC_TRAJ_LINEAR_MOVE>();
 
 	canon_debug("line = %d\n", line_number);
 	canon_debug("first_end = %f, second_end = %f\n", first_end,second_end);
 
     // the naive cam detector works on the world XY projection of the arc,
     // which a tilted work plane takes out of the XY plane
-    if( canon.activePlane == CANON_PLANE::XY && canon.motionMode == CANON_CONTINUOUS && !canon.g68Active) {
+    if( canon.activePlane == CANON_PLANE::XY && canon.motionMode == CANON_CONTINUOUS && !canon.g68Active && !g5x_tilted()) {
 		double mx, my;
 		double lx, ly, lz;
 		double unused = 0;
@@ -2998,8 +4001,6 @@ void ARC_FEED(int line_number,
 			}
 		}
 
-    linearMoveMsg->feed_mode = canon.feed_mode;
-    circularMoveMsg->feed_mode = canon.feed_mode;
     flush_segments();
 
     // Start by defining 3D points for the motion end and center.
@@ -3102,7 +4103,21 @@ void ARC_FEED(int line_number,
             normal_cart.x,
             normal_cart.y,
             normal_cart.z);
-    // Note that the "start" point is already rotated and offset
+    kins_arc_pieces(line_number, center_cart, normal_cart, plane_x, plane_y, shift_ind,
+                    end_cart, endpt, rotation);
+}
+
+// one arc, or a piece of one, from canon.endPoint to endpt: its rates, the
+// kinematics' cap on them, and the move to motion
+static void arc_send(int line_number, const PM_CARTESIAN &center_cart, const PM_CARTESIAN &normal_cart,
+                     const PM_CARTESIAN &plane_x, const PM_CARTESIAN &plane_y, int shift_ind,
+                     const PM_CARTESIAN &end_cart, const CANON_POSITION &endpt, int rotation)
+{
+    auto circularMoveMsg = std::make_unique<EMC_TRAJ_CIRCULAR_MOVE>();
+    auto linearMoveMsg = std::make_unique<EMC_TRAJ_LINEAR_MOVE>();
+
+    linearMoveMsg->feed_mode = canon.feed_mode;
+    circularMoveMsg->feed_mode = canon.feed_mode;
 
     // Define displacement vectors from center to end and center to start (3D)
     PM_CARTESIAN end_rel = end_cart - center_cart;
@@ -3199,7 +4214,7 @@ void ARC_FEED(int line_number,
     double j2 = FROM_EXT_LEN(emcAxisGetMaxJerk(axis2));
     double j_min = MIN(j1, j2);
 
-    if((canon.xy_rotation && canon.activePlane != CANON_PLANE::XY) || canon.g68Active) {
+    if((canon.xy_rotation && canon.activePlane != CANON_PLANE::XY) || canon.g68Active || g5x_tilted()) {
         // also consider the third plane's constraint, which may get
         // involved since we're rotated.
 
@@ -3280,6 +4295,7 @@ void ARC_FEED(int line_number,
             a_max = std::min(a_max, FROM_EXT_LEN(kacc));
         }
     }
+    if (kins_dropped(line_number)) { return; }
 
     // Limit velocity by maximum
     double vel = std::min(canon.linearFeedRate, v_max);
@@ -3584,6 +4600,7 @@ void CHANGE_TOOL()
         double jerk = getStraightJerk(x, y, z, a, b, c, u, v, w);
         vel = veldata.vel;
         acc = accdata.acc;
+        if (kins_dropped(_tag.fields[GM_FIELD_LINE_NUMBER])) { return; }
 
         auto linearMoveMsg = std::make_unique<EMC_TRAJ_LINEAR_MOVE>();
         linearMoveMsg->feed_mode = canon.feed_mode;
@@ -3958,9 +4975,13 @@ void INIT_CANON()
     double units;
 
     chained_points.clear();
+    refusal.pending = false;
 
     // initialize locals to original values
     canon.xy_rotation = 0.0;
+    canon.yz_rotation = 0.0;
+    canon.zx_rotation = 0.0;
+    for (int i = 0; i < 9; i++) { canon.g5xRotation[i] = (i % 4 == 0) ? 1.0 : 0.0; }
     canon.g68Offset[0] = canon.g68Offset[1] = canon.g68Offset[2] = 0.0;
     for (int i = 0; i < 9; i++) { canon.g68Rotation[i] = (i % 4 == 0) ? 1.0 : 0.0; }
     canon.g68Active = 0;
@@ -4321,11 +5342,22 @@ int GET_EXTERNAL_G68_FRAME(double origin[3], double rotation[9])
     if (fabs(g5x.tran.x - sg5x.tran.x) > 1e-9 || fabs(g5x.tran.y - sg5x.tran.y) > 1e-9
         || fabs(g5x.tran.z - sg5x.tran.z) > 1e-9 || fabs(g92.tran.x - sg92.tran.x) > 1e-9
         || fabs(g92.tran.y - sg92.tran.y) > 1e-9 || fabs(g92.tran.z - sg92.tran.z) > 1e-9
-        || fabs(canon.xy_rotation - emcStatus->task.rotation_xy) > 1e-9) return 0;
+        || fabs(canon.xy_rotation - emcStatus->task.rotation_xy) > 1e-9
+        || fabs(canon.yz_rotation - emcStatus->task.rotation_yz) > 1e-9
+        || fabs(canon.zx_rotation - emcStatus->task.rotation_zx) > 1e-9) return 0;
     origin[0] = TO_PROG_LEN(FROM_EXT_LEN(emcStatus->task.g68_offset.tran.x));
     origin[1] = TO_PROG_LEN(FROM_EXT_LEN(emcStatus->task.g68_offset.tran.y));
     origin[2] = TO_PROG_LEN(FROM_EXT_LEN(emcStatus->task.g68_offset.tran.z));
     for (int i = 0; i < 9; i++) { rotation[i] = emcStatus->task.g68_rotation[i]; }
+    return 1;
+}
+
+int GET_EXTERNAL_G68_KINS_FRAME(double shift[3], double rotation[9])
+{
+    shift[0] = emcStatus->task.g68_kins_offset.tran.x;
+    shift[1] = emcStatus->task.g68_kins_offset.tran.y;
+    shift[2] = emcStatus->task.g68_kins_offset.tran.z;
+    for (int i = 0; i < 9; i++) { rotation[i] = emcStatus->task.g68_kins_rotation[i]; }
     return 1;
 }
 

@@ -74,6 +74,7 @@ void SET_G92_OFFSET(double x, double y, double z,
                     double a, double b, double c,
                     double u, double v, double w) {}
 void SET_XY_ROTATION(double t) {}
+void SET_YZ_ZX_ROTATION(double yz, double zx) {}
 void CANON_UPDATE_END_POINT(double x, double y, double z,
                             double a, double b, double c,
                             double u, double v, double w) {}
@@ -254,7 +255,10 @@ void *GET_EXTERNAL_KINEMATICS(const struct KinematicsUserOps **ops, const char *
 }
 int GET_EXTERNAL_HAL_VALUE(const char *name, double *value) { return -ENOENT; }
 int GET_EXTERNAL_G68_FRAME(double origin[3], double rotation[9]) { return -1; }
-void SET_G68_FRAME(double x, double y, double z, const double rotation[9], int active) {}
+void SET_G68_FRAME(double x, double y, double z, const double rotation[9], int active,
+                   const double defined_origin[3], const double defined_rotation[9],
+                   const double kins_shift[3], const double kins_rotation[9]) {}
+int GET_EXTERNAL_G68_KINS_FRAME(double shift[3], double rotation[9]) { return -1; }
 void HOME_CYCLE(void) {}
 void HOME_CYCLE_JOINT(int joint) {}
 void JOINT_TRAVERSE(int lineno, const double *joints, int have_joints,
@@ -263,6 +267,9 @@ void JOINT_TRAVERSE(int lineno, const double *joints, int have_joints,
 void JOINT_FEED(int lineno, const double *joints, int have_joints,
                 double x, double y, double z, double a, double b, double c,
                 double u, double v, double w, double seconds) {}
+void KINS_TYPE_TRAVERSE(int lineno, int ktype, const EmcPose &start, const EmcPose &end,
+                        const double *joints, double x, double y, double z,
+                        double a, double b, double c, double u, double v, double w) {}
 void LOCK_SPEED_OVERRIDE(int spindle) {}
 void SELECT_KINS_TYPE(int switchkins_type) {}
 #pragma GCC diagnostic pop
