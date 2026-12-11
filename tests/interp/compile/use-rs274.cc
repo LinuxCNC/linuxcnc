@@ -87,7 +87,7 @@ void STRAIGHT_TRAVERSE(int lineno,
 void SET_FEED_RATE(double rate) {}
 void SET_FEED_REFERENCE(CANON_FEED_REFERENCE reference) {}
 void SET_FEED_MODE(int spindle, int mode) {}
-void SET_MOTION_CONTROL_MODE(CANON_MOTION_MODE mode, double tolerance, int planner_type, double scurve_peak_scale) {}
+void SET_MOTION_CONTROL_MODE(CANON_MOTION_MODE mode, double tolerance, int planner_type, double scurve_peak_scale, double angular_tolerance) {}
 void SET_NAIVECAM_TOLERANCE(double tolerance) {}
 void SET_CUTTER_RADIUS_COMPENSATION(double radius) {}
 void START_CUTTER_RADIUS_COMPENSATION(int direction) {}
