@@ -119,7 +119,7 @@ STATIC double estimateParabolicBlendPerformance(
         TC_STRUCT const *tc,
         TC_STRUCT const *nexttc);
 
-STATIC int tpCheckEndCondition(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_STRUCT const * const nexttc, int in_overlap);
+STATIC int tpCheckEndCondition(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_STRUCT const * const nexttc, int in_overlap, int scurve);
 
 STATIC int tpUpdateCycle(TP_STRUCT * const tp,
         TC_STRUCT * const tc, TC_STRUCT const * const nexttc, int* mode, int in_overlap);
@@ -4173,8 +4173,14 @@ STATIC int tpUpdateCycle(TP_STRUCT * const tp,
 
     }
 
+    /* A cycle can run trapezoidal under the S-curve planner (Ruckig
+     * failed, no jerk limit, position sync): its jerk is the step in
+     * acceleration over the cycle time, and over the part cycle after a
+     * split that is no motion to extrapolate the end from. */
+    int scurve = planner_type == 1 && *mode != TP_SCURVE_ACCEL_ERROR;
+
     //Check if we're near the end of the cycle and set appropriate changes
-    tpCheckEndCondition(tp, tc, nexttc, in_overlap);
+    tpCheckEndCondition(tp, tc, nexttc, in_overlap, scurve);
 
     EmcPose displacement;
 
@@ -4319,10 +4325,11 @@ STATIC int tpCheckEndConditionSCurve(TP_STRUCT const * const tp, TC_STRUCT * con
     return TP_ERR_OK;
 }
 
-STATIC int tpCheckEndCondition(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_STRUCT const * const nexttc, int in_overlap) {
+STATIC int tpCheckEndCondition(TP_STRUCT const * const tp, TC_STRUCT * const tc, TC_STRUCT const * const nexttc, int in_overlap, int scurve) {
 
     //Assume no split time unless we find otherwise
     tc->cycle_time = tp->cycleTime;
+    tc->split_scurve = scurve;
     //Initial guess at dt for next round
     double dx = tcGetDistanceToGo(tc, tp->reverse_run);
     tc_debug_print("tpCheckEndCondition: dx = %e\n",dx);
@@ -4347,7 +4354,7 @@ STATIC int tpCheckEndCondition(TP_STRUCT const * const tp, TC_STRUCT * const tc,
     }
 
 
-    if (GET_TRAJ_PLANNER_TYPE() == 1) {
+    if (scurve) {
         return tpCheckEndConditionSCurve(tp, tc, dx);
     }
 
@@ -4474,14 +4481,20 @@ STATIC int tpHandleSplitCycle(TP_STRUCT * const tp, TC_STRUCT * const tc,
             // tpCheckEndConditionSCurve found there and the acceleration the
             // current jerk has brought it to. (Taking the state at the start
             // of the cycle loses the speed change of the split time, a one
-            // cycle step in the acceleration.)
+            // cycle step in the acceleration.) A trapezoidal cycle found
+            // the split without that motion: take its state as it is.
             if (GET_TRAJ_PLANNER_TYPE() == 1) {
-                nexttc->currentvel = tc->term_vel;
                 // Inherit acceleration, but limit to nexttc's allowed range
                 // Important for line-to-arc transitions where arc has lower tangential accel
                 double maxacc_next = tcGetTangentialMaxAccel(nexttc);
-                nexttc->currentacc = saturate(tc->currentacc + tc->currentjerk * tc->cycle_time,
-                                              maxacc_next);
+                if (tc->split_scurve) {
+                    nexttc->currentvel = tc->term_vel;
+                    nexttc->currentacc = saturate(tc->currentacc + tc->currentjerk * tc->cycle_time,
+                                                  maxacc_next);
+                } else {
+                    nexttc->currentvel = tc->currentvel;
+                    nexttc->currentacc = saturate(tc->currentacc, maxacc_next);
+                }
                 nexttc->currentjerk = tc->currentjerk;
                 tp_debug_print("Doing tangent split (S-curve): vel=%f, acc=%f (limited by %f), jerk=%f\n",
                               nexttc->currentvel, nexttc->currentacc, maxacc_next, nexttc->currentjerk);
