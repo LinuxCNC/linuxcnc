@@ -1,0 +1,19 @@
+Sim of a 4 axis mill with a tilting head: a cross table (X, Y), a head
+on a fixed column (Z) and a spindle that tilts about an axis parallel to
+Y (B). There is no rotary table, so no C axis is needed.
+
+Kinematics: xyzbh-kins, switchable (see kins(9)):
+  M428  type 0, tool center point: the tool tip stays put while B tilts
+  M429  type 1, identity: joints follow the axes
+  M430  type 2, userkins
+
+The pivot length (spindle nose to the B pivot axis) is set by the vismach
+model and connected to xyzbh-kins.pivot-length in xyzbh-gui.hal; the tool
+length comes from motion (G43), the model gets it from
+motion.tooloffset.z.
+
+xyzbh-kins.b-direction = 1 (default) tilts the tip towards +X for a
+positive B, the same sense as 5axiskins; -1 reverses it. The model takes
+the same value as an argument: 'loadusr -W ./xyzbh-gui.py b_direction=-1'.
+
+Demo program: xyzbh-demo.ngc

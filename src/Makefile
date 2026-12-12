@@ -1185,6 +1185,14 @@ xyzbc-trt-kins-objs += emc/kinematics/switchkins_main.o
 xyzbc-trt-kins-objs += emc/kinematics/switchkins_setup.o
 xyzbc-trt-kins-objs += $(USERKFUNCS)
 
+obj-m += xyzbh-kins.o
+xyzbh-kins-objs := emc/kinematics/xyzbh-kins.o
+xyzbh-kins-objs += emc/kinematics/kins_util.o
+xyzbh-kins-objs += emc/kinematics/switchkins.o
+xyzbh-kins-objs += emc/kinematics/switchkins_main.o
+xyzbh-kins-objs += emc/kinematics/switchkins_setup.o
+xyzbh-kins-objs += $(USERKFUNCS)
+
 obj-m += scarakins.o
 scarakins-objs := emc/kinematics/scarakins.o
 scarakins-objs += libposemath/_posemath.o
@@ -1448,6 +1456,7 @@ endif
 ../rtlib/genserkins$(MODULE_EXT):     $(addprefix objects/rt,$(genserkins-objs))
 ../rtlib/xyzac-trt-kins$(MODULE_EXT): $(addprefix objects/rt,$(xyzac-trt-kins-objs))
 ../rtlib/xyzbc-trt-kins$(MODULE_EXT): $(addprefix objects/rt,$(xyzbc-trt-kins-objs))
+../rtlib/xyzbh-kins$(MODULE_EXT):     $(addprefix objects/rt,$(xyzbh-kins-objs))
 ../rtlib/scarakins$(MODULE_EXT):      $(addprefix objects/rt,$(scarakins-objs))
 ../rtlib/pumakins$(MODULE_EXT):       $(addprefix objects/rt,$(pumakins-objs))
 ../rtlib/three21kins$(MODULE_EXT):     $(addprefix objects/rt,$(three21kins-objs))

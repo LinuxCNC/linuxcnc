@@ -66,6 +66,15 @@ run "maxkins" "setp maxkins.pivot-length 100
 setp maxkins.conventional-directions 1" \
     "joints=9 r1=4 r2=5 quill=8"
 
+# a head that tilts about y and no table rotary, in both senses of b
+run "xyzbh-kins" "setp xyzbh-kins.pivot-length 120
+setp xyzbh-kins.tool-length 30" \
+    "joints=4 carries_tool=1 r1=3"
+run "xyzbh-kins" "setp xyzbh-kins.pivot-length 120
+setp xyzbh-kins.tool-length 30
+setp xyzbh-kins.b-direction -1" \
+    "joints=4 carries_tool=1 r1=3"
+
 run "5axiskins coordinates=XYZBCW" "setp 5axiskins.pivot-length 250" \
     "joints=6 carries_tool=1 r1=3 r2=4 spin=4 quill=5"
 
