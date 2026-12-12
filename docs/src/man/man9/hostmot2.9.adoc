@@ -1389,14 +1389,18 @@ and may dump the internal state of the hostmot2 driver to the syslog.
  The bottom 16 bits of this is used as the address to read from.
  .read_data (uint, out)::
  Each time the hm2_read() function is called, this pin is updated with the value at .read_address.
+ It takes one thread cycle for the data to become available.
  .write_address (uint, in)::
  The bottom 16 bits of this is used as the address to write to.
  .write_data (uint, in)::
  This is the value to write to .write_address.
- .write_strobe (bool, in)::
+ .write_strobe (bool, io)::
  Each time the hm2_write() function is called, this pin is examined. If
  it is True, then value in .write_data is written to the address in
  .write_address, and .write_strobe is set back to False.
+ .write_queued (bool, in)::
+ Submit a queued write command if the driver supports it when set to True.
+ The default is False, using immediate writes.
 
  .dump_state (bool, io):: This pin is normally False.  If it gets set to True,
  the hostmot2 driver will write its representation of the board's internal state to the syslog,
