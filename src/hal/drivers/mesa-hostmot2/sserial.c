@@ -2185,7 +2185,13 @@ void hm2_sserial_force_write(hostmot2_t *hm2){
 void hm2_sserial_cleanup(hostmot2_t *hm2){
     int i,r;
     rtapi_u32 buff;
-    for (i = 1 ; i < hm2->sserial.num_instances; i++){
+    // parse_md's error path gets here when the instance array's allocation failed
+    if (hm2->sserial.instance == NULL) return;
+    // from instance 0: it was skipped, its remotes never stopped or freed
+    for (i = 0 ; i < hm2->sserial.num_instances; i++){
+        // on the parse_md error path num_instances isn't revised down yet:
+        // an instance never set up has no command register
+        if (hm2->sserial.instance[i].command_reg_addr == 0) continue;
         //Shut down the sserial devices rather than leave that to the watchdog.
         buff = 0x800;
         hm2->llio->write(hm2->llio,
