@@ -1460,8 +1460,7 @@ fail1:
                  case 1:
                     ret = hm2_sserial_wait(hm2, inst, period);
                     if (ret > 0) break;
-                    // FIXME: Assigns 100 to state3 and then unconditionally assigns 2
-                    if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
+                    if (ret < 0) { hal_set_ui32(inst->state3, 100); break; } // quit and tidy up
                     hal_set_ui32(inst->state3, 2);
                     inst->timer = 20000000;
                     *inst->command_reg_write = 0xF00 | (1 << r->index); // channel in setup mode
@@ -1469,8 +1468,7 @@ fail1:
                 case 2: // Unlock Nonvol access
                     ret = hm2_sserial_wait(hm2, inst, period);
                     if (ret > 0) break;
-                    // FIXME: Assigns 100 to state3 and then 3 or 4 inside the if/else.
-                    if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
+                    if (ret < 0) { hal_set_ui32(inst->state3, 100); break; } // quit and tidy up
                     if (   p->type == LBP_NONVOL_FLOAT
                         || p->type == LBP_NONVOL_UNSIGNED
                         || p->type == LBP_NONVOL_SIGNED){
@@ -1488,8 +1486,7 @@ fail1:
                 case 3: // wait for doit clear
                     ret = hm2_sserial_wait(hm2, inst, period);
                     if (ret > 0) break;
-                    // FIXME: Assigns 100 to state3 and then unconditionally assigns 4
-                    if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
+                    if (ret < 0) { hal_set_ui32(inst->state3, 100); break; } // quit and tidy up
                     // NV access now enabled.
                     HM2_DBG("NV Access unlocked: param %s\n", g->NameString);
                     hal_set_ui32(inst->state3, 4);
@@ -1541,8 +1538,7 @@ fail1:
                 case 5: // wait for doit clear
                     ret = hm2_sserial_wait(hm2, inst, period);
                     if (ret > 0) break;
-                    // FIXME: Assigns 100 to state3 and then 7 or 8 inside the if/else.
-                    if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
+                    if (ret < 0) { hal_set_ui32(inst->state3, 100); break; } // quit and tidy up
 
                     // success? Set the written = param
                     switch (p->type){
@@ -1579,8 +1575,7 @@ fail1:
                 case 7: // wait for doit clear
                     ret = hm2_sserial_wait(hm2, inst, period);
                     if (ret > 0) break;
-                    // FIXME: Assigns 100 to state3 and then unconditionally assigns 8
-                    if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
+                    if (ret < 0) { hal_set_ui32(inst->state3, 100); break; } // quit and tidy up
                     // NV access now cleared
                     HM2_DBG("NV Access Cleared: param %s\n", g->NameString);
                     hal_set_ui32(inst->state3, 8);
@@ -1593,8 +1588,7 @@ fail1:
                 case 9: //wait for final stop-all
                     ret = hm2_sserial_wait(hm2, inst, period);
                     if (ret > 0) break;
-                    // FIXME: Assigns 100 to state3 and then unconditionally assigns 0
-                    if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
+                    if (ret < 0) { hal_set_ui32(inst->state3, 100); break; } // quit and tidy up
                     // NV access now cleared
                     HM2_DBG("Board out of setup mode: param %s\n", g->NameString);
                     hal_set_ui32(inst->state3, 0);
