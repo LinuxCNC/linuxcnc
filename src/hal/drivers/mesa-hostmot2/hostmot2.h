@@ -1606,10 +1606,14 @@ typedef struct {
             hal_uint_t write_address;
             hal_uint_t write_data;
             hal_bool_t write_strobe;
+            hal_bool_t write_queued;
 
             hal_bool_t dump_state;
         } pin;
     } hal;
+
+    rtapi_u32 valread;   // The value buffer written into during resolving the read
+    rtapi_u32 valwrite;  // The value buffer used by the write
 } hm2_raw_t;
 
 
