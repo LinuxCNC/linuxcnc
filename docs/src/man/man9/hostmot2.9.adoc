@@ -323,7 +323,9 @@ following pins and parameters:
 *Pins:*
 
  .count (sint, out)::
- Number of encoder counts since the previous reset. 32-bit truncation of the 64-bit internal counter; position is computed from the full-width internal value so it does not wrap.
+ Number of encoder counts since the previous reset.
+ This is the full view of the 64-bit internal counter value.
+ The position is computed from this value.
  .position (real, out)::
  Encoder position in position units (count / scale).
  .position-interpolated (real, out)::
@@ -354,9 +356,11 @@ following pins and parameters:
  If set to True, the rising edge of the probe input pin triggers the latch event (if probe-enable is True).
  If set to False, the falling edge triggers. (only present if supported by firmware)
  .rawcounts (sint, out)::
- Total number of encoder counts since the start, not adjusted for index or reset. Truncated view of the internal 64-bit counter.
+ Total number of encoder counts since the start, not adjusted for index or reset.
+ This is the full view of the internal 64-bit counter value.
  .count-latched (sint, out)::
- Encoder count at latch event (index or probe). Truncated view of the internal 64-bit latched count.
+ Encoder count at latch event (index or probe).
+ This is the full view of the internal 64-bit latched count value.
  .input-a, .input-b, .input-index (bool, out)::
  Real time filtered values of A,B,Index encoder signals
  .quad-error-enable (bool, in)::
