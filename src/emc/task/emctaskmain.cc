@@ -59,6 +59,7 @@
 #include <ctype.h>		// isspace()
 #include <libintl.h>
 #include <locale.h>
+#include <deque>
 #include "motion/usrmotintf.h"
 #include <rtapi_string.h>	// rtapi_strlcpy()
 #include "tooldata/tooldata.hh"
@@ -84,6 +85,7 @@ fpu_control_t __fpu_control = _FPU_IEEE & ~(_FPU_MASK_IM | _FPU_MASK_ZM | _FPU_M
 #include "timeutil.hh"
 #include "task.hh"		// emcTaskCommand etc
 #include "taskclass.hh"
+#include "taskhal.hh"
 #include "motion/motion.h"             // EMCMOT_ORIENT_*
 #include "ini/inihal.hh"
 
@@ -133,6 +135,19 @@ static int emcTaskIssueCommand(NMLmsg * cmd);
 
 // pending command to be sent out by emcTaskExecute()
 std::unique_ptr<NMLmsg> emcTaskCommand;
+
+// commands generated inside Task (not received over NML), handed to
+// emcTaskPlan() one per cycle on cycles without a new NML command
+static std::deque<std::unique_ptr<NMLmsg>> internal_command_queue;
+
+int emcTaskQueueInternalCommand(std::unique_ptr<NMLmsg> &&cmd)
+{
+    if (!cmd) {
+	return -1;
+    }
+    internal_command_queue.push_back(std::move(cmd));
+    return 0;
+}
 
 // signal handling code to stop main loop
 volatile int done;
@@ -858,6 +873,72 @@ static void queueToolCommand(NMLmsg *cmd)
     emcTaskQueueTaskPlanSynchCmd();
 }
 
+// The coolant as it was when a program or MDI paused: resume puts it back,
+// as motion does with the spindles (pause_restore_spindles()).
+static bool pauseCoolantSaved = false;
+static int pauseMist = 0;
+static int pauseFlood = 0;
+
+static void pauseSaveCoolant()
+{
+    if (!emcStatus->task.task_paused) {
+        // what is left of a pause that an abort ended
+        pauseCoolantSaved = false;
+    }
+    if (pauseCoolantSaved) {
+        return;
+    }
+    pauseMist = emcStatus->io.coolant.mist;
+    pauseFlood = emcStatus->io.coolant.flood;
+    pauseCoolantSaved = true;
+}
+
+static void pauseRestoreCoolant(bool resuming)
+{
+    if (!emcStatus->task.task_paused) {
+        pauseCoolantSaved = false;
+    }
+    if (!pauseCoolantSaved) {
+        return;
+    }
+    if (emcStatus->io.coolant.mist != pauseMist) {
+        pauseMist ? emcCoolantMistOn() : emcCoolantMistOff();
+    }
+    if (emcStatus->io.coolant.flood != pauseFlood) {
+        pauseFlood ? emcCoolantFloodOn() : emcCoolantFloodOff();
+    }
+    // a step pauses again, with the same coolant to come back to
+    pauseCoolantSaved = !resuming;
+}
+
+// A jog while a program or MDI is paused moves the axes off the paused
+// position, and resuming brings them back first (motion, axis_pause_*()).
+// Only axes jog, and only once the pause has stopped the motion.
+static int pausedJog(NMLmsg *cmd)
+{
+    int jjogmode = 0;
+
+    switch (cmd->_type) {
+    case EMC_JOG_STOP_TYPE:
+        return emcTaskIssueCommand(cmd);
+    case EMC_JOG_CONT_TYPE:
+        jjogmode = static_cast<EMC_JOG_CONT *>(cmd)->jjogmode;
+        break;
+    case EMC_JOG_INCR_TYPE:
+        jjogmode = static_cast<EMC_JOG_INCR *>(cmd)->jjogmode;
+        break;
+    }
+    if (jjogmode) {
+        emcOperatorError(_("Can't jog a joint while paused, jog an axis"));
+        return -1;
+    }
+    if (!emcStatus->motion.pause_jog_ok) {
+        emcOperatorError(_("Can't jog until the paused motion has stopped"));
+        return -1;
+    }
+    return emcTaskIssueCommand(cmd);
+}
+
 // What the planner does itself with a command in this situation, instead
 // of passing it through or refusing it. False if there is nothing special.
 static bool planSpecial(NMLmsg *cmd, const Situation &s, int &retval)
@@ -920,6 +1001,16 @@ static bool planSpecial(NMLmsg *cmd, const Situation &s, int &retval)
         }
         return false;
 
+    case EMC_JOG_CONT_TYPE:
+    case EMC_JOG_INCR_TYPE:
+    case EMC_JOG_STOP_TYPE:
+        if (s.autoPaused
+            || (s.mdi && emcStatus->task.interpState == EMC_TASK_INTERP::PAUSED)) {
+            retval = pausedJog(cmd);
+            return true;
+        }
+        return false;
+
     case EMC_TASK_PLAN_RUN_TYPE:
         if (!s.manual) {
             return false;
@@ -958,6 +1049,7 @@ static bool planSpecial(NMLmsg *cmd, const Situation &s, int &retval)
             emcStatus->motion.traj.single_stepping = 1;
             stepping = 1;
             steppingWait = 0;
+            pauseRestoreCoolant(false);
             if (emcStatus->motion.traj.paused &&
                 emcStatus->motion.traj.queue > 0) {
                 // there are pending motions paused; step them
@@ -1786,6 +1878,7 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 	break;
 
     case EMC_TASK_PLAN_PAUSE_TYPE:
+	pauseSaveCoolant();
 	emcTrajPause();
 	if (emcStatus->task.interpState != EMC_TASK_INTERP::PAUSED) {
 	    interpResumeState = emcStatus->task.interpState;
@@ -1797,6 +1890,7 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 
     case EMC_TASK_PLAN_OPTIONAL_STOP_TYPE:
 	if (GET_OPTIONAL_PROGRAM_STOP() == ON) {
+	    pauseSaveCoolant();
 	    emcTrajPause();
 	    if (emcStatus->task.interpState != EMC_TASK_INTERP::PAUSED) {
 		interpResumeState = emcStatus->task.interpState;
@@ -1818,6 +1912,9 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 	break;
 
     case EMC_TASK_PLAN_RESUME_TYPE:
+	// motion puts the spindles back and returns from jogs while paused
+	// before it goes on
+	pauseRestoreCoolant(true);
 	emcTrajResume();
 	emcStatus->task.interpState = interpResumeState;
 	emcStatus->task.task_paused = 0;
@@ -2611,6 +2708,14 @@ constexpr auto RETRY_TIME = 10s;     // wait for subsystems to come up
         return -1;
     }
 
+    // Before ini_hal_init(): the linuxcnc script runs the HAL files as
+    // soon as the inihal component is ready, and they may connect task's
+    // pins.
+    if (emcTaskHalInit(joints)) {
+        log_error("{}: emcTaskHalInit failed\n", __PRETTY_FUNCTION__);
+        return -1;
+    }
+
     if (ini_hal_init(joints)) {
         log_error("{}: ini_hal_init failed\n", __PRETTY_FUNCTION__);
         return -1;
@@ -2690,6 +2795,7 @@ static int emctask_shutdown(void)
 	emcTaskPlanExit();
 	emcMotionHalt();
     }
+    emcTaskHalExit();
     // delete the timer
     if (NULL != timer) {
 	delete timer;
@@ -2906,19 +3012,30 @@ int main(int argc, char *argv[])
             taskExecuteError = 0;
             taskCommandDone = 0;
         }
-        // run control cycle, with the new command if there is one. This is
-        // the test emcTaskPlan() used to make itself: a command whose serial
-        // task has not echoed yet is new. The echo is set at the end of this
-        // cycle, so the planner sees each command once, in the cycle it
-        // arrives, and handles it then: issues it, queues it (MDI queue,
-        // interp_list) or refuses it. One command at most per cycle; nothing
-        // is still being planned when the next one is read.
-        NMLmsg *newCommand = NULL;
+        // run control cycle, with at most one new command: a UI command
+        // over NML takes precedence over a queued internal one. A UI
+        // command whose serial task has not echoed yet is new. The echo is
+        // set at the end of this cycle, so the planner sees each command
+        // once, in the cycle it arrives, and handles it then: issues it,
+        // queues it (MDI queue, interp_list) or refuses it. Nothing is
+        // still being planned when the next one is read.
         if (emcCommand->serial_number != emcStatus->echo_serial_number) {
-            newCommand = emcCommand;
-        }
-        if (0 != emcTaskPlan(newCommand)) {
-            taskPlanError = 1;
+            if (0 != emcTaskPlan(emcCommand)) {
+                taskPlanError = 1;
+            }
+        } else if (!internal_command_queue.empty()) {
+            std::unique_ptr<NMLmsg> cmd = std::move(internal_command_queue.front());
+            internal_command_queue.pop_front();
+            // not reported through taskPlanError: that would flag the last
+            // UI command as failed. emcTaskPlan() reports its own errors.
+            if (0 != emcTaskPlan(cmd.get())) {
+                log_debug(EMC_DEBUG_TASK_ISSUE, "internal command {} failed\n",
+                          emcSymbolLookup(cmd->_type));
+            }
+        } else {
+            if (0 != emcTaskPlan(nullptr)) {
+                taskPlanError = 1;
+            }
         }
         if (0 != emcTaskExecute()) {
             taskExecuteError = 1;
@@ -3053,6 +3170,8 @@ int main(int argc, char *argv[])
 
 	// update task-specific status
 	emcTaskUpdate(&emcStatus->task);
+	emcTaskHalUpdate(*emcStatus);
+	emcTaskHalCheckInputs(*emcStatus);
 
 	// handle RCS_STAT_MSG base class members explicitly, since this
 	// is not an NML_MODULE and they won't be set automatically
