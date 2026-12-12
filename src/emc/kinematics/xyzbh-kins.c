@@ -182,11 +182,11 @@ int switchkinsSetup(kparms *kp,
     kp->nparams              = sizeof(xyzbh_params) / sizeof(xyzbh_params[0]);
 
     if (kp->sparm && strstr(kp->sparm, "identityfirst")) {
-        rtapi_print("\n!!! switchkins-type 0 is IDENTITY\n");
+        rtapi_print_msg(RTAPI_MSG_INFO, "xyzbh-kins: switchkins-type 0 is IDENTITY\n");
         switchkinsRegisterOps(0, &KINS_IDENTITY_OPS);
         switchkinsRegisterOps(1, &xyzbh_ops);
     } else {
-        rtapi_print("\n!!! switchkins-type 0 is %s\n", kp->kinsname);
+        rtapi_print_msg(RTAPI_MSG_INFO, "xyzbh-kins: switchkins-type 0 is %s\n", kp->kinsname);
         switchkinsRegisterOps(0, &xyzbh_ops);
         switchkinsRegisterOps(1, &KINS_IDENTITY_OPS);
     }
