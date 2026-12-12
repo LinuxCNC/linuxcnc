@@ -35,172 +35,146 @@ c.newpin("fr", hal.Type.REAL, hal.Dir.IN)
 c['pfr'], c['tl'], c['sl'], c['fr'] = rotarydeltakins.get_geometry()
 c.ready()
 
-class DeltaTranslate(Collection):
+class DeltaTranslate(Translate):
+    """Computes forward rotary delta kinematics and feeds Translate."""
     def __init__(self, parts, comp):
         self.comp = comp
         self.parts = parts
-        self.x = self.y = self.z = 0
+        self.x = self.y = self.z = 0.0
 
-    def apply(self):
-        glPushMatrix()
-        rotarydeltakins.set_geometry(self.comp['pfr'], self.comp['tl'], self.comp['sl'], self.comp['fr'])
-        f = rotarydeltakins.forward(self.comp['joint0'], self.comp['joint1'], self.comp['joint2'])
+    def coords(self):
+        rotarydeltakins.set_geometry(
+            self.comp["pfr"], self.comp["tl"], self.comp["sl"], self.comp["fr"]
+        )
+        f = rotarydeltakins.forward(
+            self.comp["joint0"], self.comp["joint1"], self.comp["joint2"]
+        )
         if f is not None:
-            self.x = x = f[0]
-            self.y = y = f[1]
-            self.z = z = f[2]
-        else:
-            x = self.x
-            y = self.y
-            z = self.z
-        glTranslatef(x, y, z)
+            self.x, self.y, self.z = f[0], f[1], f[2]
+        return [1, self.x, self.y, self.z]
 
-    def unapply(self):
-        glPopMatrix()
 
-class HexPrismZ(CoordsBase):
-    def draw(self):
-        z0, z1, h = self.coords()
-        h /= cos(pi/6)
+def build_hex_prism_z(z0, z1, apothem=1.0):
+    """Builds a regular hexagonal prism along Z from 6 TriangleXY wedges."""
+    r = apothem / cos(pi / 6.0)
+    wedges = []
+    for i in range(6):
+        a1 = (2.0 * pi / 6.0) * i
+        a2 = (2.0 * pi / 6.0) * (i + 1)
+        wedges.append(
+            TriangleXY(
+                0.0, 0.0,
+                r * cos(a1), r * sin(a1),
+                r * cos(a2), r * sin(a2),
+                z0, z1,
+            )
+        )
+    return Collection(wedges)
 
-        glBegin(GL_TRIANGLE_FAN)
-        glNormal3f(0, 0, 1)
-        glVertex3f(0, 0, z1)
-        for i in range(7):
-            d = (2*pi/6) * i
-            glVertex3f(h * cos(d), h * sin(d), z1)
-        glEnd()
 
-        glBegin(GL_TRIANGLE_FAN)
-        glNormal3f(0, 0, -1)
-        glVertex3f(0, 0, z0)
-        for i in range(7):
-            d = (2*pi/6) * i
-            glVertex3f(h * cos(d), h * sin(d), z0)
-        glEnd()
-
-        glBegin(GL_TRIANGLES)
-        for i in range(6):
-            d1 = (2*pi/6) * i
-            cd1 = h * cos(d1)
-            sd1 = h * sin(d1)
-
-            d2 = (2*pi/6) * (i+1)
-            cd2 = h * cos(d2)
-            sd2 = h * sin(d2)
-
-            glNormal3f(cos(d1), sin(d1), 0)
-            glVertex3f(cd1, sd1, z1)
-            glVertex3f(cd2, sd2, z0)
-            glVertex3f(cd2, sd2, z1)
-            glVertex3f(cd1, sd1, z1)
-            glVertex3f(cd1, sd1, z0)
-            glVertex3f(cd2, sd2, z0)
-        glEnd()
-
-def build_joint(angle, joint):
+def build_joint(angle, joint, arm_left, arm_right):
+    """Builds a rotary delta shoulder pivot, upper arm, and elbow Capture anchors."""
     return Rotate([
-        HalTranslate([
+        Translate([
             CylinderY(-1, 1, 6, 1),
-            HalRotate([
-                CylinderX(c, 0, .5, 'tl', .5)
-            ], c, joint, 1, 0, 1, 0)
-        ], c, "pfr", 1, 0, 0)
+            Rotate([
+                CylinderX(c, 0, 0.5, "tl", 0.5),
+                Translate([
+                    Translate([arm_left], c, 0, "fr", 0, 0.2),
+                    Translate([arm_right], c, 0, "fr", 0, -0.2),
+                ], c, "tl", 1, 0, 0),
+            ], c, joint, 1, 0, 1, 0),
+        ], c, "pfr", 1, 0, 0),
     ], angle, 0, 0, 1)
 
-class Strut:
-    def __init__(self, platform, angle, component, joint):
-        self.platform = platform
-        self.angle = radians(angle)
-        self.component = component
-        self.joint = joint
-        self.q = gluNewQuadric()
 
-    def draw(self):
-        c = cos(self.angle)
-        s = sin(self.angle)
-        o = self.component['fr']
-        oo = .2 * o
-        x0 = self.platform.x + c*o
-        sx = oo * -s
-        y0 = self.platform.y + s*o
-        sy = oo * c
-        z0 = self.platform.z
-        j = -radians(self.component[self.joint])
-        r2 = self.component['pfr'] + self.component['tl'] * cos(j)
-        x1 = r2 * cos(self.angle)
-        y1 = r2 * sin(self.angle)
-        z1 = self.component['tl'] * sin(j)
+def build_strut_pair(plat_left, plat_right, arm_left, arm_right, world_cap):
+    """Connects two effector platform anchors to two upper-arm elbow anchors."""
+    return Collection([
+        Track([CylinderZ(c, 0, 0.5, "sl", 0.5)], plat_left, arm_left, world_cap),
+        Track([CylinderZ(c, 0, 0.5, "sl", 0.5)], plat_right, arm_right, world_cap),
+    ])
 
-        d = x1-x0, y1-y0, z1-z0
-        mag = sqrt(sum(di*di for di in d))
-        dx, dy, dz = (di/mag for di in d)
-        L = self.component['sl']
-        theta = atan2(dz, hypot(dx,dy))
-        phi = atan2(dy, dx)
 
-        glPushMatrix()
-        glTranslatef(x0+sx, y0+sy, z0)
-        glRotatef(degrees(phi), 0, 0, 1)
-        glRotatef(90-degrees(theta), 0, 1, 0)
-        self.cylinder(L)
-        glPopMatrix()
-
-        glPushMatrix()
-        glTranslatef(x0-sx, y0-sy, z0)
-        glRotatef(degrees(phi), 0, 0, 1)
-        glRotatef(90-degrees(theta), 0, 1, 0)
-        self.cylinder(L)
-        glPopMatrix()
-
-    def cylinder(self, L):
-        gluCylinder(self.q, .5, .5, L, 32, 1)
-        # bottom cap
-        glRotatef(180,1,0,0)
-        gluDisk(self.q, 0, .5, 32, 1)
-        glRotatef(180,1,0,0)
-        # the top cap needs flipped and translated
-        glTranslatef(0,0, L)
-        gluDisk(self.q, 0, .5, 32, 1)
-       
+world = Capture()
 tooltip = Capture()
-    
+
+plat0_l, plat0_r = Capture(), Capture()
+plat1_l, plat1_r = Capture(), Capture()
+plat2_l, plat2_r = Capture(), Capture()
+
+effector_anchors = Collection([
+    Rotate([
+        Translate([
+            Translate([plat0_l], c, 0, "fr", 0, 0.2),
+            Translate([plat0_r], c, 0, "fr", 0, -0.2),
+        ], c, "fr", 1, 0, 0),
+    ], -90, 0, 0, 1),
+    Rotate([
+        Translate([
+            Translate([plat1_l], c, 0, "fr", 0, 0.2),
+            Translate([plat1_r], c, 0, "fr", 0, -0.2),
+        ], c, "fr", 1, 0, 0),
+    ], 30, 0, 0, 1),
+    Rotate([
+        Translate([
+            Translate([plat2_l], c, 0, "fr", 0, 0.2),
+            Translate([plat2_r], c, 0, "fr", 0, -0.2),
+        ], c, "fr", 1, 0, 0),
+    ], 150, 0, 0, 1),
+])
+
+# Unit-apothem hex prism scaled dynamically in X and Y by c["fr"] (Z stays 0..0.5)
+hex_plate = Scale([
+    Translate([build_hex_prism_z(0, 1, 1.0)], 0, 0, 0)
+], c, 1, 1, 0.5, "fr")
+# Note: Scale multiplies all 3 axes by "fr", so we counter-scale Z via a wrapper or keep Z=0.5/fr:
+hex_plate = Translate([
+    Scale([build_hex_prism_z(0, 0.5, 1.0)], c, 1, 1, 0, "fr"),
+], 0, 0, 0)
 
 tool = DeltaTranslate([
+    effector_anchors,
     Translate([
-        Color((.5,.5,.5,0), [
-            Translate([tooltip], 0,0,-2),
-            HexPrismZ(c, 0, .5, 'fr'),
-            CylinderZ(-2, 0, -1.5, .25),
-            CylinderZ(-1.5, .25, 1, .25)
+        Color((0.5, 0.5, 0.5, 0), [
+            Translate([tooltip], 0, 0, -2),
+            # Dynamic XY scaling by "fr" while keeping thickness fixed at 0.5
+            Translate([
+                Scale([build_hex_prism_z(0, 0.5, 1.0)], c, 1, 1, 0, "fr")
+            ], 0, 0, 0),
+            CylinderZ(-2, 0, -1.5, 0.25),
+            CylinderZ(-1.5, 0.25, 1, 0.25),
         ])
-    ], 0, 0, -.5)], c)
+    ], 0, 0, -0.5),
+], c)
 
-red = (1,.5,.5,0)
-green = (.5,1,.5,0)
-blue = (.5,.5,1,0)
+red = (1, 0.5, 0.5, 0)
+green = (0.5, 1, 0.5, 0)
+blue = (0.5, 0.5, 1, 0)
 
-joint0 = Color(red, [build_joint(-90, "joint0")])
-joint1 = Color(green, [build_joint(30, "joint1")])
-joint2 = Color(blue, [build_joint(150, "joint2")])
+arm0_l, arm0_r = Capture(), Capture()
+arm1_l, arm1_r = Capture(), Capture()
+arm2_l, arm2_r = Capture(), Capture()
+
+joint0 = Color(red, [build_joint(-90, "joint0", arm0_l, arm0_r)])
+joint1 = Color(green, [build_joint(30, "joint1", arm1_l, arm1_r)])
+joint2 = Color(blue, [build_joint(150, "joint2", arm2_l, arm2_r)])
+
+strut0 = Color(red, [build_strut_pair(plat0_l, plat0_r, arm0_l, arm0_r, world)])
+strut1 = Color(green, [build_strut_pair(plat1_l, plat1_r, arm1_l, arm1_r, world)])
+strut2 = Color(blue, [build_strut_pair(plat2_l, plat2_r, arm2_l, arm2_r, world)])
 
 work = Capture()
-
-strut0 = Color(red, [Strut(tool, -90, c, "joint0")])
-strut1 = Color(green, [Strut(tool, 30, c, "joint1")])
-strut2 = Color(blue, [Strut(tool, 150, c, "joint2")])
 
 table = Collection([
     CylinderZ(-22, 8, -21, 8),
     Translate([
-        CylinderZ(7, c['pfr']+3.5, 8, c['pfr']+3.5),
-        Rotate( [Box(1, -c['pfr']+3, 1,  5, -c['pfr']-2, 8)], 0, 0, 0, 1),
-        Rotate( [Box(1, -c['pfr']+3, 1,  5, -c['pfr']-2, 8)], 120, 0, 0, 1),
-        Rotate( [Box(1, -c['pfr']+3, 1,  5, -c['pfr']-2, 8)], 240, 0, 0, 1)],
-              0, 0, -3)
-    ])
+        CylinderZ(7, c["pfr"] + 3.5, 8, c["pfr"] + 3.5),
+        Rotate([Box(1, -c["pfr"] + 3, 1, 5, -c["pfr"] - 2, 8)], 0, 0, 0, 1),
+        Rotate([Box(1, -c["pfr"] + 3, 1, 5, -c["pfr"] - 2, 8)], 120, 0, 0, 1),
+        Rotate([Box(1, -c["pfr"] + 3, 1, 5, -c["pfr"] - 2, 8)], 240, 0, 0, 1),
+    ], 0, 0, -3),
+])
 
-model = Collection([table, joint0, joint1, joint2, tool,
-strut0, strut1, strut2,
-work])
+model = Collection([table, joint0, joint1, joint2, tool, strut0, strut1, strut2, work, world])
 main(model, tooltip, work, 60)

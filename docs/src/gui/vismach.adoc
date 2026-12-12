@@ -11,12 +11,6 @@ change.
 
 image::images/vismach.png["Vismach displays the model in a 3D viewport",align="center"]
 
-The Vismach viewport view can be manipulated as follows:
-
-* *zoom* by scroll wheel or right button drag,
-* *pan* by left button drag,
-* *rotate* by middle-button drag or shift-drag.
-
 A Vismach model takes the form of a Python script and can use standard
 Python syntax. This means that there is more than one way to lay out the
 script, but in the examples given in this document I will use the
@@ -28,6 +22,29 @@ The basic sequence in creating the Vismach model is
 * Create the parts.
 * Define how they move.
 * Assemble into movement groups.
+
+=== CAD Viewport Controls, Orientation Gizmo, & Backdrop
+
+`VismachScene` includes interactive CAD viewport controls that work across both
+the standalone Tkinter window and external OpenGL 3.3 Core hosts:
+
+* *Zoom* — Scroll wheel or right-button drag.
+* *Pan* — Left-button drag.
+* *Rotate* — Middle-button drag or Shift + left-button drag.
+* *Studio Gradient Backdrop* (`scene.use_gradient = True`, `scene.bg_top`,
+  `scene.bg_bottom`) — Renders a vertical studio gradient whenever no custom
+  solid background color (`r_back`, `g_back`, `b_back`) is set.
+* *Floor Contact Shadow* (`scene.show_shadow = True`, `scene.shadow_z`,
+  `scene.shadow_radius`, `scene.shadow_opacity`) — Draws a soft radial floor
+  shadow beneath the model, auto-sized from rendered world-space bounds when
+  `shadow_z` or `shadow_radius` is `None`.
+* *Interactive XYZ Orientation Gizmo* (`scene.show_gizmo = True`,
+  `scene.gizmo_size`) — Displays a clickable 3D RGB axis triad in the
+  bottom-right corner (`+X`, `-X`, `+Y`, `-Y`, `+Z`, `-Z`) with a corner
+  Isometric home badge. External hosts can forward pointer events to
+  `scene.hover_gizmo(x, y)` and `scene.click_gizmo(x, y)`.
+* *Standard Views* — `scene.set_standard_view(name)` snaps to
+  `"iso"`, `"top"`, `"bottom"`, `"front"`, `"back"`, `"right"`, or `"left"`.
 
 == Start the script
 
@@ -70,44 +87,97 @@ function tells loadusr it's ready.
 == Creating Parts
 
 It is probably easiest to create geometry in a CAD package and *import*
-into the model script with the `AsciiSTL()` or `AsciiOBJ()` functions.
+into the model script with the `STL()` or `OBJ()` functions.
 Both functions can take one of two named arguments, either a filename
 or raw data:
 
-* `part = AsciiSTL(filename="path/to/file.stl") +
-  part = AsciiSTL(data="solid part1 facet normal ....") +
-  part = AsciiOBJ(filename="path/to/file.obj") +
-  part = AsciiOBJ(data="v 0.123 0.234 0.345 1.0 ...")` +
+* `part = STL(filename="path/to/file.stl")` +
+  `part = STL(filename="path/to/{c.workpiece-id}.stl")` +
+  `part = STL(data="solid part1 facet normal ....")` +
+  (Legacy alias: `AsciiSTL`.) +
+  `part = OBJ(filename="path/to/file.obj")` +
+  `part = OBJ(filename="path/to/{hal.halui.tool.number}.obj")` +
+  `part = OBJ(data="v 0.123 0.234 0.345 ...")` +
+  (Legacy alias: `AsciiOBJ`.) +
   The parts will be created in the Vismach space in the same locations
   as they occupy in the STL or OBJ space. This means that it may be
-  possible to assemble the model in the CAD package.
+  possible to assemble the model in the CAD package. Both ASCII and
+  Binary STL files or `bytes` buffers are supported automatically, and
+  Wavefront OBJ files support triangles, quads, and convex polygons with
+  automatic face normals when `vn` normals are omitted. +
+  If `filename` contains `"{prefix.attr}"` template expressions, the
+  resolved path is checked automatically on each redraw and reloaded
+  whenever the target file changes (if the resolved file does not exist,
+  nothing is drawn). Both loaders also provide `.reload(filename=None,
+  data=None, force=False)` and `.sync_dynamic()` to reload geometry from
+  disk or new data at runtime.
 
 Alternatively parts can be created inside the model script from a range
-of *shape primitives*. Many shapes are created at the origin and need to
-be moved to the required location after creation:
+of *shape primitives*. All primitives accept static numbers, an optional
+leading prefix object (`[prefix,]` such as a `hal.component`,
+`linuxcnc.stat`, `hal`, or `dict`), `"prefix.attr"` dot-notation strings,
+or `"{prefix.attr}"` expressions. Many shapes are created at the origin
+and need to be moved to the required location after creation:
 
-* `cylinder = CylinderX(x1, r1, x2, r2) +
-  cylinder = CylinderY(y1, r1, y2, r2) +
-  cylinder = CylinderZ(z1, r1, z2, r2)` +
+* `cylinder = CylinderX([prefix,] x1, r1, x2, r2)` +
+  `cylinder = CylinderY([prefix,] y1, r1, y2, r2)` +
+  `cylinder = CylinderZ([prefix,] z1, r1, z2, r2)` +
   Creates a (optionally tapered) cylinder on the given axis with the
   given radii at the given points on the axis.
-* `sphere = Sphere(x, y, z, r)` +
-  Creates a sphere of radius r at (x,y,z)
-* `triangle = TriangleXY(x1, y1, x2, y2, x3, y3, z1, z2) +
-  triangle = TriangleXZ(x1, z1, x2, z2, x3, z3, y1, y2) +
-  triangle = TriangleYZ(y1, z1, y2, z2, y3, z3, x1, x2)` +
+* `sphere = Sphere([prefix,] x, y, z, r)` +
+  Creates a sphere of radius `r` at `(x, y, z)`.
+* `triangle = TriangleXY([prefix,] x1, y1, x2, y2, x3, y3, z1, z2)` +
+  `triangle = TriangleXZ([prefix,] x1, z1, x2, z2, x3, z3, y1, y2)` +
+  `triangle = TriangleYZ([prefix,] y1, z1, y2, z2, y3, z3, x1, x2)` +
   Creates a triangular plate between planes defined by the last two
   values parallel to the specified plane, with vertices given by the
   three coordinate pairs.
-* `arc = ArcX(x1, x2, r1, r2, a1, a2)` +
-  Create an arc shape.
-* `box = Box(x1, y1, z1, x2, y2, z2)` +
+* `arc = ArcX([prefix,] x1, x2, r1, r2, a1, a2, steps)` +
+  Creates a curved arc segment along the X-axis between `x1` and `x2`,
+  with inner radius `r1`, outer radius `r2`, start/end angles `a1` and
+  `a2` (in degrees), and `steps` subdivisions.
+* `box = Box([prefix,] x1, y1, z1, x2, y2, z2)` +
   Creates a rectangular prism with opposite corners at the specified
   positions and edges parallel to the XYZ axes.
-* `box = BoxCentered(xw, yw, zw)` +
-  Creates an xw by yw by zw box centred on the origin.
-* `box = BoxCenteredXY(xw, yw, z)` +
-  Creates a box of width xw / yw and height z.
+* `box = BoxCentered([prefix,] xw, yw, zw)` +
+  Creates an `xw` by `yw` by `zw` box centred on the origin.
+* `box = BoxCenteredXY([prefix,] xw, yw, zw)` +
+  Creates a box of width `xw` / `yw` and height `zw`.
+* `line = Line([prefix,] x1, y1, z1, x2, y2, z2, stretch=1, r=5)` +
+  (Legacy alias: `HalLine`.) +
+  Creates a cylindrical line segment starting at `(x1, y1, z1)` along
+  vector `(x2, y2, z2)` scaled by `stretch` with radius `r`.
+* `grid = Grid([prefix,] s=500)` +
+  `grid = Grid([prefix,] x, y, z, vx, vy, vz, s=500)` +
+  `grid = Grid([prefix,] ox, oy, oz, xx, xy, xz, zx, zy, zz, s=500)` +
+  (Legacy aliases: `HalGrid`, `HalGridFromNormal`, `HalGridFromNormalAndDirection`.) +
+  Creates a reference grid of half-size `s` on the XY plane at the
+  origin, perpendicular to normal vector `(vx, vy, vz)` at `(x, y, z)`,
+  or aligned to origin `(ox, oy, oz)`, X-direction `(xx, xy, xz)`, and
+  Z-normal `(zx, zy, zz)`.
+* `plane = Plane([prefix,] s=500)` +
+  `plane = Plane([prefix,] x, y, z, vx, vy, vz, s=500)` +
+  `plane = Plane([prefix,] ox, oy, oz, xx, xy, xz, zx, zy, zz, s=500)` +
+  (Legacy alias: `HalPlaneFromNormal`.) +
+  Creates a solid reference plane of half-size `s` at the origin,
+  aligned to a normal vector, or aligned to an origin, X-direction
+  vector, and Z-normal vector.
+* `coords = Coords([prefix,] stretch=1, r=5)` +
+  `coords = Coords([prefix,] ox, oy, oz, zx, zy, zz, stretch=1, r=5)` +
+  `coords = Coords([prefix,] ox, oy, oz, xx, xy, xz, zx, zy, zz, stretch=1, r=5)` +
+  (Legacy alias: `HalCoordsFromNormalAndDirection`.) +
+  Creates a 3-axis RGB coordinate indicator (X=Red, Y=Green, Z=Blue) of
+  base length `50 * stretch` and radius `r` at the origin, aligned to a
+  Z-normal vector, or aligned to an origin, X-direction vector, and
+  Z-normal vector.
+
+[NOTE]
+====
+Legacy `Hal*` aliases (such as `HalLine`, `HalGrid`,
+`HalGridFromNormal`, `HalGridFromNormalAndDirection`, `HalPlaneFromNormal`,
+and `HalCoordsFromNormalAndDirection`) remain supported for backwards
+compatibility, though they may be deprecated in the future.
+====
 
 Composite parts may be created by *assembling* these primitives either
 at creation time or subsequently using `Collection()`:
@@ -131,44 +201,87 @@ rotation axis is created at the origin (but moves with the Part):
 * `part1 = Rotate([part1], theta, x, y, z)` +
   Rotate the part by angle theta about an axis between the origin and
   x, y, z.
+* `part1 = Scale([part1], x, y, z)` +
+  Scale the part by factors `x`, `y`, and `z` along the respective axes.
+* `part1 = RotateEuler([part1], th1, th2, th3, order=123)` +
+  Apply three successive Euler rotations (`th1`, `th2`, `th3` in degrees)
+  about the axes specified by `order` (default `123` for X-Y-Z).
+* `part1 = Show([part1], const, var, scaleby_true=1, scaleby_false=0)` +
+  Toggle part visibility/scale between `scaleby_true` and `scaleby_false`
+  depending on whether `const == var`.
+
+[NOTE]
+====
+Legacy `Hal*` aliases (such as `HalTranslate`, `HalVectorTranslate`,
+`HalRotate`, `HalVectorRotate`, `HalScale`, `HalRotateEuler`, and
+`HalShow`) remain supported for backwards compatibility, though they may
+be deprecated in the future.
+====
 
 == Animating Parts
 
-To animate the model (controlled by the values of HAL pins) there are
-two functions 'HalTranslate' and 'HalRotate'. For parts to move inside
-an assembly they need to have their HAL motions defined before being
-assembled with the "Collection" command. The rotation axis and
-translation vector move with the part as it is moved by the vismach
-script during model assembly, or as it moves in response to the HAL pins
-as the model is animated:
+To animate the model, transforms, primitives, and `Color` accept static
+numbers, HAL pin names with an explicit prefix object, `"prefix.attr"`
+dot-notation strings, or `"{prefix.attr}"` math and conditional
+expressions. For parts to move inside an assembly they need to have their
+motions defined before being assembled with the `Collection()` command.
+The rotation axis and translation vector move with the part as it is
+moved by the Vismach script during model assembly, or as it moves in
+response to live values as the model is animated:
 
-* `part = HalTranslate([part], comp, "hal_pin", xs, ys, zs)` +
-  The function arguments are:
-** first a _collection/part_ which can be pre-created earlier in the
-   script, or could be created at this point if preferred eg
-   `part1 = HalTranslate([Box(....)], ...)`.
-** The _HAL component_ is the next argument, i.e. the object returned by
-   the `comp = hal.component(...)` command. After that is the name of
-   the HAL in that will animate the motion, this needs to match an
-   existing HAL pin that is part of the HAL component created earlier in
-   the script.
-** Then follow the _X, Y, Z scales_. +
-   For a Cartesian machine created at 1:1 scale this would typically be
-   1,0,0 for a motion in the positive X direction. +
-   However if the STL file happened to be in cm and the machine was in
-   inches, this could be fixed at this point by using 0.3937
-   (1cm /2.54in) as the scale.
-* `part = HalRotate([part], comp, "hal_pin", angle_scale, x, y, z)` +
-  This command is similar in its operation to HalTranslate except that
-  it is typically necessary to move the part to the origin first to
-  define the axis.
-** The _axis of rotation_ is from the origin point to the point defined
-   by (x,y,z). +
-   When the part is moved back away from the origin to its correct
-   location the axis of rotation can be considered to remain "embedded"
-   in the part.
-** _Rotation angles_ are in degrees, so for a rotary joint with a 0-1
-   scaling you would need to use an angle scale of 360.
+* `part = Translate([part], [prefix,] x, y, z)` +
+  `part = Translate([part], [prefix,] var, x, y, z)` +
+  (Legacy alias: `HalTranslate`.) +
+  In the 3-argument form, moves `part` by `(x, y, z)`. In the 4-argument
+  form, moves `part` along vector `(x, y, z)` scaled by `var`.
+* `part = VectorTranslate([part], [prefix,] xvar, yvar, zvar, scale=1)` +
+  (Legacy alias: `HalVectorTranslate`.) +
+  Moves `part` along `(xvar, yvar, zvar)` scaled by `scale` (which may
+  be passed either positionally or as a keyword argument).
+* `part = Rotate([part], [prefix,] th, x, y, z)` +
+  `part = Rotate([part], [prefix,] var, th, x, y, z)` +
+  (Legacy aliases: `HalRotate`, `HalVectorRotate`.) +
+  Rotates `part` around the axis `(x, y, z)` by angle `th` (in degrees),
+  or by `th * var` when a variable multiplier `var` is given.
+* `part = RotateEuler([part], [prefix,] x, y, z, order=123)` +
+  (Legacy alias: `HalRotateEuler`.) +
+  Applies sequential Euler rotations `x`, `y`, `z` (in degrees) around
+  axes `1` (X), `2` (Y), and `3` (Z) in the specified `order`.
+* `part = Scale([part], [prefix,] x, y, z)` +
+  `part = Scale([part], [prefix,] x, y, z, var)` +
+  (Legacy alias: `HalScale`.) +
+  Scales `part` along `(x, y, z)`, or scales by `(x * var, y * var,
+  z * var)` when a variable multiplier `var` is given.
+* `part = Show([part], [prefix,] const, var, scaleby_true=1, scaleby_false=0)` +
+  (Legacy alias: `HalShow`.) +
+  Compares `var` against `const`. When `var == const`, `part` is scaled by
+  `scaleby_true` (default `1`, visible); otherwise it is scaled by
+  `scaleby_false` (default `0`, hidden).
+
+=== Prefix and Expression Syntax
+
+Any numeric parameter on a transform, primitive, or `Color` can be driven
+dynamically in three ways:
+
+* *Explicit prefix object + attribute name:* +
+  Pass a `hal.component`, `linuxcnc.stat`, `hal` module, or Python `dict`
+  as the prefix argument followed by pin or attribute names:
+** `Translate([part], c, "joint0", 1, 0, 0)` (reads `c["joint0"]`)
+** `Translate([part], s, "g5x_offset[0]", 1, 0, 0)` (reads `s.g5x_offset[0]`)
+* *Dot-notation strings (`"prefix.attr"`):* +
+  Omit the leading prefix object and reference any `hal.component`,
+  `linuxcnc.stat`, `hal`, or `dict` variable in scope directly by name:
+** `"c.joint0"` (reads `c["joint0"]`)
+** `"hal.spindle.0.speed"` (reads `hal.get_value("spindle.0.speed")`)
+** `"s.actual_position[2]"` (reads `s.actual_position[2]`, polled once per redraw)
+* *Math and conditional expressions (`"{prefix.attr}"`):* +
+  Wrap one or more `"prefix.attr"` tokens in curly braces `{...}` inside a
+  Python math or conditional expression. Hyphenated HAL pin names (such as
+  `"{c.pivot-z}"`) are supported directly:
+** `Translate([part], 0, 0, "{s.actual_position[2] - s.g5x_offset[2]}")`
+** `Rotate([part], "{sin(radians(c.angle)) * 45}", 0, 1, 0)`
+** `Show([part], 1, "{1 if s.tool_in_spindle > 0 else 0}")`
+** `Color([part], ["{1.0 if c.active else 0.2}", 0.2, 0.2, 1.0])`
 
 == Assembling the model.
 
@@ -195,25 +308,26 @@ of drive dogs:
 #Drive dogs
 dogs = Box(-6,-3,94,6,3,100)
 dogs = Color([1,1,1,1],[dogs])
-dogs = HalRotate([dogs],c,"spindle",360,0,0,1)
+dogs = Rotate([dogs],c,"spindle",360,0,0,1)
 dogs = Translate([dogs],-1,49,0)
 
 #Drawbar
 draw = CylinderZ(120,3,125,3)
 draw = Color([1,0,.5,1],[draw])
 draw = Translate([draw],-1,49,0)
-draw = HalTranslate([draw],c,"drawbar",0,0,1)
+draw = Translate([draw],c,"drawbar",0,0,1)
 
 # head/spindle
 head = AsciiSTL(filename="./head.stl")
 head = Color([0.3,0.3,0.3,1],[head])
 head = Translate([head],0,0,4)
 head = Collection([head, tool, dogs, draw])
-head = HalTranslate([head],c,"Z",0,0,0.1)
+head = Translate([head],c,"Z",0,0,0.1)
 
 # base
 base = AsciiSTL(filename="./base.stl")
 base = Color([0.5,0.5,0.5,1],[base])
+
 # mount head on it
 base = Collection([head, base])
 ----
@@ -242,27 +356,37 @@ model = Collection([base, saddle, head, carousel])
 
 == Other functions
 
-* `part = Color([colorspec], [part])` +
-  Sets the display color of the part. Note that unlike the other
-  functions the part definition comes second in this case. +
-  The colorspec consists of the three RGB values and an opacity.
-  For example [1,0,0,0.5] for a 50% opacity red.
+* `part = Color([part], [prefix,] [colorspec], glow=0)` +
+  (Legacy swapped order `Color([colorspec], [part])` is also supported as
+  opaque only, without transparency or `glow`.) +
+  Sets the display color and optional emissive glow of the part. The
+  `colorspec` consists of the three RGB values and an optional opacity
+  (default `1.0`), for example `[1, 0, 0, 0.5]` for a 50% opacity red.
+  When opacity is less than `1.0`, the part is automatically rendered in
+  a second translucent pass after opaque parts so internal components
+  remain visible (`0.0` fades the part out completely). `glow` (`0.0` to
+  `1.0`) controls self-illuminated emission (`GL_EMISSION`). Each color
+  channel and `glow` may be a static number, `"prefix.attr"`, or
+  `"{prefix.attr}"` expression.
+* `part = Track([part], [prefix,] position, target, world)` +
+  Aligns `part` along the vector from `position` to `target` in `world`
+  space. `position` and `target` may each be a `Capture()` object or a
+  3-element `[x, y, z]` list containing static numbers, `"prefix.attr"`,
+  or `"{prefix.attr}"` expressions.
 * `myhud = Hud()` +
-  Creates a heads-up display in the Vismach GUI to display such items as
-  axis positions.
-////
-Need to play around with this to see how it works.
-////
+  Creates a heads-up display and 3D part callout overlay in the Vismach GUI.
+  See <<Heads-Up Display (HUD) and 3D Callouts>> for full details.
 * `tooltip = Capture()` +
   Think of this as an invisible part that needs to be attached to the
   tooltip to track the position and orientation of the tool coordinate system.
   It is actually a transformation matrix that is constantly updated as the
-  model moves.
+  model moves. Calling `tooltip.world_pos(world)` returns its `[x, y, z]`
+  coordinates relative to `world` (or in model space if `world` is omitted).
 * `work = Capture()` +
   Same as above but attached to the work table to track the work coordinate
   system.
 * `main(model, tooltip, work, size=10, hud=0, rotation_vectors=None,
-  lat=0, lon=0)` +
+  lat=0, lon=0, function=None)` +
   This is the command that makes it all happen, creates the display etc.
 ** _model_ should be a collection that contains all the machine parts.
 ** _tooltip_ and _work_ need to be created by `Capture()`. Vismach needs
@@ -274,7 +398,10 @@ Need to play around with this to see how it works.
    the original viewpoint and it is advisable to do as the default
    initial viewpoint is rather unhelpfully from immediately overhead.
 ** _size_ sets the extent of the volume visualized in the initial view.
-** _hud_ refers to a head-up display of axis positions.
+** _function_ is an optional zero-argument callback executed on each
+   periodic update cycle (after `linuxcnc.stat` polling and before
+   redrawing), useful for computing derived values into a Python `dict`
+   prefix.
 
 == Basic structure of a Vismach script.
 
@@ -295,7 +422,7 @@ tooltip = Capture()
 #Build and assemble the model
 part1 = Collection([Box(-6,-3,94,6,3,100)])
 part1 = Color([1,1,1,1],[part1])
-part1 = HalRotate([part1],comp,"pin_name",360,0,0,1)
+part1 = Rotate([part1],comp,"pin_name",360,0,0,1)
 part1 = Translate([dogs],-1,49,0)
 ...
 #create a top-level model
@@ -303,5 +430,232 @@ model = Collection([base, saddle, head, carousel])
 #Start the visualization
 main(model, tooltip, work, 100, lat=-75, lon=215)
 ----
+
+== Dynamic Values and Expressions
+
+=== Custom Prefix Identifiers
+
+Prefix names are not restricted to `c` or `s`. Any valid Python variable
+name bound in the caller's scope to a `hal.component`, `linuxcnc.stat`,
+`hal` module, or `dict` can be used as a prefix:
+
+[source,python]
+----
+comp = hal.component("mygui")
+status = linuxcnc.stat()
+world = Capture()
+spindle_tip = Capture()
+cable = {"anchor_x": 0.0, "anchor_y": 0.0, "anchor_z": 100.0}
+
+def update_cable_anchor():
+    x, y, z = spindle_tip.world_pos(world)
+    cable["anchor_x"] = x
+    cable["anchor_y"] = y
+    cable["anchor_z"] = z + 50.0 + status.g5x_offset[2]
+
+# Orient a flexible hose or cable between the moving spindle tip and a derived anchor
+hose = Track(
+    [CylinderZ(0, 4, 100, 4)],
+    spindle_tip,
+    ["cable.anchor_x", "cable.anchor_y", "{cable.anchor_z + comp.slack}"],
+    world,
+)
+
+main(model, tooltip, work, 100, lat=-75, lon=215, function=update_cable_anchor)
+----
+
+Multiple prefix objects of the same or different types can be combined
+within a single expression. Passing `function=update_cable_anchor` to
+`main()` updates the `dict` values on every refresh cycle immediately
+before the scene is redrawn.
+
+[NOTE]
+====
+Any `linuxcnc.stat` instance referenced in a Vismach prefix or
+expression is automatically registered and polled once per refresh
+cycle before `function` runs. If a `linuxcnc.stat` instance is used
+*exclusively* inside your custom `function` callback (and not referenced
+in any Vismach part or transform), call `status.poll()` inside that
+function so its attributes stay current.
+====
+
+=== Expression Parsing and `stat` Polling
+
+String arguments containing `"prefix.attr"` tokens or `"{prefix.attr}"`
+expressions are compiled once when the model is constructed:
+
+* *Scope capture and compilation:* At initialization, Vismach captures
+  matching prefix objects (`hal.component`, `linuxcnc.stat`, `hal`, or
+  `dict`) from the caller's scope and compiles each expression into a
+  reusable bytecode object evaluated without Python built-ins. Standard
+  `math` functions (`sin`, `cos`, `tan`, `radians`, `degrees`, `sqrt`,
+  `hypot`, `abs`, `min`, `max`, `round`, `floor`, `ceil`, `pi`, etc.)
+  and conditional expressions (`a if cond else b`) are available inside
+  `{...}`.
+* *Hyphenated HAL pins:* Pin names containing hyphens (such as
+  `"{c.pivot-z}"`) are extracted as single `{...}` tokens before
+  compilation, so they are resolved as pin lookups rather than parsed as
+  subtraction.
+* *Once-per-frame `linuxcnc.stat` polling:* Any `linuxcnc.stat` object
+  referenced via a prefix or expression is registered automatically and
+  polled once at the start of each redraw cycle (`poll_all_stats()`),
+  avoiding redundant status polls across multiple model parts.
+
+== Heads-Up Display (HUD) and 3D Callouts
+
+`Hud()` creates an OpenGL 3.3 Core 2D overlay that can display a semi-transparent
+status box in the top-left corner of the viewport as well as screen-projected
+3D callout labels with leader lines attached to moving parts in the scene.
+
+Pass the configured `Hud()` instance to `main(..., hud=myhud)`.
+
+=== Creating and Styling the HUD
+
+* `myhud = Hud(showme=1)` +
+  Creates a HUD instance. Set `showme=0` to start with the HUD hidden
+  (it can be shown later with `myhud.show(string)`).
+* `myhud.set_font(font_name="DejaVu Sans Mono", size=15)` +
+  Selects an installed Xft font family/pattern and pixel size for both
+  corner HUD text and 3D callout labels.
+* `myhud.set_hud_rgba(r, g, b, a)` +
+  Sets the default background RGBA color (values `0.0` to `1.0`) for the
+  top-left HUD box and 3D callout boxes.
+* `myhud.set_hud_text_rgb(r, g, b)` +
+  Sets the default text RGB color (values `0.0` to `1.0`) for the
+  top-left HUD box and 3D callout labels.
+
+=== Corner Status Box
+
+Lines added to the corner HUD are evaluated and redrawn on every refresh cycle:
+
+* `myhud.add_txt(string, tag=None)` +
+  Adds a static string or live template expression to the top-left HUD box.
+  Embedded `{prefix.attr}` expressions (including math, conditionals, and
+  Python format specifiers) are compiled once and evaluated on each redraw:
+** `myhud.add_txt("DMU 160 P")`
+** `myhud.add_txt("Z Work: {{s.actual_position[2]} - {s.g5x_offset[2]}:.3f} mm")`
+* `myhud.add_pin(string, pin=None, tag=None)` +
+  Formats a single HAL pin, `"prefix.attr"` string, or `"{prefix.attr}"`
+  expression using standard Python `.format()` syntax:
+** `myhud.add_pin("Spindle: {:.0f} RPM", "hal.spindle.0.speed-out")`
+* `myhud.show(string)` / `myhud.hide()` +
+  `show(string)` makes the HUD visible and appends `string` to the corner box;
+  `hide()` hides the entire HUD and all 3D callouts.
+
+=== 3D Part Callouts (`add_3d_label`)
+
+`add_3d_label()` projects a 3D `Capture()` node onto 2D screen coordinates on
+each frame and draws a target dot, a leader line, and a text box that stays
+clamped inside the viewport. When multiple 3D callouts are close together on
+screen, an automatic AABB layout pass separates overlapping boxes.
+
+* `myhud.add_3d_label(text, capture_obj, offset=(45, 35), tag=None, bg_rgba=None, text_rgb=None, line_rgba=None)` +
+  Attaches a 2D callout to `capture_obj`:
+** `text` — Single-line or multiline (`"\n"`) string supporting the same live
+   `{prefix.attr}` template expressions as `add_txt()`.
+** `capture_obj` — A `Capture()` node placed inside the target assembly in the
+   scene graph *before* that assembly is added to its parent `Collection()`.
+** `offset` — `(dx, dy)` screen-pixel offset from the projected 3D anchor
+   point to the label box. Positive values place the box right/above the
+   anchor; negative values place it left/below.
+** `tag` — Optional visibility tag controlled by `show_tag_if_same()` or
+   `show_tags_in_pin()`.
+** `bg_rgba`, `text_rgb`, `line_rgba` — Optional per-label `(r, g, b)` or
+   `(r, g, b, a)` color overrides. When omitted, `bg_rgba` and `text_rgb` fall
+   back to the HUD defaults and `line_rgba` matches `text_rgb`.
+
+=== Conditional Visibility and Tags
+
+Both corner HUD lines (`add_txt`, `add_pin`) and 3D callouts (`add_3d_label`)
+support tag-based visibility filtering:
+
+* `myhud.show_tag_if_same(tag, pin, val=True)` +
+  Displays items with matching `tag` whenever `pin == val`. Items with
+  `tag=None` are always shown unless the entire HUD is hidden.
+* `myhud.show_tags_in_pin(pin, offs=0)` +
+  Activates the integer tag equal to `int(pin + offs)` (useful for selector
+  switches or multi-page HUD modes).
+* `myhud.hide_all(pin, val=True)` +
+  Hides the entire HUD (both corner box and 3D callouts) whenever `pin == val`.
+
+=== HUD and 3D Callout Example
+
+[source,python]
+----
+# 1. Place Capture() nodes inside the moving assemblies before assembling them
+label_spindle_pt = Capture()
+spindle_assembly = Collection([
+    tool,
+    spindle_body,
+    Translate([label_spindle_pt], 0, 0, -150),
+])
+
+label_table_pt = Capture()
+rotary_table_c = Collection([
+    work,
+    work_piece,
+    table_body,
+    Translate([label_table_pt], 200, 0, 50),
+])
+
+# 2. Configure the HUD and 3D callouts
+myhud = Hud()
+myhud.set_font("DejaVu Sans Mono", size=14)
+myhud.set_hud_rgba(0.08, 0.10, 0.14, 0.78)
+myhud.set_hud_text_rgb(1.0, 0.85, 0.35)
+
+# Optional top-left corner status lines
+myhud.add_txt("Tool #{hal.halui.tool.number} (D={hal.halui.tool.diameter:.1f} mm)")
+
+# 3D callouts with per-label colors and live HAL values
+myhud.add_3d_label(
+    "Spindle B: {hal.joint.3.pos-fb:.2f} deg\nZ-Pos: {hal.joint.2.pos-fb:.1f} mm",
+    label_spindle_pt,
+    offset=(50, 40),
+    bg_rgba=(0.14, 0.10, 0.05, 0.82),
+    text_rgb=(1.0, 0.82, 0.28),
+    line_rgba=(1.0, 0.70, 0.15, 1.0),
+)
+
+myhud.add_3d_label(
+    "Table C: {hal.joint.4.pos-fb:.2f} deg",
+    label_table_pt,
+    offset=(-50, 45),
+    tag="show-labels",
+    bg_rgba=(0.05, 0.14, 0.18, 0.82),
+    text_rgb=(0.30, 0.90, 1.0),
+    line_rgba=(0.20, 0.80, 0.95, 1.0),
+)
+
+# Toggle tagged labels from a HAL pin
+myhud.show_tag_if_same("show-labels", c, "show-callouts", True)
+
+# 3. Pass hud=myhud to main()
+main(model, tooltip, work, size=4000, hud=myhud, lat=-60, lon=25)
+----
+
+=== Embedding with `VismachScene` (Toolkit-Agnostic Renderer)
+
+`VismachScene` encapsulates all OpenGL 3.3 Core rendering, camera controls,
+backplot buffering, and HUD drawing without depending on Tkinter or X11/GLX.
+External GUI toolkits can host any Vismach scene graph inside a native
+OpenGL 3.3 Core widget (for example `QOpenGLWidget` or `Gtk.GLArea`):
+
+* `scene = vismach.VismachScene(host=widget)` — Creates a standalone scene
+  controller with `model`, `world2view`, `work2view`, `tool2view`, camera
+  attributes (`lat`, `lon`, `distance`, `xcenter`, `ycenter`, `zcenter`,
+  `perspective`, `fovy`, `near`, `far`), `plotdata`, and `hud`.
+* `scene.init_gl()` — Compiles shaders and resets cached VBOs when the
+  OpenGL 3.3 Core context is initialized or recreated.
+* `scene.resize(width, height)` — Updates the viewport dimensions in device
+  pixels.
+* `scene.render_frame(width=None, height=None)` — Renders one complete frame
+  into the active OpenGL 3.3 Core context.
+* `scene.orbit(dx, dy)`, `scene.pan(dx, dy, viewport_height=None)`,
+  `scene.zoom(factor)`, and `scene.set_viewangle(lat, lon)` — Toolkit-agnostic
+  camera navigation helpers.
+* `scene.hud.atlas_builder = fn` — Optional callback `fn(family, pt_size)`
+  returning `(atlas_width, atlas_height, alpha_bytes)` to supply a custom
+  font glyph atlas when `libXft` is unavailable.
 
 // vim: set syntax=asciidoc:
