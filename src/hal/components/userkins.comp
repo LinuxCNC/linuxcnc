@@ -42,16 +42,13 @@ JOINTS=3
 # number of joints used in your modified userkins.comp
 ----
 
-A module built with halcompile takes the shared code from the
-kins_single_core module, which the HAL file loads ahead of it:
+The module takes the shared code from the kins_single_core module,
+which the HAL file loads ahead of it:
 
 ----
 loadrt kins_single_core
 loadrt [KINS]KINEMATICS
 ----
-
-The userkins built in tree has that code linked in and needs no
-kins_single_core.
 
 Note: the manpage for userkins is not updated by `halcompile --install`
 
