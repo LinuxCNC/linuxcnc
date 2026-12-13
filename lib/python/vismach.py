@@ -2833,10 +2833,14 @@ class VismachScene(object):
         self.plotlen = 16000
         self._hud = Hud()
         self._hud.app = self
+        self.track_mode = "none"   # "none", "tool", or "work"
+        self.show_track_gizmo = True
         self._bp_vao = None
         self._bp_vbo = None
         self._bp_cap = 0
         self._bp_uploaded = 0
+        self._gizmo_vao = None
+        self._gizmo_vbo = None
 
     @property
     def hud(self):
@@ -2895,8 +2899,47 @@ class VismachScene(object):
         ("bottom", ( 0.0,  0.0, -1.0), (0.20, 0.35, 0.60, 1.0), False),
     )
 
+    def _gizmo_rot_matrix(self):
+        _load_matrix(_IDENTITY_4X4)
+        if self.rotation_vectors and len(self.rotation_vectors) >= 2:
+            v1, v2 = self.rotation_vectors[0], self.rotation_vectors[1]
+            _rotate(self.lat, *v1); _rotate(self.lon, *v2)
+        else:
+            _rotate(self.lat, 1.0, 0.0, 0.0); _rotate(self.lon, 0.0, 0.0, 1.0)
+        return list(_current_matrix())
+
+    _TRACK_META = {
+        "none": ("Track: Off",  (0.28,0.33,0.41,0.86), (0.37,0.43,0.53,0.95), (0.94,0.96,1.0,1.0)),
+        "tool": ("Track: Tool", (0.90,0.63,0.18,0.92), (0.98,0.72,0.25,0.98), (0.08,0.09,0.12,1.0)),
+        "work": ("Track: Work", (0.18,0.72,0.84,0.92), (0.24,0.82,0.94,0.98), (0.08,0.09,0.12,1.0)),
+    }
+
+    def _available_track_modes(self):
+        if not self.show_track_gizmo: return []
+        modes = ["none"]
+        if self.tool2view is not None: modes.append("tool")
+        if self.work2view is not None: modes.append("work")
+        return modes if len(modes) > 1 else []
+
+    def _cycle_track_mode(self, step=1):
+        modes = self._available_track_modes()
+        if not modes: return
+        cur = self.track_mode if self.track_mode in modes else "none"
+        self.set_track_mode(modes[(modes.index(cur) + step) % len(modes)])
+
     def _gizmo_pill_entries(self):
-        return [("iso", "Iso", (0.25,0.29,0.36,0.86), (0.35,0.41,0.50,0.95), (0.95,0.97,1.0,1.0), 0.0)]
+        entries = [
+            ("proj", "Persp" if self.perspective else "Ortho",
+             (0.22,0.46,0.85,0.88) if self.perspective else (0.20,0.56,0.52,0.88),
+             (0.32,0.56,0.96,0.95) if self.perspective else (0.30,0.68,0.62,0.95),
+             (0.96,0.98,1.0,1.0), 0.0),
+            ("iso", "Iso", (0.25,0.29,0.36,0.86), (0.35,0.41,0.50,0.95), (0.95,0.97,1.0,1.0), 0.0),
+        ]
+        t_modes = self._available_track_modes()
+        if t_modes:
+            cur = self.track_mode if self.track_mode in t_modes else "none"
+            entries.append(("track", *self._TRACK_META[cur], 0.0))
+        return entries
 
     def _gizmo_layout(self, w, h):
         ts = min(int(self.gizmo_size) + 12, max(64, min(w, h) // 3))
@@ -2953,8 +2996,11 @@ class VismachScene(object):
     def click_gizmo(self, mx, my, reverse=False):
         res = self.hit_test_gizmo(mx, my) if self.show_gizmo else None
         if res is None: return False
-        if res[0] == "view": self.set_standard_view(res[1]); return True
-        if res[1] == "iso": self.set_standard_view("iso", step=(-1 if reverse else 1)); return True
+        kind, target = res
+        if kind == "view": self.set_standard_view(target); return True
+        if target == "proj": self.toggle_perspective(); return True
+        if target == "iso": self.set_standard_view("iso", step=(-1 if reverse else 1)); return True
+        if target == "track": self._cycle_track_mode(-1 if reverse else 1); return True
         return False
 
     def _draw_gizmo(self, w, h):
@@ -3026,6 +3072,7 @@ class VismachScene(object):
         glBindTexture(GL_TEXTURE_2D, 0); glBindBuffer(GL_ARRAY_BUFFER, 0); glBindVertexArray(0)
         _proj_matrix[:] = saved; glDepthMask(GL_TRUE); glEnable(GL_DEPTH_TEST)
 
+
     def get_viewport_size(self):
         return max(1, int(self._vp_w)), max(1, int(self._vp_h))
 
@@ -3058,6 +3105,24 @@ class VismachScene(object):
     def zoom(self, factor):
         self.distance = max(1e-3, self.distance * factor)
 
+    def set_track_mode(self, mode):
+        m = str(mode).lower()
+        if m in ("none", "tool", "work"):
+            self.track_mode = m
+            self._apply_camera_tracking()
+
+    def _apply_camera_tracking(self):
+        target = None
+        if self.track_mode == "tool" and self.tool2view is not None:
+            target = self.tool2view
+        elif self.track_mode == "work" and self.work2view is not None:
+            target = self.work2view
+        if target is not None and hasattr(target, "world_t"):
+            wt = target.world_t
+            self.xcenter = wt[12]
+            self.ycenter = wt[13]
+            self.zcenter = wt[14]
+
     def plotclear(self):
         del self.plotdata[:self.plotlen]
         self._bp_uploaded = 0
@@ -3081,6 +3146,8 @@ class VismachScene(object):
         self._bp_vbo = None
         self._bp_cap = 0
         self._bp_uploaded = 0
+        self._gizmo_vao = None
+        self._gizmo_vbo = None
         if self.hud is not None and self.hud._tex is not None:
             self.hud._tex = None
             self.hud._vao = None
@@ -3174,6 +3241,8 @@ class VismachScene(object):
             _gl33.draw_gradient(self.bg_top, self.bg_bottom)
 
         poll_all_stats()
+        if self.track_mode != "none":
+            self._apply_camera_tracking()
         proj, view = self.compute_camera_matrices(w, h)
         _proj_matrix[:] = proj
         _view_matrix[:] = view
@@ -3251,6 +3320,7 @@ class VismachScene(object):
             self.hud.draw()
         self._draw_gizmo(w, h)
 
+
 _SCENE_ATTRS = frozenset((
     "r_back", "g_back", "b_back",
     "perspective", "distance", "near", "far", "fovy",
@@ -3260,6 +3330,7 @@ _SCENE_ATTRS = frozenset((
     "plotdata", "plotlen", "hud",
     "use_gradient", "bg_top", "bg_bottom", "show_gizmo", "gizmo_size",
     "show_shadow", "shadow_z", "shadow_radius", "shadow_opacity",
+    "track_mode", "show_track_gizmo",
 ))
 
 
@@ -3492,7 +3563,7 @@ class _GL33Canvas(tkinter.Frame):
 
     def _on_btn1_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
-        if self.scene.click_gizmo(event.x, event.y):
+        if self.scene.click_gizmo(event.x, event.y, reverse=bool(event.state & 0x0001)):
             self.tkRedraw()
 
     def _on_btn2_press(self, event):
@@ -3500,6 +3571,8 @@ class _GL33Canvas(tkinter.Frame):
 
     def _on_btn3_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
+        if self.scene.click_gizmo(event.x, event.y, reverse=True):
+            self.tkRedraw()
 
     def _on_btn3_motion(self, event):
         dy = event.y - self._last_my
