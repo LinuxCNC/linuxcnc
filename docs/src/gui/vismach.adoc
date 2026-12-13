@@ -40,9 +40,13 @@ the standalone Tkinter window and external OpenGL 3.3 Core hosts:
   `shadow_z` or `shadow_radius` is `None`.
 * *Interactive XYZ Orientation Gizmo* (`scene.show_gizmo = True`,
   `scene.gizmo_size`) — Displays a clickable 3D RGB axis triad in the
-  bottom-right corner (`+X`, `-X`, `+Y`, `-Y`, `+Z`, `-Z`) with a corner
-  Isometric home badge. External hosts can forward pointer events to
-  `scene.hover_gizmo(x, y)` and `scene.click_gizmo(x, y)`.
+  bottom-right corner (`+X`, `-X`, `+Y`, `-Y`, `+Z`, `-Z`) with an
+  upper-left Isometric home badge, an upper-right `Persp`/`Ortho` toggle
+  pill, a lower-left camera tracking arc (`None`, `Tool`, `Work`), and a
+  lower-right `Clear` pill button (shown automatically whenever a backplot
+  is active). External hosts can forward pointer events to
+  `scene.hover_gizmo(x, y)` and `scene.click_gizmo(x, y)` (or via
+  `scene.hover_pointer(x, y)` and `scene.press_pointer(x, y)`).
 * *Standard Views* — `scene.set_standard_view(name)` snaps to
   `"iso"`, `"top"`, `"bottom"`, `"front"`, `"back"`, `"right"`, or `"left"`.
 

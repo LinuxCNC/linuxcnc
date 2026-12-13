@@ -4586,6 +4586,8 @@ class VismachScene(object):
         self._bp_uploaded = 0
         self._gizmo_vao = None
         self._gizmo_vbo = None
+        self._clear_hover = False
+        self._plotters = []
 
     @property
     def hud(self):
@@ -4596,6 +4598,12 @@ class VismachScene(object):
         self._hud = value
         if value is not None:
             value.app = self
+
+    def _has_backplot(self):
+        return bool(
+            (self.world2view is not None and self.work2view is not None and self.tool2view is not None)
+            or self.plotdata
+        )
 
     _STANDARD_VIEWS = {
         "iso": (-55.0, -45.0),
@@ -4684,6 +4692,11 @@ class VismachScene(object):
         if t_modes:
             cur = self.track_mode if self.track_mode in t_modes else "none"
             entries.append(("track", *self._TRACK_META[cur], 0.0))
+        if self._has_backplot():
+            has_pts = len(self.plotdata) >= 2
+            c_col = (0.48,0.22,0.24,0.88) if has_pts else (0.28,0.20,0.22,0.65)
+            c_txt = (0.96,0.98,1.0,1.0) if has_pts else (0.70,0.72,0.76,0.75)
+            entries.append(("clear", "Clear", c_col, (0.72,0.26,0.28,0.95), c_txt, 5.0))
         return entries
 
     def _gizmo_layout(self, w, h):
@@ -4734,8 +4747,9 @@ class VismachScene(object):
     def hover_gizmo(self, mx, my):
         res = self.hit_test_gizmo(mx, my)
         nh = res[1] if res is not None else None
-        chg = (nh != self._gizmo_hover)
+        chg = (nh != self._gizmo_hover) or self._clear_hover
         self._gizmo_hover = nh
+        self._clear_hover = (nh == "clear")
         return chg
 
     def click_gizmo(self, mx, my, reverse=False):
@@ -4746,6 +4760,7 @@ class VismachScene(object):
         if target == "proj": self.toggle_perspective(); return True
         if target == "iso": self.set_standard_view("iso", step=(-1 if reverse else 1)); return True
         if target == "track": self._cycle_track_mode(-1 if reverse else 1); return True
+        if target == "clear": self.plotclear(); return True
         return False
 
     def hover_pointer(self, mx, my):
@@ -4795,8 +4810,9 @@ class VismachScene(object):
         if self.hud is not None and self.hud._hover_ctrl is not None:
             self.hud._hover_ctrl = None
             hud_chg = True
-        if hud_chg or self._gizmo_hover is not None:
+        if hud_chg or self._gizmo_hover is not None or self._clear_hover:
             self._gizmo_hover = None
+            self._clear_hover = False
             return True
         return False
 
@@ -5021,6 +5037,12 @@ class VismachScene(object):
         glDrawArrays(GL_LINE_STRIP, 0, count)
         glBindBuffer(GL_ARRAY_BUFFER, 0)
         glBindVertexArray(0)
+
+    def clear_plotters(self):
+        """Clears the backplot history on all Plotter nodes in the scene."""
+        for p in self._plotters:
+            if hasattr(p, "clear"):
+                p.clear()
 
     def render_frame(self, width=None, height=None):
         """Renders one complete frame into the active OpenGL 3.3 Core context."""
