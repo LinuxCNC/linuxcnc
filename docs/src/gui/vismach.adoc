@@ -561,6 +561,37 @@ Lines added to the corner HUD are evaluated and redrawn on every refresh cycle:
   `show(string)` makes the HUD visible and appends `string` to the corner box;
   `hide()` hides the entire HUD and all 3D callouts.
 
+=== Interactive HUD Control Panel
+
+`Hud` can render a collapsible on-screen control drawer anchored at the
+bottom-left corner of the OpenGL viewport (expanding upward above its
+pinned title bar) to adjust HAL pins, signals, and machine modes without
+an external PyVCP/GladeVCP panel.
+
+* `myhud.set_panel_title(title="Controls", collapsed=False)` +
+  Sets the title and initial collapsed state of the interactive control drawer.
+* `myhud.add_status_badge(label, states, tag=None)` +
+  Displays a live multi-state indicator badge. `states` is a list of
+  `(condition_expr, display_text[, rgba])` tuples.
+* `myhud.add_button(label, target, pin=None, value=1, momentary=True, tag=None)` +
+  Adds a clickable button bound to a `hal.component` pin, external HAL pin
+  name, or `":signal-name"`. When `momentary=True` (default), writes `value` on
+  press and `0` on release.
+* `myhud.add_selector(label, options, momentary=True, tag=None)` +
+  Adds a single row with `label` on the left and inline state-indicating
+  buttons on the right. `options` is a list of
+  `(btn_label, target, active_expr[, active_rgba[, pin[, value]]])` tuples.
+* `myhud.add_toggle(label, target, pin=None, initial=None, tag=None)` +
+  Adds a boolean checkbox toggle bound to a HAL pin or `":signal-name"`, with
+  an optional `initial` startup value.
+* `myhud.add_slider(label, target, pin=None, min_val=0.0, max_val=1.0, step=0.05, fmt="{:.2f}", initial=None, tag=None)` +
+  Adds a precision slider supporting track dragging, `[-]` and `[+]` step
+  buttons, mouse-wheel steps while hovered, and click-to-type numeric entry
+  (`Enter` to apply, `Esc` to cancel).
+* `myhud.apply_initial_values()` +
+  Re-applies configured `initial=` values for all controls (called
+  automatically once at startup by `main()`).
+
 === 3D Part Callouts (`add_3d_label`)
 
 `add_3d_label()` projects a 3D `Capture()` node onto 2D screen coordinates on
@@ -762,5 +793,10 @@ OpenGL 3.3 Core widget (for example `QOpenGLWidget` or `Gtk.GLArea`):
 * `scene.hud.atlas_builder = fn` — Optional callback `fn(family, pt_size)`
   returning `(atlas_width, atlas_height, alpha_bytes)` to supply a custom
   font glyph atlas when `libXft` is unavailable.
-
+* `scene.hover_pointer(mx, my)`, `scene.press_pointer(mx, my)`,
+  `scene.drag_pointer(mx, my)`, `scene.release_pointer()`,
+  `scene.scroll_pointer(mx, my, delta_steps, zoom_factor=None)`,
+  `scene.leave_pointer()`, and `scene.handle_key(keysym, char="")` +
+  Toolkit-agnostic input methods that route pointer and keyboard events to
+  interactive `Hud` controls and the 3D orientation gizmo.
 // vim: set syntax=asciidoc:

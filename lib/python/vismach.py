@@ -3138,6 +3138,89 @@ def _compile_hud_template(template, prefix_cache):
         return lambda f=fmt_str: f
     return lambda f=fmt_str, gs=getters: f.format(*[g() for g in gs])
 
+def _make_hal_writer(target, pin=None):
+    """Creates a callable `write(val)` that updates a dict key, hal.component pin, external HAL pin, or signal."""
+    if isinstance(target, dict):
+        k = str(pin)
+        def _write_dict(val):
+            cur = target.get(k)
+            if isinstance(cur, bool):
+                target[k] = bool(val)
+            elif isinstance(cur, int) and not isinstance(cur, bool):
+                target[k] = int(round(float(val)))
+            else:
+                target[k] = val if isinstance(val, bool) else float(val)
+        return _write_dict
+
+    if isinstance(target, hal.component):
+        p = str(pin)
+        def _write_comp(val):
+            cur = target[p]
+            if isinstance(cur, bool):
+                target[p] = bool(val)
+            elif isinstance(cur, int):
+                target[p] = int(round(float(val)))
+            else:
+                target[p] = float(val)
+        return _write_comp
+
+    name = str(target if pin is None else pin).strip()
+    if name.startswith(":"):
+        sig = name[1:]
+        bound_in = None
+        res = subprocess.run(["halcmd", "-s", "show", "sig", sig], capture_output=True, text=True)
+        for line in res.stdout.splitlines():
+            parts = line.strip().split()
+            for idx, tok in enumerate(parts[:-1]):
+                if tok in ("<==", "<=>"):
+                    bound_in = parts[idx + 1]
+                    break
+            if bound_in:
+                break
+        if bound_in is not None:
+            def _write_sig_pin(val, p=bound_in):
+                v_str = ("1" if val else "0") if isinstance(val, bool) else str(val)
+                try:
+                    hal.set_p(p, v_str)
+                except Exception:
+                    halcmd("setp %s %s" % (p, v_str), warn_unlink=False)
+            return _write_sig_pin
+        def _write_sig(val):
+            v_str = ("1" if val else "0") if isinstance(val, bool) else str(val)
+            halcmd("sets %s %s" % (sig, v_str), warn_unlink=False)
+        return _write_sig
+
+    def _write_pin(val):
+        v_str = ("1" if val else "0") if isinstance(val, bool) else str(val)
+        try:
+            hal.set_p(name, v_str)
+        except Exception:
+            halcmd("setp %s %s" % (name, v_str), warn_unlink=False)
+    return _write_pin
+
+def _make_hal_reader(target, pin, prefix_cache):
+    """Creates a zero-arg callable `read()` for a dict key, hal.component pin, external pin, signal, or expression."""
+    if isinstance(target, dict):
+        return _make_attr_getter(target, str(pin))
+    if isinstance(target, hal.component):
+        return _make_attr_getter(target, str(pin))
+    name = str(target if pin is None else pin).strip()
+    if "{" in name or "}" in name:
+        return _compile_arg(name, None, prefix_cache)
+    if name.startswith(":"):
+        sig = name[1:]
+        # Resolve one connected pin on the signal once at startup so live reads use fast hal.get_value()
+        res = subprocess.run(["halcmd", "-s", "show", "sig", sig], capture_output=True, text=True)
+        for line in res.stdout.splitlines():
+            parts = line.strip().split()
+            for idx, tok in enumerate(parts[:-1]):
+                if tok in ("<==", "==>", "<=>"):
+                    bound_pin = parts[idx + 1]
+                    return _make_hal_pin_getter(bound_pin)
+        sys.stderr.write("Vismach warning: HAL signal %r has no linked pins\n" % sig)
+        return lambda: 0.0
+    return _compile_hud_val(name, prefix_cache)
+
 # head up display - draws a semi-transparent text box.
 _FONT_8X13 = {
     32: (0,0,0,0,0,0,0,0,0,0,0,0,0), 33: (24,24,24,24,24,24,24,0,0,24,24,0,0),
@@ -3222,6 +3305,16 @@ class Hud(object):
         self._cached_key = None
         self._cached_bg_count = 0
         self._cached_glyph_count = 0
+        self.controls = []
+        self.panel_title = "Controls"
+        self.panel_collapsed = False
+        self._panel_pos = None          # (x0, y0, x1, y1) in OpenGL bottom-left coords
+        self._ctrl_rects = []           # cached hit regions from last draw
+        self._hover_ctrl = None
+        self._active_slider = None      # index into self.controls during drag
+        self._pressed_btn = None        # index into self.controls while mouse button held
+        self._editing_idx = None        # index of slider currently in keyboard edit mode
+        self._edit_buf = ""
 
     def set_font(self, font_name=None, size=15):
         """Sets a custom Xft font family/pattern (e.g. 'DejaVu Sans Mono') and pixel size."""
@@ -3292,6 +3385,124 @@ class Hud(object):
             "line_rgba": line_rgba,
         })
 
+    def set_panel_title(self, title="Controls", collapsed=False):
+        """Sets the header title and initial collapsed state of the interactive HUD control drawer."""
+        self.panel_title = str(title)
+        self.panel_collapsed = bool(collapsed)
+
+    def add_status_badge(self, label, states, tag=None):
+        """
+        Adds a multi-state live indicator pill to the HUD control panel.
+        `states` is a list of `(condition_expr, display_text[, rgba])` tuples.
+        """
+        prefix_cache = _capture_caller_prefixes()
+        compiled = []
+        for entry in states:
+            cond_fn = _compile_hud_val(entry[0], prefix_cache)
+            text = str(entry[1])
+            rgba = entry[2] if len(entry) > 2 else (0.22, 0.55, 0.85, 0.90)
+            compiled.append((cond_fn, text, rgba))
+        self.controls.append({
+            "kind": "badge",
+            "label": str(label),
+            "states": compiled,
+            "tag": tag,
+        })
+
+    def add_button(self, label, target, pin=None, value=1, momentary=True, tag=None):
+        """
+        Adds a clickable button to the HUD control panel.
+        If `momentary=True`, writes `value` on press and `0` on release.
+        """
+        writer = _make_hal_writer(target, pin)
+        self.controls.append({
+            "kind": "button",
+            "label": str(label),
+            "write": writer,
+            "value": value,
+            "momentary": bool(momentary),
+            "tag": tag,
+        })
+
+    def add_selector(self, label, options, momentary=True, tag=None):
+        """
+        Adds a single row with `label` on the left and inline state buttons on the right.
+        `options` is a list of `(btn_label, target, active_expr[, active_rgba[, pin[, value]]])` tuples.
+        """
+        prefix_cache = _capture_caller_prefixes()
+        compiled_opts = []
+        for opt in options:
+            btn_lbl = str(opt[0])
+            target = opt[1]
+            active_fn = _compile_hud_val(opt[2], prefix_cache)
+            active_col = opt[3] if (len(opt) > 3 and opt[3] is not None) else (0.22, 0.56, 0.90, 0.94)
+            pin = opt[4] if len(opt) > 4 else None
+            val = opt[5] if len(opt) > 5 else 1
+            compiled_opts.append({
+                "label": btn_lbl,
+                "write": _make_hal_writer(target, pin),
+                "active": active_fn,
+                "color": active_col if len(active_col) == 4 else (*active_col[:3], 0.94),
+                "value": val,
+            })
+        self.controls.append({
+            "kind": "selector",
+            "label": str(label),
+            "options": compiled_opts,
+            "momentary": bool(momentary),
+            "tag": tag,
+        })
+
+    def add_toggle(self, label, target, pin=None, initial=None, tag=None):
+        """Adds a boolean checkbox toggle bound to a HAL pin or signal."""
+        prefix_cache = _capture_caller_prefixes()
+        reader = _make_hal_reader(target, pin, prefix_cache)
+        writer = _make_hal_writer(target, pin)
+        init_val = bool(initial) if initial is not None else None
+        if init_val is not None:
+            writer(init_val)
+        self.controls.append({
+            "kind": "toggle",
+            "label": str(label),
+            "read": reader,
+            "write": writer,
+            "initial": init_val,
+            "tag": tag,
+        })
+
+    def add_slider(self, label, target, pin=None, min_val=0.0, max_val=1.0,
+                   step=0.05, fmt="{:.2f}", initial=None, tag=None):
+        """
+        Adds an interactive slider with drag, [-] / [+] step buttons,
+        mouse-wheel adjustment, and click-to-type numeric entry.
+        """
+        prefix_cache = _capture_caller_prefixes()
+        reader = _make_hal_reader(target, pin, prefix_cache)
+        writer = _make_hal_writer(target, pin)
+        lo, hi = float(min_val), float(max_val)
+        st = max(1e-9, float(step))
+        init_val = max(lo, min(hi, float(initial))) if initial is not None else None
+        if init_val is not None:
+            writer(init_val)
+        self.controls.append({
+            "kind": "slider",
+            "label": str(label),
+            "read": reader,
+            "write": writer,
+            "min": lo,
+            "max": hi,
+            "step": st,
+            "fmt": str(fmt),
+            "initial": init_val,
+            "tag": tag,
+        })
+
+    def apply_initial_values(self):
+        """Re-applies configured `initial=` values for all controls."""
+        for ctrl in self.controls:
+            if ctrl.get("initial") is not None:
+                ctrl["write"](ctrl["initial"])
+
     def _project_capture_to_screen(self, capture_obj, w, h):
         """Projects a Capture() eye-space position into 2D pixel coordinates (OpenGL origin bottom-left)."""
         t = getattr(capture_obj, "t", None)
@@ -3313,6 +3524,56 @@ class Hud(object):
         sx = (ndc_x * 0.5 + 0.5) * float(w)
         sy = (ndc_y * 0.5 + 0.5) * float(h)
         return sx, sy
+
+    def _flush_2d_batches(self, w, h, solid_batches, glyph_batches):
+        """Uploads color-grouped solid quads and text glyphs in one VBO batch and draws them."""
+        if not solid_batches and not glyph_batches:
+            return
+
+        all_floats, solid_runs, glyph_runs = [], [], []
+        for col, verts in solid_batches.items():
+            if verts:
+                start = len(all_floats) // 4
+                all_floats.extend(verts)
+                solid_runs.append((col, start, len(verts) // 4))
+
+        for col, verts in glyph_batches.items():
+            if verts:
+                start = len(all_floats) // 4
+                all_floats.extend(verts)
+                glyph_runs.append((col, start, len(verts) // 4))
+
+        if not all_floats:
+            return
+
+        glBindVertexArray(self._vao)
+        glBindBuffer(GL_ARRAY_BUFFER, self._vbo)
+        raw = struct.pack("<%df" % len(all_floats), *all_floats)
+        glBufferData(GL_ARRAY_BUFFER, len(raw), raw, GL_DYNAMIC_DRAW)
+        self._cached_key = None
+
+        ortho = _mat4_ortho(0.0, float(w), 0.0, float(h), -1.0, 1.0)
+        _gl33.hud.use()
+        _gl33.hud.set_mat4("u_proj", ortho)
+
+        if solid_runs:
+            _gl33.hud.set_int("u_use_tex", 0)
+            for col, start, count in solid_runs:
+                _gl33.hud.set_vec4("u_color", *col)
+                glDrawArrays(GL_TRIANGLES, start, count)
+
+        if glyph_runs:
+            glActiveTexture(GL_TEXTURE0)
+            glBindTexture(GL_TEXTURE_2D, self._tex)
+            _gl33.hud.set_int("u_tex", 0)
+            _gl33.hud.set_int("u_use_tex", 1)
+            for col, start, count in glyph_runs:
+                _gl33.hud.set_vec4("u_color", *col)
+                glDrawArrays(GL_TRIANGLES, start, count)
+            glBindTexture(GL_TEXTURE_2D, 0)
+
+        glBindBuffer(GL_ARRAY_BUFFER, 0)
+        glBindVertexArray(0)
 
     def _draw_3d_labels(self, w, h, show_list):
         if not self.labels_3d:
@@ -3445,54 +3706,391 @@ class Hud(object):
                     tx += cw
                 ty -= ch_h
 
-        if not solid_batches:
+        self._flush_2d_batches(w, h, solid_batches, glyph_batches)
+
+    @staticmethod
+    def _snap_slider(ctrl, raw_val):
+        lo, hi, st = ctrl["min"], ctrl["max"], ctrl["step"]
+        v = max(lo, min(hi, float(raw_val)))
+        snapped = lo + round((v - lo) / st) * st
+        # Clean floating-point rounding artifacts based on step precision (handles 1e-5 etc.)
+        s_fixed = ("%.10f" % st).rstrip("0")
+        decimals = len(s_fixed.split(".")[1]) if "." in s_fixed else 0
+        return max(lo, min(hi, round(snapped, decimals)))
+
+    def _commit_text_edit(self):
+        idx = self._editing_idx
+        self._editing_idx = None
+        if idx is None or not (0 <= idx < len(self.controls)):
+            return
+        ctrl = self.controls[idx]
+        try:
+            val = float(self._edit_buf.strip())
+            ctrl["write"](self._snap_slider(ctrl, val))
+        except ValueError:
+            pass
+        self._edit_buf = ""
+
+    def handle_key(self, keysym, char=""):
+        """Handles keyboard input when a HUD slider value box is being edited. Returns True if consumed."""
+        if self._editing_idx is None:
+            return False
+        if keysym in ("Return", "KP_Enter"):
+            self._commit_text_edit()
+            return True
+        if keysym == "Escape":
+            self._editing_idx = None
+            self._edit_buf = ""
+            return True
+        if keysym == "BackSpace":
+            self._edit_buf = self._edit_buf[:-1]
+            return True
+        if char and char in "0123456789.-+":
+            if char == "." and "." in self._edit_buf:
+                return True
+            if char in "-+" and len(self._edit_buf) > 0:
+                return True
+            self._edit_buf += char
+            return True
+        return True
+
+    def _set_slider_from_x(self, ctrl, track_rect, px_gl):
+        tx0, _, tx1, _ = track_rect
+        frac = (px_gl - tx0) / max(1.0, tx1 - tx0)
+        raw = ctrl["min"] + max(0.0, min(1.0, frac)) * (ctrl["max"] - ctrl["min"])
+        ctrl["write"](self._snap_slider(ctrl, raw))
+
+    def hit_test_controls(self, mx, my):
+        """Returns `(kind, ctrl_idx, sub_part)` under `(mx, my)` (top-left origin), or None."""
+        if not self.controls or self.hide_hud:
+            return None
+        _, h = self._get_viewport_size()
+        px_gl = float(mx)
+        py_gl = float(h) - float(my)
+        for kind, idx, sub, (x0, y0, x1, y1) in reversed(self._ctrl_rects):
+            if x0 <= px_gl <= x1 and y0 <= py_gl <= y1:
+                return (kind, idx, sub)
+        return None
+
+    def hover_controls(self, mx, my):
+        hit = self.hit_test_controls(mx, my)
+        changed = (hit != self._hover_ctrl)
+        self._hover_ctrl = hit
+        return changed
+
+    def press_controls(self, mx, my):
+        """Handles left mouse press inside the HUD control panel. Returns True if consumed."""
+        if not self.controls or self.hide_hud:
+            return False
+        _, h = self._get_viewport_size()
+        px_gl = float(mx)
+        py_gl = float(h) - float(my)
+        hit = self.hit_test_controls(mx, my)
+
+        # Clicking outside an active text-edit box commits the typed value
+        if self._editing_idx is not None:
+            if hit is None or hit[1] != self._editing_idx or hit[2] != "valbox":
+                self._commit_text_edit()
+
+        if hit is None:
+            return False
+
+        kind, idx, sub = hit
+        if kind == "header":
+            self.panel_collapsed = not self.panel_collapsed
+            return True
+
+        ctrl = self.controls[idx]
+        if kind == "button":
+            self._pressed_btn = idx
+            ctrl["write"](ctrl["value"])
+            return True
+
+        if kind == "toggle":
+            ctrl["write"](not bool(ctrl["read"]()))
+            return True
+
+        if kind == "slider":
+            cur = float(ctrl["read"]())
+            if sub == "dec":
+                ctrl["write"](self._snap_slider(ctrl, cur - ctrl["step"]))
+                return True
+            if sub == "inc":
+                ctrl["write"](self._snap_slider(ctrl, cur + ctrl["step"]))
+                return True
+            if sub == "valbox":
+                self._editing_idx = idx
+                self._edit_buf = str(self._snap_slider(ctrl, cur))
+                return True
+            if sub == "track":
+                self._active_slider = (idx, None)
+                for k2, i2, s2, r2 in self._ctrl_rects:
+                    if i2 == idx and s2 == "track":
+                        self._active_slider = (idx, r2)
+                        self._set_slider_from_x(ctrl, r2, px_gl)
+                        break
+                return True
+        if kind == "selector":
+            self._pressed_btn = (idx, sub)
+            opt = ctrl["options"][sub]
+            opt["write"](opt["value"])
+            return True
+        return True
+
+    def drag_controls(self, mx, my):
+        """Updates active slider during left-button drag. Returns True if consumed."""
+        if self._active_slider is None:
+            return False
+        idx, track_rect = self._active_slider
+        if track_rect is not None and 0 <= idx < len(self.controls):
+            self._set_slider_from_x(self.controls[idx], track_rect, float(mx))
+        return True
+
+    def release_controls(self):
+        """Releases active slider drag or momentary button. Returns True if state changed."""
+        changed = False
+        if self._active_slider is not None:
+            self._active_slider = None
+            changed = True
+        if self._pressed_btn is not None:
+            pressed = self._pressed_btn
+            self._pressed_btn = None
+            if isinstance(pressed, tuple):
+                idx, opt_idx = pressed
+                if 0 <= idx < len(self.controls):
+                    ctrl = self.controls[idx]
+                    if ctrl.get("momentary"):
+                        ctrl["options"][opt_idx]["write"](0)
+            elif 0 <= pressed < len(self.controls):
+                ctrl = self.controls[pressed]
+                if ctrl.get("momentary"):
+                    ctrl["write"](0)
+            changed = True
+        return changed
+
+    def scroll_controls(self, mx, my, delta_steps):
+        """Steps a hovered slider by `delta_steps * step` on mouse wheel. Returns True if consumed."""
+        hit = self.hit_test_controls(mx, my)
+        if hit is None or hit[0] != "slider":
+            return False
+        ctrl = self.controls[hit[1]]
+        cur = float(ctrl["read"]())
+        ctrl["write"](self._snap_slider(ctrl, cur + delta_steps * ctrl["step"]))
+        return True
+
+    def _draw_control_panel(self, w, h, show_list, top_offset=0.0):
+        if not self.controls:
+            self._ctrl_rects = []
             return
 
-        # Pack all batches into a single shared VBO upload
-        all_floats = []
-        solid_runs = []
-        for col, verts in solid_batches.items():
-            if verts:
-                start = len(all_floats) // 4
-                all_floats.extend(verts)
-                solid_runs.append((col, start, len(verts) // 4))
+        cw = self._char_step_x
+        ch_h = self._glyph_h
+        pad_x, pad_y = 8.0, 6.0
+        row_h = ch_h + 8.0
+        hdr_h = ch_h + 8.0
 
-        glyph_runs = []
-        for col, verts in glyph_batches.items():
-            if verts:
-                start = len(all_floats) // 4
-                all_floats.extend(verts)
-                glyph_runs.append((col, start, len(verts) // 4))
+        visible = []
+        for idx, ctrl in enumerate(self.controls):
+            tag = ctrl.get("tag")
+            if tag is not None:
+                tag_list = tag if isinstance(tag, list) else [tag]
+                if not any(t in show_list for t in tag_list):
+                    continue
+            visible.append((idx, ctrl))
 
-        glBindVertexArray(self._vao)
-        glBindBuffer(GL_ARRAY_BUFFER, self._vbo)
-        raw = struct.pack("<%df" % len(all_floats), *all_floats)
-        glBufferData(GL_ARRAY_BUFFER, len(raw), raw, GL_DYNAMIC_DRAW)
-        self._cached_key = None
+        min_row_w = [len(self.panel_title) * cw + 60.0]
+        for _, c in visible:
+            lbl_w = len(c["label"]) * cw
+            if c["kind"] == "selector":
+                opts = c["options"]
+                bw = max(58.0, max(len(o["label"]) for o in opts) * cw + 14.0)
+                min_row_w.append(lbl_w + len(opts) * bw + max(0, len(opts) - 1) * 4.0 + 24.0)
+            else:
+                min_row_w.append(lbl_w + 215.0)
+        panel_w = min(max(280.0, max(min_row_w)), float(w) - 16.0)
 
-        ortho = _mat4_ortho(0.0, float(w), 0.0, float(h), -1.0, 1.0)
-        _gl33.hud.use()
-        _gl33.hud.set_mat4("u_proj", ortho)
+        x0 = 8.0
+        y0 = 8.0
+        total_h = hdr_h + (0.0 if self.panel_collapsed else len(visible) * (row_h + 3.0) + pad_y)
+        max_y1 = max(y0 + hdr_h, float(h) - top_offset - 8.0)
+        y1 = min(max_y1, y0 + total_h)
 
-        # Draw all background boxes, lines, and dots per color group
-        _gl33.hud.set_int("u_use_tex", 0)
-        for col, start, count in solid_runs:
-            _gl33.hud.set_vec4("u_color", *col)
-            glDrawArrays(GL_TRIANGLES, start, count)
+        solid_batches = {}
+        glyph_batches = {}
+        rects = []
 
-        # Draw all text glyphs per color group
-        if glyph_runs:
-            glActiveTexture(GL_TEXTURE0)
-            glBindTexture(GL_TEXTURE_2D, self._tex)
-            _gl33.hud.set_int("u_tex", 0)
-            _gl33.hud.set_int("u_use_tex", 1)
-            for col, start, count in glyph_runs:
-                _gl33.hud.set_vec4("u_color", *col)
-                glDrawArrays(GL_TRIANGLES, start, count)
-            glBindTexture(GL_TEXTURE_2D, 0)
+        def _quad(col, qx0, qy0, qx1, qy1):
+            solid_batches.setdefault(col, []).extend([
+                qx0, qy0, 0.0, 0.0,  qx1, qy0, 0.0, 0.0,  qx1, qy1, 0.0, 0.0,
+                qx0, qy0, 0.0, 0.0,  qx1, qy1, 0.0, 0.0,  qx0, qy1, 0.0, 0.0,
+            ])
 
-        glBindBuffer(GL_ARRAY_BUFFER, 0)
-        glBindVertexArray(0)
+        def _text(col, text_str, tx, ty, max_w=None):
+            buf = glyph_batches.setdefault(col, [])
+            cur_x = tx
+            for ch in str(text_str):
+                if max_w is not None and (cur_x + cw - tx) > max_w:
+                    break
+                code = ord(ch)
+                if 32 <= code <= 255 and code != 127:
+                    u0, u1 = code / 256.0, (code + 1) / 256.0
+                    gx1, gy1 = cur_x + self._glyph_w, ty + self._glyph_h
+                    buf.extend([
+                        cur_x, ty, u0, 1.0,  gx1, ty, u1, 1.0,  gx1, gy1, u1, 0.0,
+                        cur_x, ty, u0, 1.0,  gx1, gy1, u1, 0.0,  cur_x, gy1, u0, 0.0,
+                    ])
+                cur_x += cw
+
+        bg_main = (0.08, 0.10, 0.14, 0.84)
+        hdr_hovered = (self._hover_ctrl is not None and self._hover_ctrl[0] == "header")
+        bg_hdr = (0.18, 0.24, 0.34, 0.94) if hdr_hovered else (0.13, 0.17, 0.24, 0.92)
+        txt_main = (0.94, 0.96, 0.99, 1.0)
+        txt_dim = (0.75, 0.80, 0.88, 1.0)
+
+        # Panel background + collapsible header pinned at bottom (y0 .. y0 + hdr_h)
+        _quad(bg_main, x0, y0, x0 + panel_w, y1)
+        _quad(bg_hdr, x0, y0, x0 + panel_w, y0 + hdr_h)
+        rects.append(("header", -1, "header", (x0, y0, x0 + panel_w, y0 + hdr_h)))
+        arrow = "[+]" if self.panel_collapsed else "[-]"
+        _text(txt_main, "%s %s" % (arrow, self.panel_title), x0 + pad_x, y0 + 4.0, panel_w - 2 * pad_x)
+
+        if not self.panel_collapsed:
+            cur_y1 = y1 - pad_y
+            for idx, ctrl in visible:
+                ry1 = cur_y1
+                ry0 = ry1 - row_h
+                cur_y1 = ry0 - 3.0
+                kind = ctrl["kind"]
+                hovered = (self._hover_ctrl is not None and self._hover_ctrl[1] == idx)
+                sub_hover = self._hover_ctrl[2] if hovered else None
+
+                if kind == "badge":
+                    _text(txt_dim, ctrl["label"], x0 + pad_x, ry0 + 4.0)
+                    badge_txt, badge_col = "-", (0.25, 0.28, 0.34, 0.85)
+                    for cond_fn, st_txt, st_col in ctrl["states"]:
+                        if cond_fn():
+                            badge_txt = st_txt
+                            badge_col = st_col if len(st_col) == 4 else (*st_col[:3], 0.90)
+                            break
+                    bw = max(90.0, len(badge_txt) * cw + 14.0)
+                    bx1 = x0 + panel_w - pad_x
+                    bx0 = bx1 - bw
+                    _quad(badge_col, bx0, ry0 + 2.0, bx1, ry1 - 2.0)
+                    _text((1.0, 1.0, 1.0, 1.0), badge_txt, bx0 + 7.0, ry0 + 4.0)
+
+                elif kind == "button":
+                    pressed = (self._pressed_btn == idx)
+                    bcol = (0.28, 0.56, 0.92, 0.96) if pressed else (
+                        (0.24, 0.34, 0.48, 0.92) if hovered else (0.18, 0.24, 0.34, 0.88)
+                    )
+                    bx0, bx1 = x0 + pad_x, x0 + panel_w - pad_x
+                    _quad(bcol, bx0, ry0 + 1.0, bx1, ry1 - 1.0)
+                    rects.append(("button", idx, "btn", (bx0, ry0 + 1.0, bx1, ry1 - 1.0)))
+                    tx = bx0 + max(6.0, ((bx1 - bx0) - len(ctrl["label"]) * cw) * 0.5)
+                    _text(txt_main, ctrl["label"], tx, ry0 + 4.0)
+
+                elif kind == "selector":
+                    opts = ctrl["options"]
+                    n_opts = max(1, len(opts))
+                    btn_w = max(58.0, max(len(o["label"]) for o in opts) * cw + 14.0)
+                    gap = 4.0
+                    total_btns_w = n_opts * btn_w + (n_opts - 1) * gap
+                    bx_start = x0 + panel_w - pad_x - total_btns_w
+                    label_max_w = max(20.0, bx_start - (x0 + pad_x) - 6.0)
+                    _text(txt_dim, ctrl["label"], x0 + pad_x, ry0 + 4.0, label_max_w)
+
+                    for opt_idx, opt in enumerate(opts):
+                        ox0 = bx_start + opt_idx * (btn_w + gap)
+                        ox1 = ox0 + btn_w
+                        is_active = bool(opt["active"]())
+                        is_pressed = (self._pressed_btn == (idx, opt_idx))
+                        is_opt_hover = (hovered and sub_hover == opt_idx)
+                        if is_pressed:
+                            ocol = (0.34, 0.64, 0.98, 0.98)
+                        elif is_active:
+                            ocol = opt["color"]
+                        elif is_opt_hover:
+                            ocol = (0.24, 0.32, 0.44, 0.92)
+                        else:
+                            ocol = (0.15, 0.19, 0.27, 0.86)
+                        _quad(ocol, ox0, ry0 + 1.0, ox1, ry1 - 1.0)
+                        rects.append(("selector", idx, opt_idx, (ox0, ry0 + 1.0, ox1, ry1 - 1.0)))
+                        tx = ox0 + max(4.0, (btn_w - len(opt["label"]) * cw) * 0.5)
+                        _text((1.0, 1.0, 1.0, 1.0) if is_active else txt_dim, opt["label"], tx, ry0 + 4.0)
+
+                elif kind == "toggle":
+                    val = bool(ctrl["read"]())
+                    _text(txt_main, ctrl["label"], x0 + pad_x, ry0 + 4.0)
+                    box_sz = ch_h
+                    bx1 = x0 + panel_w - pad_x
+                    bx0 = bx1 - box_sz
+                    by0 = ry0 + (row_h - box_sz) * 0.5
+                    by1 = by0 + box_sz
+                    frame_col = (0.32, 0.62, 0.95, 0.95) if hovered else (0.26, 0.32, 0.42, 0.90)
+                    _quad(frame_col, bx0, by0, bx1, by1)
+                    if val:
+                        _quad((0.20, 0.82, 0.42, 1.0), bx0 + 3.0, by0 + 3.0, bx1 - 3.0, by1 - 3.0)
+                    else:
+                        _quad((0.10, 0.12, 0.16, 1.0), bx0 + 2.0, by0 + 2.0, bx1 - 2.0, by1 - 2.0)
+                    rects.append(("toggle", idx, "chk", (x0 + pad_x, ry0, bx1, ry1)))
+
+                elif kind == "slider":
+                    val = float(ctrl["read"]())
+                    lo, hi = ctrl["min"], ctrl["max"]
+                    frac = max(0.0, min(1.0, (val - lo) / max(1e-9, hi - lo)))
+
+                    # Layout from right: [valbox] [+] [===track===] [-]  Label
+                    val_str = (self._edit_buf + "|") if self._editing_idx == idx else ctrl["fmt"].format(val)
+                    val_w = max(62.0, len(val_str) * cw + 10.0)
+                    vx1 = x0 + panel_w - pad_x
+                    vx0 = vx1 - val_w
+
+                    step_w = ch_h + 2.0
+                    inc_x1 = vx0 - 4.0
+                    inc_x0 = inc_x1 - step_w
+
+                    track_w = max(70.0, min(130.0, panel_w * 0.34))
+                    tx1 = inc_x0 - 3.0
+                    tx0 = tx1 - track_w
+
+                    dec_x1 = tx0 - 3.0
+                    dec_x0 = dec_x1 - step_w
+
+                    label_max_w = max(20.0, dec_x0 - (x0 + pad_x) - 6.0)
+                    _text(txt_main, ctrl["label"], x0 + pad_x, ry0 + 4.0, label_max_w)
+
+                    # [-] button
+                    c_dec = (0.30, 0.45, 0.65, 0.95) if sub_hover == "dec" else (0.18, 0.23, 0.32, 0.90)
+                    _quad(c_dec, dec_x0, ry0 + 2.0, dec_x1, ry1 - 2.0)
+                    _text(txt_main, "-", dec_x0 + (step_w - cw) * 0.5, ry0 + 4.0)
+                    rects.append(("slider", idx, "dec", (dec_x0, ry0 + 2.0, dec_x1, ry1 - 2.0)))
+
+                    # Slider track & thumb
+                    ty_mid = (ry0 + ry1) * 0.5
+                    _quad((0.16, 0.20, 0.27, 0.95), tx0, ty_mid - 3.0, tx1, ty_mid + 3.0)
+                    fill_x = tx0 + frac * (tx1 - tx0)
+                    _quad((0.24, 0.58, 0.95, 0.95), tx0, ty_mid - 3.0, fill_x, ty_mid + 3.0)
+                    thumb_col = (0.98, 0.85, 0.35, 1.0) if sub_hover == "track" else (0.92, 0.95, 1.0, 1.0)
+                    _quad(thumb_col, fill_x - 4.0, ry0 + 3.0, fill_x + 4.0, ry1 - 3.0)
+                    rects.append(("slider", idx, "track", (tx0, ry0 + 1.0, tx1, ry1 - 1.0)))
+
+                    # [+] button
+                    c_inc = (0.30, 0.45, 0.65, 0.95) if sub_hover == "inc" else (0.18, 0.23, 0.32, 0.90)
+                    _quad(c_inc, inc_x0, ry0 + 2.0, inc_x1, ry1 - 2.0)
+                    _text(txt_main, "+", inc_x0 + (step_w - cw) * 0.5, ry0 + 4.0)
+                    rects.append(("slider", idx, "inc", (inc_x0, ry0 + 2.0, inc_x1, ry1 - 2.0)))
+
+                    # Click-to-type numeric value box
+                    is_ed = (self._editing_idx == idx)
+                    vcol = (0.12, 0.28, 0.46, 0.98) if is_ed else (
+                        (0.20, 0.26, 0.36, 0.95) if sub_hover == "valbox" else (0.12, 0.15, 0.21, 0.92)
+                    )
+                    _quad(vcol, vx0, ry0 + 2.0, vx1, ry1 - 2.0)
+                    _text((1.0, 0.92, 0.55, 1.0) if is_ed else txt_main, val_str, vx0 + 5.0, ry0 + 4.0, val_w - 6.0)
+                    rects.append(("slider", idx, "valbox", (vx0, ry0 + 2.0, vx1, ry1 - 2.0)))
+
+        self._ctrl_rects = rects
+        self._flush_2d_batches(w, h, solid_batches, glyph_batches)
 
     def _get_viewport_size(self):
         app = self.app
@@ -3850,7 +4448,7 @@ class Hud(object):
                         val = c[1]() if callable(c[1]) else hal.get_value(c[1])
                         messages += [c[0].format(val)]
             drawtext = self.strs + messages
-            if not drawtext and not self.labels_3d:
+            if not drawtext and not self.labels_3d and not self.controls:
                 return
 
             self._ensure_gl_resources()
@@ -3860,7 +4458,9 @@ class Hud(object):
             glEnable(GL_BLEND)
             glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE)
 
+            top_off = 0.0
             if drawtext:
+                top_off = float(len(drawtext) * self._glyph_h + 10.0)
                 self._upload_and_draw_hud(
                     drawtext,
                     w,
@@ -3872,8 +4472,13 @@ class Hud(object):
             if self.labels_3d:
                 self._draw_3d_labels(w, h, show_list)
 
+            if self.controls:
+                self._draw_control_panel(w, h, show_list, top_offset=top_off)
+
             glDisable(GL_BLEND)
             glEnable(GL_DEPTH_TEST)
+        else:
+            self._ctrl_rects = []
 
 # ---------------------------------------------------------------------------
 # OpenGL 3.3 Core Profile GLX Context & Camera Widget (Replaces OpenGLTk/glnav)
@@ -4141,6 +4746,58 @@ class VismachScene(object):
         if target == "proj": self.toggle_perspective(); return True
         if target == "iso": self.set_standard_view("iso", step=(-1 if reverse else 1)); return True
         if target == "track": self._cycle_track_mode(-1 if reverse else 1); return True
+        return False
+
+    def hover_pointer(self, mx, my):
+        """Updates hover state for both the HUD control panel and the 3D orientation gizmo."""
+        hud_chg = self.hud is not None and self.hud.hover_controls(mx, my)
+        giz_chg = self.hover_gizmo(mx, my)
+        return hud_chg or giz_chg
+
+    def press_pointer(self, mx, my, reverse=False):
+        """Handles primary pointer press on HUD controls or the 3D orientation gizmo."""
+        if self.hud is not None and self.hud.press_controls(mx, my):
+            return True
+        if self.click_gizmo(mx, my, reverse=reverse):
+            return True
+        return False
+
+    def drag_pointer(self, mx, my):
+        """Handles primary pointer drag when an interactive HUD slider is active."""
+        if self.hud is not None and self.hud.drag_controls(mx, my):
+            return True
+        return False
+
+    def release_pointer(self):
+        """Releases any active HUD slider drag or momentary button."""
+        if self.hud is not None and self.hud.release_controls():
+            return True
+        return False
+
+    def scroll_pointer(self, mx, my, delta_steps, zoom_factor=None):
+        """Steps a hovered HUD slider on mouse wheel, or zooms the camera otherwise."""
+        if self.hud is not None and self.hud.scroll_controls(mx, my, delta_steps):
+            return True
+        if zoom_factor is not None:
+            self.zoom(zoom_factor)
+            return True
+        return False
+
+    def handle_key(self, keysym, char=""):
+        """Forwards key events to an active inline HUD numeric input field."""
+        if self.hud is not None and self.hud.handle_key(keysym, char):
+            return True
+        return False
+
+    def leave_pointer(self):
+        """Clears all HUD and gizmo hover highlights when the pointer leaves the viewport."""
+        hud_chg = False
+        if self.hud is not None and self.hud._hover_ctrl is not None:
+            self.hud._hover_ctrl = None
+            hud_chg = True
+        if hud_chg or self._gizmo_hover is not None:
+            self._gizmo_hover = None
+            return True
         return False
 
     def _draw_gizmo(self, w, h):
@@ -4511,6 +5168,11 @@ class _GL33Canvas(tkinter.Frame):
         self.bind("<MouseWheel>", self._on_mousewheel)
         self.bind("<Motion>", self._on_motion)
         self.bind("<Leave>", self._on_leave)
+        self.configure(takefocus=True)
+        self.bind("<ButtonRelease-1>", self._on_btn1_release)
+        self.bind("<Key>", self._on_key)
+        self.bind("<Button-4>", lambda e: self._on_scroll(e, 1, 0.9))
+        self.bind("<Button-5>", lambda e: self._on_scroll(e, -1, 1.1))
 
     def _init_glx(self):
         if self._ctx is not None or getattr(self, "_initializing_glx", False):
@@ -4692,22 +5354,54 @@ class _GL33Canvas(tkinter.Frame):
             self._x11.XCloseDisplay(self._dpy)
             self._dpy = None
 
+    def _on_key(self, event):
+        if self.scene.handle_key(event.keysym, event.char):
+            self.tkRedraw()
+
     def _on_motion(self, event):
-        if self.scene.hover_gizmo(event.x, event.y):
+        if self.scene.hover_pointer(event.x, event.y):
+            self.tkRedraw()
+
+    def _on_scroll(self, event, step_dir, zoom_factor):
+        if self.scene.scroll_pointer(event.x, event.y, step_dir, zoom_factor):
             self.tkRedraw()
 
     def _on_leave(self, _event=None):
-        if self.scene._gizmo_hover is not None:
-            self.scene._gizmo_hover = None
+        if self.scene.leave_pointer():
             self.tkRedraw()
 
     def _on_btn1_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
-        if self.scene.click_gizmo(event.x, event.y, reverse=bool(event.state & 0x0001)):
+        self.focus_set()
+        if self.scene.press_pointer(event.x, event.y, reverse=bool(event.state & 0x0001)):
+            self.tkRedraw()
+
+    def _on_btn1_motion(self, event):
+        if self.scene.drag_pointer(event.x, event.y):
+            self.tkRedraw()
+            return
+        dx = event.x - self._last_mx
+        dy = event.y - self._last_my
+        self._last_mx, self._last_my = event.x, event.y
+        if event.state & 0x0001:  # Shift + Button-1 -> orbit rotate (matches glnav)
+            self.scene.orbit(dx, dy)
+        else:  # Button-1 drag -> screen-space pan
+            self.scene.pan(dx, dy, self._vp_h or self.winfo_height())
+        self.tkRedraw()
+
+    def _on_btn1_release(self, _event=None):
+        if self.scene.release_pointer():
             self.tkRedraw()
 
     def _on_btn2_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
+
+    def _on_btn2_motion(self, event):
+        dx = event.x - self._last_mx
+        dy = event.y - self._last_my
+        self._last_mx, self._last_my = event.x, event.y
+        self.scene.orbit(dx, dy)
+        self.tkRedraw()
 
     def _on_btn3_press(self, event):
         self._last_mx, self._last_my = event.x, event.y
@@ -4720,7 +5414,8 @@ class _GL33Canvas(tkinter.Frame):
         self._zoom(1.0 + dy * 0.005)
 
     def _on_mousewheel(self, event):
-        self._zoom(0.9 if event.delta > 0 else 1.1)
+        step_dir = 1 if event.delta > 0 else -1
+        self._on_scroll(event, step_dir, 0.9 if event.delta > 0 else 1.1)
 
     def _sync_tk_bg(self):
         r = max(0, min(255, int(round(self.r_back * 255))))
@@ -4755,23 +5450,6 @@ class _GL33Canvas(tkinter.Frame):
 
     def set_viewangle(self, lat, lon, forcerotate=1):
         self.scene.set_viewangle(lat, lon)
-        self.tkRedraw()
-
-    def _on_btn1_motion(self, event):
-        dx = event.x - self._last_mx
-        dy = event.y - self._last_my
-        self._last_mx, self._last_my = event.x, event.y
-        if event.state & 0x0001:  # Shift + Button-1 -> orbit rotate (matches glnav)
-            self.scene.orbit(dx, dy)
-        else:  # Button-1 drag -> screen-space pan
-            self.scene.pan(dx, dy, self._vp_h or self.winfo_height())
-        self.tkRedraw()
-
-    def _on_btn2_motion(self, event):
-        dx = event.x - self._last_mx
-        dy = event.y - self._last_my
-        self._last_mx, self._last_my = event.x, event.y
-        self.scene.orbit(dx, dy)
         self.tkRedraw()
 
     def _zoom(self, factor):
@@ -4874,6 +5552,8 @@ def main(model, tool, work, size=10, hud=0, rotation_vectors=None, lat=0, lon=0,
 
     t.pack(fill="both", expand=1)
     app.update()
+    if hasattr(t.hud, "apply_initial_values"):
+        t.hud.apply_initial_values()
 
     _running = True
 
