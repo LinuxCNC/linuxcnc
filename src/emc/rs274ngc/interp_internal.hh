@@ -755,8 +755,10 @@ struct setup
   CANON_MOTION_MODE control_mode;       // exact path or cutting mode
     double tolerance;           // G64 blending tolerance
     double naivecam_tolerance;  // G64 naive cam tolerance
+    double angular_tolerance;   // G64 E angular blend tolerance, degrees
     double tolerance_default;   // G64 P Default value, -1 to disable
     double naivecam_tolerance_default; // G64 Q Default Value, -1 to disable 
+    double angular_tolerance_default; // G64 E Default value
   int current_pocket;             // pocket number the loaded tool came from, -1 if none
   double current_x;             // current X-axis position
   double current_y;             // current Y-axis position

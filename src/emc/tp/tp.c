@@ -525,6 +525,7 @@ int tpInit(TP_STRUCT * const tp)
     tp->reverse_run = TC_DIR_FORWARD;
     tp->termCond = TC_TERM_COND_PARABOLIC;
     tp->tolerance = 0.0;
+    tp->angular_tolerance = 0.0;
 
     ZERO_EMC_POSE(tp->currentPos);
 
@@ -658,7 +659,7 @@ struct state_tag_t tpGetExecTag(TP_STRUCT * const tp)
  * begins. If cond is TC_TERM_COND_PARABOLIC, the following move is begun when the
  * current move slows below a calculated blend velocity.
  */
-int tpSetTermCond(TP_STRUCT * const tp, int cond, double tolerance)
+int tpSetTermCond(TP_STRUCT * const tp, int cond, double tolerance, double angular_tolerance)
 {
     if (!tp) {
         return TP_ERR_FAIL;
@@ -672,6 +673,7 @@ int tpSetTermCond(TP_STRUCT * const tp, int cond, double tolerance)
         case TC_TERM_COND_STOP:
             tp->termCond = cond;
             tp->tolerance = tolerance;
+            tp->angular_tolerance = angular_tolerance;
             break;
         default:
             //Invalid condition
@@ -2397,6 +2399,98 @@ int tpAddCircle(TP_STRUCT * const tp,
 
 
 /**
+ * How far along tc, from either end, a part of it may reach and keep each
+ * group of axes within its blend tolerance: tolerance for X Y Z and U V W,
+ * angular_tolerance for A B C.  A group with no tolerance, or that does not
+ * move, sets no bound.  Returns -1 for no bound at all.
+ */
+STATIC double tcBlendReach(TC_STRUCT const * const tc, double tolerance,
+        double angular_tolerance)
+{
+    double xyz, abc, uvw, reach = -1.0;
+
+    switch (tc->motion_type) {
+        case TC_LINEAR:
+            xyz = tc->coords.line.xyz.tmag;
+            abc = tc->coords.line.abc.tmag;
+            uvw = tc->coords.line.uvw.tmag;
+            break;
+        case TC_CIRCULAR:
+            // a chord is no longer than the arc it spans
+            xyz = tc->target;
+            abc = tc->coords.circle.abc.tmag;
+            uvw = tc->coords.circle.uvw.tmag;
+            break;
+        default:
+            return -1.0;
+    }
+    if (!(tc->target > 0.0)) {
+        return -1.0;
+    }
+    const double group[3] = {xyz, uvw, abc};
+    const double tol[3] = {tolerance, tolerance, angular_tolerance};
+    for (int g = 0; g < 3; g++) {
+        if (tol[g] > 0.0 && group[g] > 0.0) {
+            double r = tol[g] * tc->target / group[g];
+            reach = reach < 0.0 ? r : fmin(reach, r);
+        }
+    }
+    return reach;
+}
+
+STATIC int tcAngularMotion(TC_STRUCT const * const tc)
+{
+    switch (tc->motion_type) {
+        case TC_LINEAR:
+            return !tc->coords.line.abc.tmag_zero;
+        case TC_CIRCULAR:
+            return !tc->coords.circle.abc.tmag_zero;
+        default:
+            return 0;
+    }
+}
+
+/**
+ * G64 E: through a parabolic blend tc stops over the distance d it needs
+ * from v_this, and nexttc runs d * v_next / v_this of its own.  A point of
+ * the blend is within the tolerances of one point of the path if either
+ * the part of tc still to run or the part of nexttc already run stays
+ * within them.  Slows both ends of the blend alike until one of them does.
+ * jerk 0 is the trapezoidal planner.
+ */
+STATIC void tpBlendWithinAngularTolerance(TC_STRUCT const * const tc,
+        TC_STRUCT const * const nexttc, double acc, double jerk,
+        double * const v_this, double * const v_next)
+{
+    if (!(tc->angular_tolerance > 0.0) || !(*v_this > 0.0) || !(*v_next > 0.0)
+            || !(acc > 0.0) || (!tcAngularMotion(tc) && !tcAngularMotion(nexttc))) {
+        return;
+    }
+    double reach_this = tcBlendReach(tc, tc->tolerance, tc->angular_tolerance);
+    double reach_next = tcBlendReach(nexttc, tc->tolerance, tc->angular_tolerance);
+    if (reach_this < 0.0 || reach_next < 0.0) {
+        return;
+    }
+    // the stopping distance of tc that keeps one of the two within
+    double d = fmax(reach_this, reach_next * *v_this / *v_next);
+    double v;
+    if (jerk > 0.0 && d <= acc * acc * acc / (jerk * jerk)) {
+        // never reaches acc: d = v^1.5 / sqrt(jerk)
+        v = pow(d * sqrt(jerk), 2.0 / 3.0);
+    } else if (jerk > 0.0) {
+        // d = v^2 / (2 acc) + v acc / (2 jerk)
+        double b = acc * acc / jerk;
+        v = 0.5 * (-b + sqrt(b * b + 8.0 * acc * d));
+    } else {
+        v = sqrt(2.0 * acc * d);
+    }
+    if (v < *v_this) {
+        *v_next *= v / *v_this;
+        *v_this = v;
+    }
+}
+
+/**
  * Adjusts blend velocity and acceleration to safe limits.
  * If we are blending between tc and nexttc, then we need to figure out what a
  * safe blend velocity is based on the known trajectory parameters. This
@@ -2480,6 +2574,7 @@ STATIC int tpComputeBlendVelocity(
             *v_blend_next = fmin(*v_blend_next, tblend_vel);
         }
     }
+    tpBlendWithinAngularTolerance(tc, nexttc, acc_this, 0.0, v_blend_this, v_blend_next);
     if (v_blend_net) {
         /*
          * Find net velocity in the direction tangent to the blend.
@@ -2597,6 +2692,7 @@ STATIC int tpComputeBlendSCurveVelocity(
             *v_blend_next = fmin(*v_blend_next, tblend_vel);
         }
     }
+    tpBlendWithinAngularTolerance(tc, nexttc, acc_this, maxjerk, v_blend_this, v_blend_next);
     if (v_blend_net) {
         /*
          * Find net velocity in the direction tangent to the blend.

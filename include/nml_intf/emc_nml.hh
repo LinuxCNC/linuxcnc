@@ -625,7 +625,8 @@ class EMC_TRAJ_SET_TERM_COND:public EMC_TRAJ_CMD_MSG {
         cond(false),
         tolerance(0.0),
         planner_type(-1),       /* G64_R_PLANNER: -1 = unchanged */
-        scurve_peak_scale(-1.0) /* G64_R_PLANNER: <0 = unchanged */
+        scurve_peak_scale(-1.0), /* G64_R_PLANNER: <0 = unchanged */
+        angular_tolerance(0.0)
     {};
 
     // For internal NML/CMS use only.
@@ -643,6 +644,7 @@ class EMC_TRAJ_SET_TERM_COND:public EMC_TRAJ_CMD_MSG {
      * smooth request (1) to the machine's [TRAJ]SMOOTH_PLANNER. */
     int planner_type;        // 0 = trapezoidal, 1 = smooth (jerk-limited), -1 = unchanged
     double scurve_peak_scale; // 0.1..1.0 cornering peak scale, <0 = unchanged
+    double angular_tolerance; // G64 E: path deviation of the angular axes, 0 = unconstrained
 };
 
 class EMC_TRAJ_SET_SPINDLESYNC:public EMC_TRAJ_CMD_MSG {
