@@ -6,7 +6,7 @@ c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 c.mode(linuxcnc.MODE_AUTO)
 c.program_open('test.ngc')
-c.auto(linuxcnc.AUTO_RUN, 2)
+c.auto(linuxcnc.AUTO_RUN, 3)
 c.wait_complete()
 start = time.time()
 while time.time() - start < 10:
