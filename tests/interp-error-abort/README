@@ -1,0 +1,15 @@
+The lines before an interpreter error run, then task aborts (#2978).
+
+Each program ends in a line that fails in the interpreter, as it is read
+or as it is executed.  The test fails if the machine does not reach the
+last point before that line, if the spindle stays on, or if a dwell
+before it is cut short.
+
+Canon holds feed moves back to join them, so the last one is not in
+interp_list yet when the error is found.  In a run from line those held
+back belong to skipped lines, and must not run.
+
+This uses the real motion controller, with motion-controller before
+motion-command-handler and a 50 ms period as in
+tests/stale-motion-status/late-controller, so that a status read in
+between still shows an empty queue.

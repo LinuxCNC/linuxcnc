@@ -1364,12 +1364,22 @@ struct pt {
 
 static std::vector<struct pt> chained_points;
 
+// Of the program line being executed, for emcCanonLineFailed():
+static size_t line_held = 0;	// points held from the lines before it
+static int line_queued = 0;	// length of interp_list with their moves
+
 static void drop_segments(void) {
     chained_points.clear();
+    line_held = 0;
 }
 
 static void flush_segments(void) {
     if(chained_points.empty()) return;
+
+    // the line being executed flushes the moves from before it, and has
+    // queued nothing itself
+    const bool flushes_lines_before = line_held == chained_points.size()
+        && line_queued == interp_list.len();
 
     struct pt &pos = chained_points.back();
 
@@ -1436,6 +1446,9 @@ static void flush_segments(void) {
     }
     canonUpdateEndPoint(x, y, z, a, b, c, u, v, w);
 
+    if (flushes_lines_before) {
+        line_queued = interp_list.len();
+    }
     drop_segments();
 }
 
@@ -1514,6 +1527,22 @@ see_segment(int line_number,
 
 void FINISH() {
     flush_segments();
+}
+
+void emcCanonLineStart() {
+    line_held = chained_points.size();
+    line_queued = interp_list.len();
+}
+
+void emcCanonLineFailed() {
+    interp_list.truncate(line_queued);
+    chained_points.erase(chained_points.begin() + std::min(line_held, chained_points.size()),
+                         chained_points.end());
+    flush_segments();
+}
+
+void emcCanonDropHeld() {
+    drop_segments();
 }
 
 void ON_RESET() {
