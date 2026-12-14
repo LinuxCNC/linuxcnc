@@ -1,0 +1,16 @@
+# vismach model for xyzbh-kins (4 axis mill with a B tilting head)
+loadusr -W ./xyzbh-gui.py
+# to set a different pivot length, use:
+#   'loadusr -W ./xyzbh-gui.py pivot_len=value'
+
+net jx joint.0.pos-fb xyzbh-gui.jx
+net jy joint.1.pos-fb xyzbh-gui.jy
+net jz joint.2.pos-fb xyzbh-gui.jz
+net jb joint.3.pos-fb xyzbh-gui.jb
+
+# the model and the kinematics share the pivot length
+net pivot-len xyzbh-gui.pivot_len xyzbh-kins.pivot-length
+
+# motion passes the tool length to the kinematics; the model needs it too
+net tool-len  motion.tooloffset.z xyzbh-gui.tool_length
+net tool-diam halui.tool.diameter xyzbh-gui.tool_diam

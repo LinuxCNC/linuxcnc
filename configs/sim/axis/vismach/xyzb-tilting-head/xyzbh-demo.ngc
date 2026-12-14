@@ -1,0 +1,20 @@
+(xyzbh-kins demo: with tcp the tool tip stays on the point while B tilts)
+(M428 selects tcp kinematics, M429 identity: compare the two)
+G21 G17 G40 G49 G54 G90 G94
+T1 M6
+G43 H1
+M428                 (tcp kinematics)
+G0 X0 Y0 Z50 B0
+G1 Z0 F500
+G1 B30 F1000         (tip stays at X0 Z0, the head swings around it)
+G1 B-30
+G1 B0
+G1 X60
+G1 B45
+G1 Y40               (tilted tool moves on a straight line)
+G1 Y-40
+G1 B0
+G0 Z50
+M429                 (identity: joints follow the axes)
+G0 X0 Y0 B0
+M2
