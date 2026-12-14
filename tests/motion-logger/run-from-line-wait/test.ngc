@@ -1,3 +1,4 @@
+G43.1 Z0.5 (stepped over: motion still has to get the offset)
 M442 (called on a line before the start line: must do nothing)
 G0 Z1 (START LINE)
 M2

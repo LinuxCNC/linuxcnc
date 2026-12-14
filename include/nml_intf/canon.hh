@@ -282,6 +282,10 @@ extern void CANON_UPDATE_END_POINT(double x, double y, double z,
 /* Called from emctask to update the canon position during skipping through
    programs started with start-from-line > 0. */
 
+extern void CANON_SKIPPED_TOOL_OFFSET(void);
+/* Called from emctask where a run from a line starts: hands motion the tool
+   offset the lines stepped over left in force. */
+
 extern void USE_LENGTH_UNITS(CANON_UNITS u);
 
 /* Use the specified units for length. Conceptually, the units must
