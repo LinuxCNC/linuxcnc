@@ -409,7 +409,8 @@ coordinates parameter in the same way as supported by trivkins;
 coordinates XYZB are required. (See switchkins documentation for more
 info)
 
-With L = pivot-length + tool-length and s = b-direction, the tool tip
+With L = pivot-length + tool-length, s = +1 (or -1 with
+conventional-directions set), the tool tip
 relative to the joint position (the tip at B=0) is
 x = jx + s L sin(b), y = jy, z = jz + L (1 - cos(b)).
 
@@ -424,10 +425,10 @@ A simulation config is in configs/sim/axis/vismach/xyzb-tilting-head.
   so the pin needs no connection; it is read only until motion has sent
   anything.
 
-*xyzbh-kins.b-direction*::
-  1 (default): a positive B moves the tool tip towards +X, the same sense
+*xyzbh-kins.conventional-directions*::
+  0 (default): a positive B moves the tool tip towards +X, the same sense
   as 5axiskins, which is the opposite of the conventional axis
-  direction. -1: the conventional direction.
+  direction. 1: the conventional direction. Same pin as in maxkins.
 
 === 5axiskins - 5 Axis bridge mill
 

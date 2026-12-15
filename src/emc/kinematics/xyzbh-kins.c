@@ -23,11 +23,12 @@
 *       y = jy
 *       z = jz + L * (1 - cos(b))
 *     At B = 0 both types agree.
-*  3) b-direction s: +1 (default) tilts the tip towards +X for a
-*     positive B, the same sense as 5axiskins at C = 0, which is the
-*     opposite of the conventional axis direction (see
+*  3) conventional-directions (as in maxkins) sets s: 0 (default) gives
+*     s = +1, a positive B tilts the tip towards +X, the same sense as
+*     5axiskins at C = 0, which is the opposite of the conventional
+*     axis direction (see
 *     https://linuxcnc.org/docs/html/gcode/machining-center.html).
-*     -1 gives the conventional direction.
+*     1 gives s = -1, the conventional direction.
 *  4) Coordinates XYZB are required, the others (A C U V W) may be
 *     added with the coordinates module parameter and are mapped one
 *     to one.
@@ -44,11 +45,11 @@
 
 // the geometry, one pin each; the maths reads it from the block
 static const kins_param_desc xyzbh_params[] = {
-    { "pivot-length", KINS_PARAM_REAL, KINS_IN, 0, {.r=150.0} },
-    { "tool-length",  KINS_PARAM_REAL, KINS_IN, 1, {.r=0.0} },
-    { "b-direction",  KINS_PARAM_REAL, KINS_IN, 0, {.r=1.0} },
+    { "pivot-length",            KINS_PARAM_REAL, KINS_IN, 0, {.r=150.0} },
+    { "tool-length",             KINS_PARAM_REAL, KINS_IN, 1, {.r=0.0} },
+    { "conventional-directions", KINS_PARAM_BOOL, KINS_IN, 0, {.b=0} },
 };
-enum { P_PIVOT_LENGTH, P_TOOL_LENGTH, P_B_DIRECTION };
+enum { P_PIVOT_LENGTH, P_TOOL_LENGTH, P_CON };
 
 // assignments of principal joints to axis letters, from the block
 // (-1 means not defined)
@@ -64,7 +65,7 @@ enum { P_PIVOT_LENGTH, P_TOOL_LENGTH, P_B_DIRECTION };
 
 static double bdir(const kins_params *p)
 {
-    return p->geometry[P_B_DIRECTION] < 0 ? -1.0 : 1.0;
+    return p->geometry[P_CON] != 0 ? -1.0 : 1.0;
 }
 
 static double length(const kins_params *p)

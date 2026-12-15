@@ -12,8 +12,9 @@ model and connected to xyzbh-kins.pivot-length in xyzbh-gui.hal; the tool
 length comes from motion (G43), the model gets it from
 motion.tooloffset.z.
 
-xyzbh-kins.b-direction = 1 (default) tilts the tip towards +X for a
-positive B, the same sense as 5axiskins; -1 reverses it. The model takes
-the same value as an argument: 'loadusr -W ./xyzbh-gui.py b_direction=-1'.
+xyzbh-kins.conventional-directions = 0 (default) tilts the tip towards
++X for a positive B, the same sense as 5axiskins; 1 reverses it. The
+model takes the same value as an argument:
+'loadusr -W ./xyzbh-gui.py conventional_directions=1'.
 
 Demo program: xyzbh-demo.ngc

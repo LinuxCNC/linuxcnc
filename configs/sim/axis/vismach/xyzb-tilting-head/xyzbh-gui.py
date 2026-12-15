@@ -3,8 +3,8 @@
 # a head on a fixed column (Z) and a spindle that tilts about Y (B).
 #
 # Settings may be given as arguments, for example
-#   loadusr -W ./xyzbh-gui.py pivot_len=200 b_direction=-1
-# pivot_len and b_direction must agree with the xyzbh-kins pins
+#   loadusr -W ./xyzbh-gui.py pivot_len=200 conventional_directions=1
+# pivot_len and conventional_directions must agree with the xyzbh-kins pins
 # (pivot_len is exported on a pin and connected in xyzbh-gui.hal).
 
 from vismach import *
@@ -12,10 +12,12 @@ import hal
 import sys
 
 pivot_len = 150     # spindle nose to the B pivot, default of xyzbh-kins
-b_direction = 1     # xyzbh-kins.b-direction
+conventional_directions = 0     # xyzbh-kins.conventional-directions
 
 for setting in sys.argv[1:]:
     exec(setting)
+
+b_direction = -1 if conventional_directions else 1
 
 
 class HalToolCylinder(CylinderZ):

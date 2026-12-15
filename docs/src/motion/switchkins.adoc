@@ -46,6 +46,7 @@ The following kinematics modules support switchable kinematics:
 . *three21kins*     (type0:three21kins    type1:identity)
 . *scarakins*      (type0:scarakins      type1:identity)
 . *5axiskins*      (type0:5axiskins      type1:identity) (bridgemill)
+. *xyzbh-kins*     (type0:xyzbh-kins     type1:identity) (tilting head)
 . *millturn*       (type0:identity       type1:turn)
 . *xyzab_tdr_kins* (type0:identity       type1:tcp)
 . *xyzacb_trsrn*   (type0:identity       type1:tcp        type2:tool)
