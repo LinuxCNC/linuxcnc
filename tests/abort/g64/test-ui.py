@@ -179,7 +179,10 @@ res += run_and_abort(msg + ' redo', z_lev + 0.5, max_x, mode, p, q)
 if res == 0:  # Leave samples in case of error
     os.unlink('motion-samples.log')
 os.unlink('sim.var')
-os.unlink('sim.var.bak')
+try:
+    os.unlink('sim.var.bak')
+except FileNotFoundError:
+    pass  # No backup if the parameters never changed.
 print("Exiting with %d errors" % res)
 sys.exit(res)
 
