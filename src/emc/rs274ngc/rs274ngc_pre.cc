@@ -65,6 +65,7 @@ suppression can produce more concise output. Future versions might
 include an option for suppressing superfluous commands.
 
 ****************************************************************************/
+#include "config.h"
 #define BOOST_PYTHON_MAX_ARITY 4
 #include "pythonplugin/python_plugin.hh"
 #include <boost/python/dict.hpp>
@@ -74,6 +75,8 @@ include an option for suppressing superfluous commands.
 #include <boost/python/scope.hpp>
 #include <boost/python/tuple.hpp>
 #include <sys/time.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <fstream>
 #include <memory>
 #include <set>
@@ -1990,6 +1993,20 @@ int Interp::restore_parameters(const std::string &filename) //!< name of paramet
 
 /***********************************************************************/
 
+static int sync_parameter_file(int fd)
+{
+#ifdef HAVE_FDATASYNC
+  return fdatasync(fd);
+#else
+#ifdef F_FULLFSYNC
+  // Ask the drive to flush its cache if the filesystem supports it.
+  if (fcntl(fd, F_FULLFSYNC, 0) == 0)
+    return 0;
+#endif
+  return fsync(fd);
+#endif
+}
+
 /*! Interp::save_parameters
 
 Returned Value:
@@ -2033,7 +2050,7 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
   int index;                    // index into _required_parameters
   int k;
 
-  // stdio rather than a stream, for fdatasync() below
+  // Use stdio so we can sync the file descriptor before renaming.
   std::string tempfile = filename + ".new";
   std::unique_ptr<FILE, int (*)(FILE *)> outfile(fopen(tempfile.c_str(), "w"), fclose);
   CHKS((!outfile), NCE_CANNOT_OPEN_VARIABLE_FILE);
@@ -2083,7 +2100,7 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
   }
 
   fflush(outfile.get());
-  fdatasync(fileno(outfile.get()));
+  sync_parameter_file(fileno(outfile.get()));
   outfile.reset();
   std::string bakfile = filename + RS274NGC_PARAMETER_FILE_BACKUP_SUFFIX;
   unlink(bakfile.c_str());
