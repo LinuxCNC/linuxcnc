@@ -79,6 +79,7 @@ include an option for suppressing superfluous commands.
 #include <unistd.h>
 #include <cerrno>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <set>
@@ -2012,6 +2013,34 @@ static int sync_parameter_file(int fd)
 #endif
 }
 
+// Syncing the file does not cover the directory entry changed by rename().
+static void sync_parameter_directory(const std::string &filename)
+{
+  const auto parent = std::filesystem::path(filename).parent_path();
+  const char *dir = parent.empty() ? "." : parent.c_str();
+  int fd;
+  do {
+    fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  } while (fd < 0 && errno == EINTR);
+
+  int error = 0;
+  if (fd < 0) {
+    error = errno;
+  } else {
+    while (fsync(fd) < 0) {
+      if (errno == EINTR)
+        continue;
+      error = errno;
+      break;
+    }
+    if (close(fd) < 0 && !error)
+      error = errno;
+  }
+  if (error)
+    fprintf(stderr, "warning: could not sync parameter file directory '%s': %s\n",
+            dir, std::strerror(error));
+}
+
 /*! Interp::save_parameters
 
 Returned Value:
@@ -2131,6 +2160,8 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
     perror("link (updating variable file)");
   if(rename(tempfile.c_str(), filename.c_str()) < 0)
     perror("rename (updating variable file)");
+  else
+    sync_parameter_directory(filename);
   return INTERP_OK;
 }
 
