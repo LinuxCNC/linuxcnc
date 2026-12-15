@@ -1591,9 +1591,13 @@ static int base_1joint_state_machine(int joint_num)
             break;
 
         case HOME_ABORT:
+            /* stop every joint; joints that finished homing stay homed,
+               the others were unhomed when the command started */
             for(int i = 0; i < all_joints; i++) {
+                if (H[i].homing) {
+                    H[i].homed = 0;
+                }
                 H[i].homing = 0;
-                H[i].homed = 0;
                 H[i].joint_in_sequence = 0;
                 joints[i].free_tp.enable = 0;
                 H[i].home_state = HOME_IDLE;
