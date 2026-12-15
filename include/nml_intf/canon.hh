@@ -915,6 +915,11 @@ extern int GET_EXTERNAL_HAL_VALUE(const char *name, double *value);
    interpreter has, -1 when there is no machine to ask (sai, preview). */
 extern int GET_EXTERNAL_G68_FRAME(double origin[3], double rotation[9]);
 
+/* The G92/G52 offset the machine last executed, X Y Z A B C U V W in
+   program units: 1 with offset filled in, -1 when there is no machine to
+   ask (sai, preview). */
+extern int GET_EXTERNAL_G92_OFFSET(double offset[9]);
+
 // Returns the current motion path-following tolerance
 extern double GET_EXTERNAL_MOTION_CONTROL_TOLERANCE();
 
