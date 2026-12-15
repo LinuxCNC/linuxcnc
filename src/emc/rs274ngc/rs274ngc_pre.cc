@@ -77,6 +77,8 @@ include an option for suppressing superfluous commands.
 #include <sys/time.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <cerrno>
+#include <cstring>
 #include <fstream>
 #include <memory>
 #include <set>
@@ -2100,7 +2102,9 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
   }
 
   fflush(outfile.get());
-  sync_parameter_file(fileno(outfile.get()));
+  if (sync_parameter_file(fileno(outfile.get())) < 0)
+    fprintf(stderr, "warning: could not sync parameter file '%s': %s\n",
+            filename.c_str(), std::strerror(errno));
   outfile.reset();
   std::string bakfile = filename + RS274NGC_PARAMETER_FILE_BACKUP_SUFFIX;
   unlink(bakfile.c_str());
