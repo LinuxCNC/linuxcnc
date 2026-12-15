@@ -1,38 +1,73 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Generated with glade 3.22.1 -->
+<!-- Generated with glade 3.40.0 -->
 <interface>
   <requires lib="gtk+" version="3.0"/>
-  <object class="GtkTextBuffer" id="textbuffer1">
-    <property name="text" translatable="yes">All the necessary info has now been gathered. 
-Click "Done" to write your configuration files to disk.
-
-If you experience lockups while running LinuxCNC:
--Decrease the maximum velocity which will have the effect of increasing BASE_PERIOD.
-
-If you experience lost steps while running LinuxCNC:
--First verify that you entered the proper timings for your stepper drivers. 
--Then run a more thorough latency test as described on the linuxcnc.org wiki.
-https://wiki.linuxcnc.org/cgi-bin/wiki.pl?TroubleShooting
-
-If you experience the "Unexpected Realtime Delay" message:
--Run a more thorough latency test as described on the linuxcnc.org wiki: 
-https://wiki.linuxcnc.org/cgi-bin/wiki.pl?TroubleShooting</property>
-  </object>
   <object class="GtkTable" id="finished">
     <property name="visible">True</property>
-    <property name="can_focus">False</property>
-    <property name="n_columns">2</property>
+    <property name="can-focus">False</property>
+    <property name="n-columns">2</property>
     <child>
-      <object class="GtkTextView" id="textview1">
+      <object class="GtkScrolledWindow" id="finished_scroll">
         <property name="visible">True</property>
-        <property name="can_focus">True</property>
-        <property name="wrap_mode">word</property>
-        <property name="buffer">textbuffer1</property>
+        <property name="can-focus">False</property>
+        <property name="hscrollbar-policy">never</property>
+        <property name="vscrollbar-policy">automatic</property>
+        <property name="shadow-type">in</property>
+        <child>
+          <object class="GtkViewport">
+            <property name="visible">True</property>
+            <property name="can-focus">False</property>
+            <child>
+              <object class="GtkLabel" id="finished_text">
+                <property name="visible">True</property>
+                <property name="can-focus">False</property>
+                <property name="wrap">True</property>
+                <property name="wrap-mode">word-char</property>
+                <property name="label" translatable="yes">All the necessary info has now been gathered.
+
+Click "Done" to write your configuration files to disk.
+
+&lt;b&gt;If you experience position loss with STEP/DIR drives without position feedback to LinuxCNC:&lt;/b&gt;
+- First verify that you entered the proper timings for your stepper drivers.
+- Some low-cost stepper drivers use slow optocouplers. Increasing the STEP pulse length may help prevent lost steps.
+- Check the motor current, acceleration and maximum velocity settings.
+- Check for mechanical problems or excessive load.
+
+&lt;b&gt;If you get a joint following error:&lt;/b&gt;
+- Do not simply increase FERROR; a large value can hide real problems.
+- Check the encoder scale and direction, if encoder feedback is used by LinuxCNC.
+- Tune the PID loop:
+  &lt;a href="https://linuxcnc.org/docs/html/motion/pid-theory.html#_loop_tuning"&gt;https://linuxcnc.org/docs/html/motion/pid-theory.html#_loop_tuning&lt;/a&gt;
+- For servo systems with position feedback to LinuxCNC, enabling S-curve trajectory planning in LinuxCNC may help reduce following errors.
+- Read about FERROR, MIN_FERROR and the stepgen limits:
+  &lt;a href="https://linuxcnc.org/docs/html/config/ini-config.html#sub:ini:sec:joint-num"&gt;https://linuxcnc.org/docs/html/config/ini-config.html#sub:ini:sec:joint-num&lt;/a&gt;
+
+&lt;b&gt;If you experience the "Unexpected Realtime Delay" message:&lt;/b&gt;
+- Run a more thorough latency test as described in the LinuxCNC documentation:
+  &lt;a href="https://linuxcnc.org/docs/html/install/latency-test.html"&gt;https://linuxcnc.org/docs/html/install/latency-test.html&lt;/a&gt;
+
+&lt;b&gt;If you experience "hm2_eth: error finishing read" or a Mesa watchdog timeout:&lt;/b&gt;
+- Check for excessive realtime latency or communication problems between the PC and the Mesa card.
+- Verify that your system can reliably meet the configured servo-thread period.</property>
+                <property name="use-markup">True</property>
+                <property name="selectable">True</property>
+                <property name="xalign">0</property>
+                <property name="yalign">0</property>
+              </object>
+            </child>
+          </object>
+        </child>
       </object>
       <packing>
-        <property name="left_attach">1</property>
-        <property name="right_attach">2</property>
+        <property name="left-attach">1</property>
+        <property name="right-attach">2</property>
       </packing>
+    </child>
+    <child>
+      <placeholder/>
+    </child>
+    <child>
+      <placeholder/>
     </child>
     <child>
       <placeholder/>
