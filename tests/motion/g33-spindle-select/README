@@ -1,0 +1,7 @@
+G33 with a $ word must run when no F word has been programmed.
+
+A synchronized move takes its speed from the spindle, so task sends it even
+with a zero feed rate. That exception looked at the sync state of spindle 0
+in G94, so "G33 ... $1" with F still 0 was dropped without an error and the
+axis never moved. Two simulated spindles; checks that a G33 synchronized to
+spindle 1, with no F ever set, ends at its programmed Z.
