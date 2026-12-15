@@ -78,11 +78,15 @@ include an option for suppressing superfluous commands.
 #include <fcntl.h>
 #include <unistd.h>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <locale>
 #include <memory>
 #include <set>
+#include <sstream>
 #include <string_view>
 #include <stdexcept>
 #include <new>
@@ -2049,7 +2053,8 @@ Returned Value:
   1. The new file cannot be opened to write: NCE_CANNOT_OPEN_VARIABLE_FILE
   2. A parameter index is out of range: NCE_PARAMETER_NUMBER_OUT_OF_RANGE
   3. The input file is out of order: NCE_PARAMETER_FILE_OUT_OF_ORDER
-  4. Writing, flushing, syncing or closing the new file fails: INTERP_ERROR
+  4. The existing file cannot be opened or read completely: INTERP_ERROR
+  5. Formatting, writing, flushing, syncing or closing fails: INTERP_ERROR
 
 Side Effects: See below
 
@@ -2058,8 +2063,8 @@ Called By:
    Interp::exit
    Interp::synch
 
-A file containing variable-value assignments is updated. The old
-version of the file is saved under a different name.  For each
+If the output matches the existing file, leave it and its backup alone.
+Otherwise save the old version under a different name.  For each
 variable-value pair in the old file, a line is written in the new file
 giving the current value of the variable.  File lines have the form:
 
@@ -2077,72 +2082,102 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
                             const double parameters[])   //!< parameters to save
 {
   FORCE_LC_NUMERIC_C;
-  std::string line;
   int variable;
   double value;
   int required;                 // number of next required parameter
   int index;                    // index into _required_parameters
   int k;
 
-  // Use stdio so we can sync the file descriptor before renaming.
-  std::string tempfile = filename + ".new";
-  std::unique_ptr<FILE, int (*)(FILE *)> outfile(fopen(tempfile.c_str(), "w"), fclose);
-  CHKS((!outfile), NCE_CANNOT_OPEN_VARIABLE_FILE);
-  // on an error, drop the half-written file and keep the old one
-  auto discard = [&]() {
-    outfile.reset();
-    unlink(tempfile.c_str());
-  };
-  auto save_error = [&](const char *operation, int error) {
-    discard();
+  auto report_error = [&](const char *operation, int error) {
     ERM(_("Cannot save parameter file '%s' (%s): %s"),
         filename.c_str(), operation, std::strerror(error));
     fprintf(stderr, "warning: %s\n", saved_error_.c_str());
     return INTERP_ERROR;
   };
 
-  // a missing file reads as empty, so only the required parameters are written
-  std::ifstream infile(filename);
+  // Keep the existing %f format, including its six decimal places.
+  std::ostringstream output;
+  output.imbue(std::locale::classic());
+  output << std::fixed << std::setprecision(6);
+  auto append_parameter = [&](int number) {
+    output << number << '\t' << parameters[number] << '\n';
+  };
 
+  // A missing file reads as empty, so only the required parameters are written.
+  std::unique_ptr<FILE, int (*)(FILE *)> infile(fopen(filename.c_str(), "r"), fclose);
+  if (!infile && errno != ENOENT)
+    return report_error("open", errno);
+
+  bool unchanged = true;
+  std::unique_ptr<char, void (*)(void *)> line(nullptr, free);
+  size_t capacity = 0;
   k = 0;
   index = 0;
   required = required_parameters[index++];
-  while (std::getline(infile, line)) {
+  while (infile) {
+    // getline retains the newline for comparison and may reallocate its buffer.
+    char *buf = line.release();
+    ssize_t len = ::getline(&buf, &capacity, infile.get());
+    line.reset(buf);
+    // On older glibc, getline can return -1 on allocation failure without
+    // setting the stream error flag. Only accept -1 at EOF.
+    if (ferror(infile.get()) || (len < 0 && !feof(infile.get())))
+      return report_error("read", errno);
+    if (len < 0)
+      break;
+
+    const auto start = output.view().size();
     // try for a variable-value match
-    if (sscanf(line.c_str(), "%d %lf", &variable, &value) == 2) {
+    if (sscanf(line.get(), "%d %lf", &variable, &value) == 2) {
       if ((variable <= 0) || (variable >= RS274NGC_MAX_PARAMETERS)) {
-        discard();
         ERS(NCE_PARAMETER_NUMBER_OUT_OF_RANGE);
       }
       for (; k < RS274NGC_MAX_PARAMETERS; k++) {
         if (k > variable) {
-          discard();
           ERS(NCE_PARAMETER_FILE_OUT_OF_ORDER);
         } else if (k == variable) {
-          if (fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]) < 0)
-            return save_error("write", errno);
+          append_parameter(k);
           if (k == required)
             required = required_parameters[index++];
           k++;
           break;
         } else if (k == required)       // know (k < variable)
         {
-          if (fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]) < 0)
-            return save_error("write", errno);
+          append_parameter(k);
           required = required_parameters[index++];
         }
       }
     }
+    if (unchanged)
+      unchanged = output.view().substr(start) == std::string_view(line.get(), len);
   }
-  infile.close();
+  infile.reset();
   for (; k < RS274NGC_MAX_PARAMETERS; k++) {
     if (k == required) {
-      if (fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]) < 0)
-        return save_error("write", errno);
+      append_parameter(k);
+      unchanged = false;
       required = required_parameters[index++];
     }
   }
 
+  if (!output)
+    return report_error("format", EIO);
+  if (unchanged)
+    return INTERP_OK;
+
+  // Use stdio so we can sync the file descriptor before renaming.
+  std::string tempfile = filename + ".new";
+  std::unique_ptr<FILE, int (*)(FILE *)> outfile(fopen(tempfile.c_str(), "w"), fclose);
+  CHKS((!outfile), NCE_CANNOT_OPEN_VARIABLE_FILE);
+  auto save_error = [&](const char *operation, int error) {
+    outfile.reset();
+    unlink(tempfile.c_str());
+    return report_error(operation, error);
+  };
+
+  const auto contents = output.view();
+  if (fwrite(contents.data(), 1, contents.size(), outfile.get()) != contents.size())
+    return save_error("write", errno);
   if (ferror(outfile.get()))
     return save_error("write", EIO);
   if (fflush(outfile.get()) != 0)
