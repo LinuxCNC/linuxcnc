@@ -2004,6 +2004,9 @@ static int sync_parameter_file(int fd)
   // Ask the drive to flush its cache if the filesystem supports it.
   if (fcntl(fd, F_FULLFSYNC, 0) == 0)
     return 0;
+  // Only fall back for unsupported requests. Preserve real I/O errors.
+  if (errno != ENOTSUP && errno != EOPNOTSUPP && errno != ENOTTY && errno != EINVAL)
+    return -1;
 #endif
   return fsync(fd);
 #endif
@@ -2014,17 +2017,17 @@ static int sync_parameter_file(int fd)
 Returned Value:
   If any of the following errors occur, this returns the error code shown.
   Otherwise it returns INTERP_OK.
-  1. The existing file cannot be renamed:  NCE_CANNOT_CREATE_BACKUP_FILE
-  2. The renamed file cannot be opened to read: NCE_CANNOT_OPEN_BACKUP_FILE
-  3. The new file cannot be opened to write: NCE_CANNOT_OPEN_VARIABLE_FILE
-  4. A parameter index is out of range: NCE_PARAMETER_NUMBER_OUT_OF_RANGE
-  5. The renamed file is out of order: NCE_PARAMETER_FILE_OUT_OF_ORDER
+  1. The new file cannot be opened to write: NCE_CANNOT_OPEN_VARIABLE_FILE
+  2. A parameter index is out of range: NCE_PARAMETER_NUMBER_OUT_OF_RANGE
+  3. The input file is out of order: NCE_PARAMETER_FILE_OUT_OF_ORDER
+  4. Writing, flushing, syncing or closing the new file fails: INTERP_ERROR
 
 Side Effects: See below
 
 Called By:
    external programs
    Interp::exit
+   Interp::synch
 
 A file containing variable-value assignments is updated. The old
 version of the file is saved under a different name.  For each
@@ -2061,6 +2064,13 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
     outfile.reset();
     unlink(tempfile.c_str());
   };
+  auto save_error = [&](const char *operation, int error) {
+    discard();
+    ERM(_("Cannot save parameter file '%s' (%s): %s"),
+        filename.c_str(), operation, std::strerror(error));
+    fprintf(stderr, "warning: %s\n", saved_error_.c_str());
+    return INTERP_ERROR;
+  };
 
   // a missing file reads as empty, so only the required parameters are written
   std::ifstream infile(filename);
@@ -2080,14 +2090,16 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
           discard();
           ERS(NCE_PARAMETER_FILE_OUT_OF_ORDER);
         } else if (k == variable) {
-          fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]);
+          if (fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]) < 0)
+            return save_error("write", errno);
           if (k == required)
             required = required_parameters[index++];
           k++;
           break;
         } else if (k == required)       // know (k < variable)
         {
-          fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]);
+          if (fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]) < 0)
+            return save_error("write", errno);
           required = required_parameters[index++];
         }
       }
@@ -2096,16 +2108,23 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
   infile.close();
   for (; k < RS274NGC_MAX_PARAMETERS; k++) {
     if (k == required) {
-      fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]);
+      if (fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]) < 0)
+        return save_error("write", errno);
       required = required_parameters[index++];
     }
   }
 
-  fflush(outfile.get());
-  if (sync_parameter_file(fileno(outfile.get())) < 0)
-    fprintf(stderr, "warning: could not sync parameter file '%s': %s\n",
-            filename.c_str(), std::strerror(errno));
-  outfile.reset();
+  if (ferror(outfile.get()))
+    return save_error("write", EIO);
+  if (fflush(outfile.get()) != 0)
+    return save_error("flush", errno);
+  while (sync_parameter_file(fileno(outfile.get())) < 0) {
+    if (errno != EINTR)
+      return save_error("sync", errno);
+  }
+  if (fclose(outfile.release()) != 0)
+    return save_error("close", errno);
+
   std::string bakfile = filename + RS274NGC_PARAMETER_FILE_BACKUP_SUFFIX;
   unlink(bakfile.c_str());
   if(link(filename.c_str(), bakfile.c_str()) < 0)
