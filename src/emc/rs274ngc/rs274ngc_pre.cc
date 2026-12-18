@@ -65,6 +65,7 @@ suppression can produce more concise output. Future versions might
 include an option for suppressing superfluous commands.
 
 ****************************************************************************/
+#include "config.h"
 #define BOOST_PYTHON_MAX_ARITY 4
 #include "pythonplugin/python_plugin.hh"
 #include <boost/python/dict.hpp>
@@ -74,9 +75,18 @@ include an option for suppressing superfluous commands.
 #include <boost/python/scope.hpp>
 #include <boost/python/tuple.hpp>
 #include <sys/time.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
 #include <fstream>
+#include <iomanip>
+#include <locale>
 #include <memory>
 #include <set>
+#include <sstream>
 #include <string_view>
 #include <stdexcept>
 #include <new>
@@ -1990,25 +2000,71 @@ int Interp::restore_parameters(const std::string &filename) //!< name of paramet
 
 /***********************************************************************/
 
+static int sync_parameter_file(int fd)
+{
+#ifdef HAVE_FDATASYNC
+  return fdatasync(fd);
+#else
+#ifdef F_FULLFSYNC
+  // Ask the drive to flush its cache if the filesystem supports it.
+  if (fcntl(fd, F_FULLFSYNC, 0) == 0)
+    return 0;
+  // Only fall back for unsupported requests. Preserve real I/O errors.
+  if (errno != ENOTSUP && errno != EOPNOTSUPP && errno != ENOTTY && errno != EINVAL)
+    return -1;
+#endif
+  return fsync(fd);
+#endif
+}
+
+// Syncing the file does not cover the directory entry changed by rename().
+static void sync_parameter_directory(const std::string &filename)
+{
+  const auto parent = std::filesystem::path(filename).parent_path();
+  const char *dir = parent.empty() ? "." : parent.c_str();
+  int fd;
+  do {
+    fd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  } while (fd < 0 && errno == EINTR);
+
+  int error = 0;
+  if (fd < 0) {
+    error = errno;
+  } else {
+    while (fsync(fd) < 0) {
+      if (errno == EINTR)
+        continue;
+      error = errno;
+      break;
+    }
+    if (close(fd) < 0 && !error)
+      error = errno;
+  }
+  if (error)
+    fprintf(stderr, "warning: could not sync parameter file directory '%s': %s\n",
+            dir, std::strerror(error));
+}
+
 /*! Interp::save_parameters
 
 Returned Value:
   If any of the following errors occur, this returns the error code shown.
   Otherwise it returns INTERP_OK.
-  1. The existing file cannot be renamed:  NCE_CANNOT_CREATE_BACKUP_FILE
-  2. The renamed file cannot be opened to read: NCE_CANNOT_OPEN_BACKUP_FILE
-  3. The new file cannot be opened to write: NCE_CANNOT_OPEN_VARIABLE_FILE
-  4. A parameter index is out of range: NCE_PARAMETER_NUMBER_OUT_OF_RANGE
-  5. The renamed file is out of order: NCE_PARAMETER_FILE_OUT_OF_ORDER
+  1. The new file cannot be opened to write: NCE_CANNOT_OPEN_VARIABLE_FILE
+  2. A parameter index is out of range: NCE_PARAMETER_NUMBER_OUT_OF_RANGE
+  3. The input file is out of order: NCE_PARAMETER_FILE_OUT_OF_ORDER
+  4. The existing file cannot be opened or read completely: INTERP_ERROR
+  5. Formatting, writing, flushing, syncing or closing fails: INTERP_ERROR
 
 Side Effects: See below
 
 Called By:
    external programs
    Interp::exit
+   Interp::synch
 
-A file containing variable-value assignments is updated. The old
-version of the file is saved under a different name.  For each
+If the output matches the existing file, leave it and its backup alone.
+Otherwise save the old version under a different name.  For each
 variable-value pair in the old file, a line is written in the new file
 giving the current value of the variable.  File lines have the form:
 
@@ -2026,71 +2082,121 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
                             const double parameters[])   //!< parameters to save
 {
   FORCE_LC_NUMERIC_C;
-  std::string line;
   int variable;
   double value;
   int required;                 // number of next required parameter
   int index;                    // index into _required_parameters
   int k;
 
-  // stdio rather than a stream, for fdatasync() below
-  std::string tempfile = filename + ".new";
-  std::unique_ptr<FILE, int (*)(FILE *)> outfile(fopen(tempfile.c_str(), "w"), fclose);
-  CHKS((!outfile), NCE_CANNOT_OPEN_VARIABLE_FILE);
-  // on an error, drop the half-written file and keep the old one
-  auto discard = [&]() {
-    outfile.reset();
-    unlink(tempfile.c_str());
+  auto report_error = [&](const char *operation, int error) {
+    ERM(_("Cannot save parameter file '%s' (%s): %s"),
+        filename.c_str(), operation, std::strerror(error));
+    fprintf(stderr, "warning: %s\n", saved_error_.c_str());
+    return INTERP_ERROR;
   };
 
-  // a missing file reads as empty, so only the required parameters are written
-  std::ifstream infile(filename);
+  // Keep the existing %f format, including its six decimal places.
+  std::ostringstream output;
+  output.imbue(std::locale::classic());
+  output << std::fixed << std::setprecision(6);
+  auto append_parameter = [&](int number) {
+    output << number << '\t' << parameters[number] << '\n';
+  };
 
+  // A missing file reads as empty, so only the required parameters are written.
+  std::unique_ptr<FILE, int (*)(FILE *)> infile(fopen(filename.c_str(), "r"), fclose);
+  if (!infile && errno != ENOENT)
+    return report_error("open", errno);
+
+  bool unchanged = true;
+  std::unique_ptr<char, void (*)(void *)> line(nullptr, free);
+  size_t capacity = 0;
   k = 0;
   index = 0;
   required = required_parameters[index++];
-  while (std::getline(infile, line)) {
+  while (infile) {
+    // getline retains the newline for comparison and may reallocate its buffer.
+    char *buf = line.release();
+    ssize_t len = ::getline(&buf, &capacity, infile.get());
+    line.reset(buf);
+    // On older glibc, getline can return -1 on allocation failure without
+    // setting the stream error flag. Only accept -1 at EOF.
+    if (ferror(infile.get()) || (len < 0 && !feof(infile.get())))
+      return report_error("read", errno);
+    if (len < 0)
+      break;
+
+    const auto start = output.view().size();
     // try for a variable-value match
-    if (sscanf(line.c_str(), "%d %lf", &variable, &value) == 2) {
+    if (sscanf(line.get(), "%d %lf", &variable, &value) == 2) {
       if ((variable <= 0) || (variable >= RS274NGC_MAX_PARAMETERS)) {
-        discard();
         ERS(NCE_PARAMETER_NUMBER_OUT_OF_RANGE);
       }
       for (; k < RS274NGC_MAX_PARAMETERS; k++) {
         if (k > variable) {
-          discard();
           ERS(NCE_PARAMETER_FILE_OUT_OF_ORDER);
         } else if (k == variable) {
-          fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]);
+          append_parameter(k);
           if (k == required)
             required = required_parameters[index++];
           k++;
           break;
         } else if (k == required)       // know (k < variable)
         {
-          fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]);
+          append_parameter(k);
           required = required_parameters[index++];
         }
       }
     }
+    if (unchanged)
+      unchanged = output.view().substr(start) == std::string_view(line.get(), len);
   }
-  infile.close();
+  infile.reset();
   for (; k < RS274NGC_MAX_PARAMETERS; k++) {
     if (k == required) {
-      fprintf(outfile.get(), "%d\t%f\n", k, parameters[k]);
+      append_parameter(k);
+      unchanged = false;
       required = required_parameters[index++];
     }
   }
 
-  fflush(outfile.get());
-  fdatasync(fileno(outfile.get()));
-  outfile.reset();
+  if (!output)
+    return report_error("format", EIO);
+  if (unchanged)
+    return INTERP_OK;
+
+  // Use stdio so we can sync the file descriptor before renaming.
+  std::string tempfile = filename + ".new";
+  std::unique_ptr<FILE, int (*)(FILE *)> outfile(fopen(tempfile.c_str(), "w"), fclose);
+  CHKS((!outfile), NCE_CANNOT_OPEN_VARIABLE_FILE);
+  auto save_error = [&](const char *operation, int error) {
+    outfile.reset();
+    unlink(tempfile.c_str());
+    return report_error(operation, error);
+  };
+
+  const auto contents = output.view();
+  if (fwrite(contents.data(), 1, contents.size(), outfile.get()) != contents.size())
+    return save_error("write", errno);
+  if (ferror(outfile.get()))
+    return save_error("write", EIO);
+  if (fflush(outfile.get()) != 0)
+    return save_error("flush", errno);
+  while (sync_parameter_file(fileno(outfile.get())) < 0) {
+    if (errno != EINTR)
+      return save_error("sync", errno);
+  }
+  if (fclose(outfile.release()) != 0)
+    return save_error("close", errno);
+
   std::string bakfile = filename + RS274NGC_PARAMETER_FILE_BACKUP_SUFFIX;
   unlink(bakfile.c_str());
   if(link(filename.c_str(), bakfile.c_str()) < 0)
     perror("link (updating variable file)");
   if(rename(tempfile.c_str(), filename.c_str()) < 0)
     perror("rename (updating variable file)");
+  else
+    sync_parameter_directory(filename);
   return INTERP_OK;
 }
 

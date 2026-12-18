@@ -1410,7 +1410,7 @@ AH_VERBATIM([_GNU_SOURCE],
 AC_HEADER_SYS_WAIT
 AC_CHECK_FUNCS(semtimedop)
 
-# Check the declarations and linkage used by the tool-data mmap code.
+# Check declarations and linkage without relying on unrelated libraries.
 LIBS_hold=$LIBS
 LIBS=
 AC_MSG_CHECKING([for usable secure_getenv])
@@ -1432,6 +1432,20 @@ AC_LINK_IFELSE([AC_LANG_PROGRAM([[#include <unistd.h>]], [[
 ]])], [
     AC_MSG_RESULT([yes])
     AC_DEFINE([HAVE_ISSETUGID], [1], [Define if issetugid is available])
+], [AC_MSG_RESULT([no])])
+
+# Some systems export fdatasync without declaring it in <unistd.h>.
+AC_MSG_CHECKING([for usable fdatasync])
+AC_LINK_IFELSE([AC_LANG_PROGRAM([[
+#ifndef _GNU_SOURCE
+# define _GNU_SOURCE
+#endif
+#include <unistd.h>
+]], [[
+    return (fdatasync)(0);
+]])], [
+    AC_MSG_RESULT([yes])
+    AC_DEFINE([HAVE_FDATASYNC], [1], [Define if fdatasync is available])
 ], [AC_MSG_RESULT([no])])
 LIBS=$LIBS_hold
 
