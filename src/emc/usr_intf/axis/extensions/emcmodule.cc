@@ -19,6 +19,7 @@
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <structseq.h>
@@ -2187,22 +2188,32 @@ static PyObject *program_open(pyCommandChannel *s, PyObject *o) {
             return PyErr_SetFromErrno(PyExc_OSError);
         }
 
-        /* send complete file content in chunks of sizeof(msg.remote_buffer) */
-        while(!(feof(fd))) {
-            size_t bytes_read = fread(&m.remote_buffer, 1, sizeof(m.remote_buffer), fd);
-            /* read error? */
-            if(bytes_read <= 0 && ferror(fd)) {
-                PyErr_Format(PyExc_OSError, "fread(%s) error: %s", file, strerror(errno));
-                return PyErr_SetFromErrno(PyExc_OSError);
+        // An empty file still sends one filename-only request.
+        size_t remaining = m.remote_filesize;
+        do {
+            const size_t count = std::min(remaining, sizeof(m.remote_buffer));
+            if (fread(m.remote_buffer, 1, count, fd) != count) {
+                if (!ferror(fd))
+                    errno = EIO;
+                PyErr_SetFromErrnoWithFilename(PyExc_OSError, file);
+                fclose(fd);
+                return NULL;
             }
-            /* save amount of bytes written to buffer */
-            m.remote_buffersize = bytes_read;
-            /* send chunk */
-            if(emcSendCommand(s, m) < 0) {
-                 PyErr_Format(PyExc_OSError, "emcSendCommand() error: %s", strerror(errno));
-                 return PyErr_SetFromErrno(PyExc_OSError);
+            m.remote_buffersize = count;
+            if (emcSendCommand(s, m) < 0) {
+                PyErr_SetFromErrno(PyExc_OSError);
+                fclose(fd);
+                return NULL;
             }
-        }
+            remaining -= count;
+            // Task handles OPEN before echoing its serial. Stop before sending
+            // another chunk if task discarded the partial file.
+            const auto *stat = static_cast<EMC_STAT *>(s->s->get_address());
+            if (remaining > 0 && stat->task.failedSerial == s->serial) {
+                fclose(fd);
+                return PyErr_Format(PyExc_OSError, "Remote task rejected a chunk of %s", file);
+            }
+        } while (remaining > 0);
         fclose(fd);
         Py_INCREF(Py_None);
         return Py_None;
