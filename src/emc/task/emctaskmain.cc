@@ -47,6 +47,7 @@
   */
 
 #include "logutil.hh"
+#include <errno.h>
 #include <stdio.h>		// vsprintf()
 #include <string.h>		// strcpy()
 #include <stdarg.h>		// va_start()
@@ -1166,12 +1167,45 @@ int emcTaskQueueCommand(std::unique_ptr<NMLmsg> &&cmd)
     return 0;
 }
 
+// A short write only consumes part of the chunk. Retry the unwritten suffix.
+static bool writeProgramChunk(int fd, const char *data, size_t count)
+{
+    while (count > 0) {
+        const ssize_t n = write(fd, data, count);
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            return false;
+        }
+        if (n == 0) {
+            errno = EIO;
+            return false;
+        }
+        data += n;
+        count -= n;
+    }
+    return true;
+}
+
 // issues command immediately
 static int emcTaskIssueCommand(NMLmsg * cmd)
 {
     int retval = 0;
     int execRetval = 0;
     static char remote_tmpfilename[LINELEN];   // path to temporary file received from remote process
+    static int remote_fd = -1;
+    static size_t received = 0;
+    auto discard_remote_file = [] {
+        if (remote_fd >= 0) {
+            close(remote_fd);
+            remote_fd = -1;
+        }
+        if (remote_tmpfilename[0]) {
+            unlink(remote_tmpfilename);
+            remote_tmpfilename[0] = '\0';
+        }
+        received = 0;
+    };
 
     if (NULL == cmd) {
         log_debug(EMC_DEBUG_TASK_ISSUE, "emcTaskIssueCommand() null command\n");
@@ -1711,9 +1745,7 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 	} else {
 	    retval = 0;
         }
-        /* delete temporary copy of remote file if it exists */
-	if(remote_tmpfilename[0])
-            unlink(remote_tmpfilename);
+        discard_remote_file();
         break;
 
     case EMC_TASK_PLAN_OPEN_TYPE: {
@@ -1721,12 +1753,13 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 
         /* receive file in chunks from remote process via open_msg->remote_buffer */
         if(open_msg->remote_filesize > 0) {
-            static size_t received;             // amount of bytes of file received, yet
-            static int fd;                      // temporary file
-
-            /* got empty chunk? */
-	    if(open_msg->remote_buffersize == 0) {
-		log_error("EMC_TASK_PLAN_OPEN received empty chunk from remote process.\n");
+            const size_t count = open_msg->remote_buffersize;
+            if (count == 0 || count > sizeof(open_msg->remote_buffer) ||
+                received > open_msg->remote_filesize ||
+                count > open_msg->remote_filesize - received) {
+                log_error("EMC_TASK_PLAN_OPEN received invalid chunk size {}.\n", count);
+                if (remote_fd >= 0)
+                    discard_remote_file();
 		retval = -1;
 		break;
 	    }
@@ -1735,22 +1768,21 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 	    if(received == 0) {
                 /* create new tempfile */
 		snprintf(remote_tmpfilename, LINELEN, EMC2_TMP_DIR "/%s.XXXXXX", basename(open_msg->file));
-		if((fd = mkstemp(remote_tmpfilename)) < 0) {
+		if((remote_fd = mkstemp(remote_tmpfilename)) < 0) {
                     log_error("mkstemp({}) error: {}", remote_tmpfilename, strerror(errno));
+                    remote_tmpfilename[0] = '\0';
 		    retval = -1;
 		    break;
 		}
 	    }
 
-	    /* write chunk to tempfile */
-            size_t bytes_written = write(fd, open_msg->remote_buffer, open_msg->remote_buffersize);
-	    if(bytes_written < open_msg->remote_buffersize) {
-		log_error("fwrite({}) error: {}", remote_tmpfilename, strerror(errno));
+            if (!writeProgramChunk(remote_fd, open_msg->remote_buffer, count)) {
+                log_error("write({}) error: {}\n", remote_tmpfilename, strerror(errno));
+                discard_remote_file();
 		retval = -1;
 		break;
 	    }
-	    /* record data written */
-	    received += bytes_written;
+            received += count;
 
 	    /* not the last chunk? */
 	    if(received < open_msg->remote_filesize) {
@@ -1760,8 +1792,14 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 	    }
 	    /* all chunks received - reset byte counter */
 	    received = 0;
-	    /* close file */
-	    close(fd);
+            const int result = close(remote_fd);
+            remote_fd = -1;
+            if (result < 0) {
+                log_error("close({}) error: {}\n", remote_tmpfilename, strerror(errno));
+                discard_remote_file();
+                retval = -1;
+                break;
+            }
 	    /* change filename to newly written local tmp file */
 	    rtapi_strxcpy(open_msg->file, remote_tmpfilename);
 	}
