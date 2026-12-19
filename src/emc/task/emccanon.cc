@@ -106,9 +106,12 @@ static int debug_velacc = 0;
 
 static StateTag _tag;
 
+static void tag_geometry_to_machine(StateTag &tag);
+
 void UPDATE_TAG(const StateTag& tag) {
     canon_debug("--Got UPDATE_TAG: %ld--\n", (long)tag.fields[GM_FIELD_LINE_NUMBER]);
     _tag = tag;
+    tag_geometry_to_machine(_tag);
 }
 
 /* macros for converting internal (mm/deg) units to external units */
@@ -366,6 +369,47 @@ static void from_prog_len(PM_CARTESIAN &vec) {
     vec.x = FROM_PROG_LEN(vec.x);
     vec.y = FROM_PROG_LEN(vec.y);
     vec.z = FROM_PROG_LEN(vec.z);
+}
+
+/*
+ * The interpreter packs the arc center, the arc radius and the heading of a
+ * straight move into the state tag in program coordinates: program units,
+ * before the G5x, G92 and tool offsets and the XY rotation. Motion compares
+ * them with the machine position (motion.interp.heading and
+ * motion.interp.normal-heading), so move them to machine coordinates in
+ * machine units, the same way the move itself is.
+ */
+static void tag_geometry_to_machine(StateTag &tag)
+{
+    int motion_mode = tag.fields[GM_FIELD_MOTION_MODE];
+
+    if (motion_mode == 20 || motion_mode == 30) { // G2, G3
+        PM_CARTESIAN center(tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_X],
+                            tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_Y],
+                            tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_Z]);
+        from_prog_len(center);
+        rotate_and_offset_xyz(center);
+        tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_X] = TO_EXT_LEN(center.x);
+        tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_Y] = TO_EXT_LEN(center.y);
+        tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_Z] = TO_EXT_LEN(center.z);
+        tag.fields_float[GM_FIELD_FLOAT_ARC_RADIUS] =
+            TO_EXT_LEN(FROM_PROG_LEN(tag.fields_float[GM_FIELD_FLOAT_ARC_RADIUS]));
+        return;
+    }
+
+    // The heading of a straight move is an XY direction in program
+    // coordinates: rotate it into the machine frame.
+    double heading = D2R(tag.fields_float[GM_FIELD_FLOAT_STRAIGHT_HEADING]);
+    PM_CARTESIAN dir(cos(heading), sin(heading), 0.0);
+    to_rotated(dir);
+    if (hypot(dir.x, dir.y) < 1e-9) {
+        return; // a tilted work plane can turn it vertical: keep it
+    }
+    heading = atan2(dir.y, dir.x) * 180.0 / M_PI;
+    if (heading < 0.0) {
+        heading += 360.0;
+    }
+    tag.fields_float[GM_FIELD_FLOAT_STRAIGHT_HEADING] = heading;
 }
 #if 0
 static void to_ext(double &x, double &y, double &z, double &a, double &b, double &c, double &u, double &v, double &w) {

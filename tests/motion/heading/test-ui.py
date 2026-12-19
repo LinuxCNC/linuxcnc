@@ -14,145 +14,101 @@ INTERPTIMEOUT = 5   # Max 5 seconds to wait for the interpreter
 GCODETIMEOUT  = 120  # Max 60 seconds for the gcode file to run12
 
 #
-# Sample collection routine
+# Sample checks
 #
+# Fields: line-number, motion-type, feedrate, arc-radius, arc-center-x,
+#         arc-center-y, arc-center-z, heading, normal-heading, iscircle,
+#         x-pos-fb, y-pos-fb
+#
+# A blended corner (G64) makes the tool turn while the heading pin still
+# shows the heading of one segment, and a few samples after a segment change
+# do not match either. A check therefore fails only when it misses on more
+# than MAXMISSES samples in a row.
+MAXMISSES = 20
+RADIUS_TOL = 0.001    # machine units
+ANGLE_TOL = 0.001     # degrees, for values computed from the same position
+TRAVEL_TOL = 0.5      # degrees, heading against the direction of travel
+
 nsamples = 0
 lastsample = None
-lastrecnum = 0
-ctr = 0
+failed = False
+misses = {}
 
-def is_arc_valid(sample, tolerance):
-    """
-    Validates circularity, radius accuracy, and G2/G3 heading consistency.
-    Returns True on pass, False on failure.
-    """
-    global ctr
-    # Extract Fields
-    motion_type = sample[1]      # 20=G2, 30=G3
-    expected_radius = sample[3]
-    cx, cy = sample[4], sample[5]
-    heading = sample[7]
-    normal_heading = sample[8]
-    x = sample[10]
-    y = sample[11]
-    # 2. Radius Check: Distance from tool (x,y) to center (cx,cy)
-    actual_radius = math.hypot(x - cx, y - cy)
-    if abs(actual_radius - expected_radius) > tolerance:
-        ctr = ctr + 1
-        if ctr > 40:
-            print(f"FAIL Radius after 40 times: Expected {expected_radius}, Got {actual_radius:.4f}")
-            ctr = 0
-            return False
-    ctr = 0
-    # 3. Normal Direction Check: Normal must point from tool to center
-    angle_to_center = math.degrees(math.atan2(cy - y, cx - x)) % 360
-    norm_diff = abs(angle_to_center - (normal_heading % 360))
-    if norm_diff > 180: norm_diff = 360 - norm_diff
+def angle_diff(a, b):
+    d = abs(a - b) % 360
+    return 360 - d if d > 180 else d
 
-    if norm_diff > tolerance:
-        print(f"FAIL Normal: Expected {angle_to_center:.4f}, Got {normal_heading:.4f}")
+def check(name, ok, message):
+    """Count a miss of check name; return False once it misses too often."""
+    if ok:
+        misses[name] = 0
+        return True
+    misses[name] = misses.get(name, 0) + 1
+    if misses[name] == MAXMISSES + 1:
+        print("FAIL {} for more than {} samples: {}".format(name, MAXMISSES, message))
         return False
-    # 4. Tangency/Direction Check: (Heading vs Normal)
-    #G2 (20): Heading should be Normal + 90
-    #G3 (30): Heading should be Normal - 90 (or + 270)
-    diff = (heading - normal_heading) % 360
-
-    if motion_type == 20:   # G2
-        if abs(diff - 90) > tolerance:
-            print(f"FAIL: G2 normal heading outside of tolerance",diff)
-            return False
-    elif motion_type == 30: # G3
-        if abs(diff - 270) > tolerance:
-            print(f"FAIL: G3 normal heading outside of tolerance",diff)
-            return False
     return True
 
+def check_arc(sample):
+    """Radius, normal and tangent of a G2/G3 against the position."""
+    motion_type = sample[1]
+    expected_radius = sample[3]
+    cx, cy = sample[4], sample[5]
+    heading, normal_heading = sample[7], sample[8]
+    x, y = sample[10], sample[11]
 
-def is_heading_valid(sample1, sample2, tolerance=0.1):
-    """
-    Returns True if the travel direction between two samples
-    matches the reported heading within a given tolerance.
-    """
-    global ctr
-    if sample1[0] != sample2[0]:
-        ctr = ctr + 1
-    if ctr < 5:  #allow to settle on change of segment
-        return True
-    else:
-        ctr = 0  #Reset
-    # Extract coords and reported heading
-    x1, y1 = sample1[10], sample1[11]
-    x2, y2 = sample2[10], sample2[11]
-    reported_heading = sample2[7]
+    ok = True
+    actual_radius = math.hypot(x - cx, y - cy)
+    ok &= check("radius", abs(actual_radius - expected_radius) <= RADIUS_TOL,
+                "expected {}, got {:.6f}".format(expected_radius, actual_radius))
 
-    dx = x2 - x1
-    dy = y2 - y1
+    # The normal points from the tool to the center
+    angle_to_center = math.degrees(math.atan2(cy - y, cx - x))
+    ok &= check("normal", angle_diff(angle_to_center, normal_heading) <= ANGLE_TOL,
+                "expected {:.4f}, got {:.4f}".format(angle_to_center, normal_heading))
 
-    # Avoid calculation if there is no movement (prevents jitter errors)
+    # G2: heading is normal + 90, G3: heading is normal - 90
+    tangent = normal_heading + (90 if motion_type == 20 else -90)
+    ok &= check("tangent", angle_diff(tangent, heading) <= ANGLE_TOL,
+                "G{} heading {:.4f}, normal {:.4f}".format(motion_type // 10, heading, normal_heading))
+    return ok
+
+def check_travel(sample1, sample2):
+    """The heading against the direction between two positions."""
+    dx = sample2[10] - sample1[10]
+    dy = sample2[11] - sample1[11]
     if math.hypot(dx, dy) < 1e-9:
-        return True
-
-    # Calculate angle: atan2(y, x) -> degrees
-    calculated_heading = math.degrees(math.atan2(dy, dx))
-
-    # Normalize to 0-360 if your system doesn't use negative degrees
-    if calculated_heading < 0:
-        calculated_heading += 360
-
-    # Standardize reported_heading to same 0-360 range if needed
-    if reported_heading < 0:
-        reported_heading += 360
-
-    # Handle the "wrap-around" case (e.g., 359.9 is near 0.1)
-    diff = abs(calculated_heading - reported_heading)
-    if diff > 180:
-        diff = 360 - diff
-    return(diff <= tolerance)
+        return True  # no movement, no direction
+    travel = math.degrees(math.atan2(dy, dx))
+    return check("heading", angle_diff(travel, sample2[7]) <= TRAVEL_TOL,
+                 "line {} G{}: heading {:.4f}, travel {:.4f}".format(
+                     sample2[0], sample2[1] // 10, sample2[7], travel))
 
 def parse_sample(sample):
-    """
-    Parses a tuple of sampler data for tests
-    Fields: line-number, motion-type, feedrate, arc-radius, arc-center-x, arc-center-y, arc-center-z,
-            heading, normal-heading, iscircle, x-pos-fb, y-pos-fb
-    """
-    global lastsample
-    global lastrecnum
-
+    """Check one sample against the one before it. Return False on failure."""
     print("{:6d} {}".format(nsamples, sample))
-
-    if None == lastsample or sample[0] != lastsample[0]:
+    if sample[1] not in (0, 10, 20, 30):
         return True
-    if sample[1] not in (00,10,20,30):
-        print("Gcode line is not G0,G1,G2 or G3, nothing to do")
-        return True
-    if (sample[1] == 20 or sample[1] == 30):
-        # gcode is G2 but G3
-        if not is_arc_valid(sample, 0.001):
-            print("G2/G3 tests are invalid at record ", lastrecnum)
-            return False
-    if (lastsample[1] == sample[1] == 10): # we have at least 2 G1 records
-        if not is_heading_valid(lastsample, sample, tolerance=0.001):
-            print("G0 heading or other values does not agree with expected value at record ",lastrecnum)
-            return False
-    if (lastsample[1] == sample[1] == 0): # we have at least 2 G0 records
-        if not is_heading_valid(lastsample, sample, tolerance=0.001):
-            print("G0 heading or other values does not agree with expected value at record ",lastrecnum)
-            return False
-    lastrecnum = lastrecnum + 1
-    lastsample = sample
+    ok = True
+    if sample[1] in (20, 30):
+        ok &= check_arc(sample)
+    if lastsample is not None:
+        ok &= check_travel(lastsample, sample)
+    return ok
 
 #
 # Sample collection routine
 #
 def read_sample():
-    global nsamples, lastsample
+    global nsamples, lastsample, failed
     sample = sampler.read()
     if None == sample:
-        print("Error: read_sample() read None (readable={}, depth={})".format(samples.readable, sampler.depth))
+        print("Error: read_sample() read None (readable={}, depth={})".format(sampler.readable, sampler.depth))
         sys.exit(1)
     if sample != lastsample and 0 != sample[0]: # Don't handle duplicates and non-gcode
         if not parse_sample(sample):
-            print("Test Failed")
+            print("Test Failed at sample", nsamples)
+            failed = True
         nsamples += 1
         lastsample = sample
 
@@ -248,6 +204,8 @@ time.sleep(0.01)
 # Drain any remaining samples
 while sampler.readable:
     read_sample()
-# if we get here it all worked!
+if failed:
+    sys.exit(1)
+print("{} samples checked".format(nsamples))
 sys.exit(0)
 
