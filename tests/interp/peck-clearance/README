@@ -1,0 +1,4 @@
+The peck clearance of G73 and G83 is in machine units, whatever units the
+program is in: its default, and the INI file's.  A D word is in program units.
+Each hole is drilled in both units on a metric and on an inch machine, and
+must come out the same.
