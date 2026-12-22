@@ -30,7 +30,10 @@
 #include <ctype.h>    /* toupper    */
 #include <errno.h>
 #include <getopt.h>
+#include <unistd.h>
 #include <stdarg.h>
+#include <charconv>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -485,6 +488,80 @@ int adjust_error_handling(
 
 /************************************************************************/
 
+/* set_start_position
+
+Returned Value: int
+  If the words can be read, this returns 0. Otherwise, it prints what is
+  wrong and returns 1.
+
+Side Effects:
+  The program position is set.
+
+Called By: main
+
+This puts the machine at a position given as axis words, "X10 Y-2.5", in
+machine coordinates and machine units like the offsets in the parameter
+file. An axis that is not named stays at machine zero.
+
+It has to be called before interp_init, which takes the offsets off the
+position and starts the program from what is left.
+
+*/
+
+static int set_start_position(const char *words)
+{
+  static const char letters[] = "XYZABC"; // the canon here has no U, V or W
+  double *position[] = {
+    &_sai._program_position_x, &_sai._program_position_y,
+    &_sai._program_position_z, &_sai._program_position_a,
+    &_sai._program_position_b, &_sai._program_position_c };
+  const char *end = words + strlen(words);
+  int seen = 0;
+
+  for (const char *p = words; ; )
+    {
+      while (isspace((unsigned char)*p))
+        p++;
+      if (!*p)
+        break;
+      const char *word = p;
+      const char *at = strchr(letters, toupper((unsigned char)*p++));
+      int axis = at ? at - letters : -1;
+      if (!at || !(_sai._axis_mask & (1 << axis)))
+        {
+          fprintf(stderr, "start position: no such axis at '%s'\n", word);
+          return 1;
+        }
+      if (seen & (1 << axis))
+        {
+          fprintf(stderr, "start position: %c given twice\n", letters[axis]);
+          return 1;
+        }
+      seen |= 1 << axis;
+      if (p[0] == '+' && p[1] != '-')
+        p++;
+      double value = 0;
+      auto r = std::from_chars(p, end, value, std::chars_format::fixed);
+      if (!axisKindsAngular(_sai._axis_kinds, axis))
+        value /= _sai._external_length_units; // the program starts in mm
+      if (r.ec != std::errc() || !std::isfinite(value))
+        {
+          fprintf(stderr, "start position: bad number at '%s'\n", word);
+          return 1;
+        }
+      p = r.ptr;
+      *position[axis] = value;
+    }
+  if (!seen)
+    {
+      fprintf(stderr, "start position: no axis given\n");
+      return 1;
+    }
+  return 0;
+}
+
+/************************************************************************/
+
 /* main
 
 The executable exits with either 0 (under all conditions not listed
@@ -492,6 +569,7 @@ below) or 1 (under the following conditions):
 1. A fatal error occurs while interpreting from a file.
 2. Read_tool_file fails.
 3. An error occurs in interp_init.
+4. The start position cannot be read.
 
 ***********************************************************************
 
@@ -569,6 +647,7 @@ int main (int argc, char ** argv)
   int print_stack;
   int go_flag;
   char *inifile = NULL;
+  const char *start_position = NULL;
   int log_level = -1;
   std::string interp;
 
@@ -583,7 +662,7 @@ int main (int argc, char ** argv)
   go_flag = 0;
 
   while(1) {
-      int c = getopt(argc, argv, "p:t:v:bsn:gi:l:T");
+      int c = getopt(argc, argv, "p:t:v:bsn:gi:l:TP:");
       if(c == -1) break;
 
       switch(c) {
@@ -597,6 +676,7 @@ int main (int argc, char ** argv)
           case 'g': go_flag = !go_flag; break;
           case 'i': inifile = optarg; break;
           case 'T': _task = 1; break;
+          case 'P': start_position = optarg; break;
           case '?': default: goto usage;
       }
   }
@@ -606,7 +686,7 @@ int main (int argc, char ** argv)
 usage:
       fprintf(stderr,
             "Usage: %s [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2]\n"
-            "          [-b] [-s] [-g] [input file [output file]]\n"
+            "          [-b] [-s] [-g] [-P position] [input file [output file]]\n"
             "\n"
             "    -p: Specify the pluggable interpreter to use\n"
             "    -t: Specify the .tbl (tool table) file to use\n"
@@ -621,6 +701,8 @@ usage:
             "    -i: specify the INI file (default: no INI file)\n"
             "    -T: call task_init()\n"
             "    -l: specify the log_level (default: -1)\n"
+            "    -P: Specify where the machine is when the program starts, in\n"
+            "        machine coordinates and units: -P \"X10 Y-2.5\" (default: 0)\n"
             , argv[0]);
       exit(1);
     }
@@ -673,15 +755,6 @@ usage:
   argc = argc - optind + 1;
   argv = argv + optind - 1;
 
-  if (argc == 3)
-    {
-      _outfile = fopen(argv[2], "w");
-      if (_outfile == NULL)
-        {
-          fprintf(stderr, "could not open output file %s\n", argv[2]);
-          exit(1);
-        }
-    }
   _sai._external_length_units =  0.03937007874016;
   if (inifile!= NULL) {
       IniFile ini(inifile);
@@ -705,6 +778,24 @@ usage:
       setenv("INI_FILE_NAME",inifile,1);
   } else
       unsetenv("INI_FILE_NAME");
+
+  if (start_position && set_start_position(start_position) != 0)
+    exit(1);
+
+  if (argc == 3)
+    {
+      if (access(argv[1], R_OK) != 0)
+        {
+          fprintf(stderr, "could not open input file %s\n", argv[1]);
+          exit(1);
+        }
+      _outfile = fopen(argv[2], "w");
+      if (_outfile == NULL)
+        {
+          fprintf(stderr, "could not open output file %s\n", argv[2]);
+          exit(1);
+        }
+    }
 
   if ((status = interp_init()) != INTERP_OK)
     {

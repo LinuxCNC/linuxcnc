@@ -6,13 +6,13 @@ rs274 - standalone G-code interpreter
 
 == SYNOPSIS
 
-*rs274* [*-p* interp.so] [*-t* tool.tbl] [*-v* var-file.var] [*-n* 0|1|2] [*-b*] [*-s*] [*-g*] [ __input_file__ [__output_file__] ]
+*rs274* [*-p* interp.so] [*-t* tool.tbl] [*-v* var-file.var] [*-n* 0|1|2] [*-b*] [*-s*] [*-g*] [*-P* position] [ __input_file__ [__output_file__] ]
 
 == DESCRIPTION
 
 *rs274* Standalone G-code interpreter interface
 
-Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2] [-b] [-s] [-g] [input file [output file]]
+Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2] [-b] [-s] [-g] [-P position] [input file [output file]]
 
 == OPTIONS
 
@@ -29,6 +29,10 @@ Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2] [-b] [-s]
 -i:: specify the .ini file (default: no ini file)
 -T:: call task_init()
 -l:: specify the log_level (default: -1)
+-P:: Specify where the machine is when the program starts, as axis words
+  such as *-P "X10 Y-2.5"*, in machine coordinates and machine units
+  (inches without *-i*). An axis that is not named is at machine zero. U, V
+  and W are not supported.
 
 == EXAMPLE
 

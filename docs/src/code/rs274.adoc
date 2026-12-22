@@ -10,7 +10,7 @@ The rs274 stand alone interpreter is available for use via the command line.
 
 ----
 Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2]
-          [-b] [-s] [-g] [input file [output file]]
+          [-b] [-s] [-g] [-P position] [input file [output file]]
 
     -p: Specify the pluggable interpreter to use
     -t: Specify the .tbl (tool table) file to use
@@ -25,6 +25,29 @@ Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2]
     -i: specify the .ini file (default: no ini file)
     -T: call task_init()
     -l: specify the log_level (default: -1)
+    -P: Specify where the machine is when the program starts, in
+        machine coordinates and units: -P "X10 Y-2.5" (default: 0)
+----
+
+== Start position
+
+The interpreter starts with every axis at machine zero. A program that does
+not position all the axes itself, or that begins with an incremental move,
+depends on where the machine is, and `-P` tells the interpreter that.
+
+The position is a list of axis words. The numbers are machine coordinates in
+machine units, like the offsets in the parameter file: millimeters or inches
+as [TRAJ]LINEAR_UNITS says in the INI file given with `-i`, inches without
+one, and degrees for an angular axis. An axis that is not named is at machine
+zero. U, V and W are not supported. The quotes are needed if there are spaces
+between the words.
+
+No tool is loaded and no tool length offset is active at the start. If the
+machine has an offset, give the tool table with `-t` and put a `G43 H` with
+the tool number in front of the program, after the `%` if it starts with one.
+
+----
+rs274 -g -i machine.ini -v machine.var -P "X250 Y100 Z-5" test.ngc
 ----
 
 == Example
