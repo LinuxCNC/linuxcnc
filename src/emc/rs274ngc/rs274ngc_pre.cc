@@ -2055,6 +2055,7 @@ Returned Value:
   3. The input file is out of order: NCE_PARAMETER_FILE_OUT_OF_ORDER
   4. The existing file cannot be opened or read completely: INTERP_ERROR
   5. Formatting, writing, flushing, syncing or closing fails: INTERP_ERROR
+  6. The temporary file cannot be renamed into place: INTERP_ERROR
 
 Side Effects: See below
 
@@ -2064,7 +2065,7 @@ Called By:
    Interp::synch
 
 If the output matches the existing file, leave it and its backup alone.
-Otherwise save the old version under a different name.  For each
+Otherwise try to back up the old version if it exists.  For each
 variable-value pair in the old file, a line is written in the new file
 giving the current value of the variable.  File lines have the form:
 
@@ -2103,55 +2104,57 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
     output << number << '\t' << parameters[number] << '\n';
   };
 
-  // A missing file reads as empty, so only the required parameters are written.
-  std::unique_ptr<FILE, int (*)(FILE *)> infile(fopen(filename.c_str(), "r"), fclose);
-  if (!infile && errno != ENOENT)
-    return report_error("open", errno);
-
-  bool unchanged = true;
-  std::unique_ptr<char, void (*)(void *)> line(nullptr, free);
-  size_t capacity = 0;
+  using FilePtr = std::unique_ptr<FILE, int (*)(FILE *)>;
+  bool have_original = false;
+  bool unchanged = false;
   k = 0;
   index = 0;
   required = required_parameters[index++];
-  while (infile) {
-    // getline retains the newline for comparison and may reallocate its buffer.
-    char *buf = line.release();
-    ssize_t len = ::getline(&buf, &capacity, infile.get());
-    line.reset(buf);
-    // On older glibc, getline can return -1 on allocation failure without
-    // setting the stream error flag. Only accept -1 at EOF.
-    if (ferror(infile.get()) || (len < 0 && !feof(infile.get())))
-      return report_error("read", errno);
-    if (len < 0)
-      break;
+  // A missing file reads as empty, so only the required parameters are written.
+  if (FilePtr infile{fopen(filename.c_str(), "r"), fclose}) {
+    have_original = true;
+    unchanged = true;
+    std::unique_ptr<char, void (*)(void *)> line(nullptr, free);
+    size_t capacity = 0;
+    while (true) {
+      // getline retains the newline for comparison and may reallocate its buffer.
+      char *buf = line.release();
+      ssize_t len = ::getline(&buf, &capacity, infile.get());
+      line.reset(buf);
+      // On older glibc, getline can return -1 on allocation failure without
+      // setting the stream error flag. Only accept -1 at EOF.
+      if (ferror(infile.get()) || (len < 0 && !feof(infile.get())))
+        return report_error("read", errno);
+      if (len < 0)
+        break;
 
-    const auto start = output.view().size();
-    // try for a variable-value match
-    if (sscanf(line.get(), "%d %lf", &variable, &value) == 2) {
-      if ((variable <= 0) || (variable >= RS274NGC_MAX_PARAMETERS)) {
-        ERS(NCE_PARAMETER_NUMBER_OUT_OF_RANGE);
-      }
-      for (; k < RS274NGC_MAX_PARAMETERS; k++) {
-        if (k > variable) {
-          ERS(NCE_PARAMETER_FILE_OUT_OF_ORDER);
-        } else if (k == variable) {
-          append_parameter(k);
-          if (k == required)
+      const auto start = output.view().size();
+      // try for a variable-value match
+      if (sscanf(line.get(), "%d %lf", &variable, &value) == 2) {
+        if ((variable <= 0) || (variable >= RS274NGC_MAX_PARAMETERS)) {
+          ERS(NCE_PARAMETER_NUMBER_OUT_OF_RANGE);
+        }
+        for (; k < RS274NGC_MAX_PARAMETERS; k++) {
+          if (k > variable) {
+            ERS(NCE_PARAMETER_FILE_OUT_OF_ORDER);
+          } else if (k == variable) {
+            append_parameter(k);
+            if (k == required)
+              required = required_parameters[index++];
+            k++;
+            break;
+          } else if (k == required) { // know (k < variable)
+            append_parameter(k);
             required = required_parameters[index++];
-          k++;
-          break;
-        } else if (k == required)       // know (k < variable)
-        {
-          append_parameter(k);
-          required = required_parameters[index++];
+          }
         }
       }
+      if (unchanged)
+        unchanged = output.view().substr(start) == std::string_view(line.get(), len);
     }
-    if (unchanged)
-      unchanged = output.view().substr(start) == std::string_view(line.get(), len);
+  } else if (errno != ENOENT) {
+    return report_error("open", errno);
   }
-  infile.reset();
   for (; k < RS274NGC_MAX_PARAMETERS; k++) {
     if (k == required) {
       append_parameter(k);
@@ -2167,7 +2170,7 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
 
   // Use stdio so we can sync the file descriptor before renaming.
   std::string tempfile = filename + ".new";
-  std::unique_ptr<FILE, int (*)(FILE *)> outfile(fopen(tempfile.c_str(), "w"), fclose);
+  FilePtr outfile{fopen(tempfile.c_str(), "w"), fclose};
   CHKS((!outfile), NCE_CANNOT_OPEN_VARIABLE_FILE);
   auto save_error = [&](const char *operation, int error) {
     outfile.reset();
@@ -2178,6 +2181,7 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
   const auto contents = output.view();
   if (fwrite(contents.data(), 1, contents.size(), outfile.get()) != contents.size())
     return save_error("write", errno);
+  // Older glibc can return the full count even if an internal flush failed.
   if (ferror(outfile.get()))
     return save_error("write", EIO);
   if (fflush(outfile.get()) != 0)
@@ -2186,17 +2190,21 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
     if (errno != EINTR)
       return save_error("sync", errno);
   }
+  // Close can report delayed I/O errors. Release the stream first so
+  // save_error() cannot close it a second time.
   if (fclose(outfile.release()) != 0)
     return save_error("close", errno);
 
-  std::string bakfile = filename + RS274NGC_PARAMETER_FILE_BACKUP_SUFFIX;
-  unlink(bakfile.c_str());
-  if(link(filename.c_str(), bakfile.c_str()) < 0)
-    perror("link (updating variable file)");
-  if(rename(tempfile.c_str(), filename.c_str()) < 0)
-    perror("rename (updating variable file)");
-  else
-    sync_parameter_directory(filename);
+  if (have_original) {
+    std::string bakfile = filename + RS274NGC_PARAMETER_FILE_BACKUP_SUFFIX;
+    if (unlink(bakfile.c_str()) < 0 && errno != ENOENT)
+      perror("unlink (updating variable file)");
+    else if (link(filename.c_str(), bakfile.c_str()) < 0)
+      perror("link (updating variable file)");
+  }
+  if (rename(tempfile.c_str(), filename.c_str()) < 0)
+    return report_error("rename", errno);
+  sync_parameter_directory(filename);
   return INTERP_OK;
 }
 
