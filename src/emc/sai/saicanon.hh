@@ -51,6 +51,11 @@ struct StandaloneInterpInternals
   double _g92_a;
   double _g92_b;
   double _g92_c;
+  double _xy_rotation;
+  double _g68_x;
+  double _g68_y;
+  double _g68_z;
+  double _g68_rotation[9]; /* identity without a tilted work plane */
   double _program_position_a;
   double _program_position_b;
   double _program_position_c;
