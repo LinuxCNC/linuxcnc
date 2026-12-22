@@ -690,11 +690,8 @@ usage:
         exit(1);
       }
 
-      if (auto inistring = ini.findString("LINEAR_UNITS", "TRAJ")) {
-          if (*inistring == "mm") {
-             _sai._external_length_units = 1.0;
-          }
-      }
+      _sai._external_length_units = ini.findLinearUnits("LINEAR_UNITS",
+          "TRAJ", _sai._external_length_units);
       if (auto coordinates = ini.findString("COORDINATES", "TRAJ")) {
           _sai._axis_mask = 0;
           for (char ch : *coordinates) {
