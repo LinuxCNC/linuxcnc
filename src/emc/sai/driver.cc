@@ -702,6 +702,9 @@ usage:
               if (ch && at) { _sai._axis_mask |= 1 << (at - "XYZABCUVW"); }
           }
       }
+      std::string err;
+      if (axisKindsRead(ini, &_sai._axis_kinds, &err))
+          _sai._axis_kinds = axisKindsDefault(); // interp_init reports it
       setenv("INI_FILE_NAME",inifile,1);
   } else
       unsetenv("INI_FILE_NAME");

@@ -1,0 +1,15 @@
+(a linear A changes with G20 and G21; the tool change reads the position back)
+G21 G90
+G0 X25.4 A76.2
+G20
+(debug,#5420 #5423)
+T1 M6
+(debug,#5420 #5423)
+G10 L2 P2 X0.5 A2
+G55
+T1 M6
+(debug,#5420 #5423)
+G21
+T1 M6
+(debug,#5420 #5423)
+M2

@@ -211,6 +211,36 @@ void SET_G92_OFFSET(double x, double y, double z,
   stay_at(machine);
 }
 
+/* The axes other than X, Y and Z are lengths too unless they are ANGULAR.
+   There is no U, V or W position here, only the tool offset. */
+static void scale_linear_axes(double factor)
+{
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_A)) {
+    _sai._program_position_a *= factor;
+    _sai._g5x_a *= factor;
+    _sai._g92_a *= factor;
+    _sai._tool_offset.a *= factor;
+  }
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_B)) {
+    _sai._program_position_b *= factor;
+    _sai._g5x_b *= factor;
+    _sai._g92_b *= factor;
+    _sai._tool_offset.b *= factor;
+  }
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_C)) {
+    _sai._program_position_c *= factor;
+    _sai._g5x_c *= factor;
+    _sai._g92_c *= factor;
+    _sai._tool_offset.c *= factor;
+  }
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_U))
+    _sai._tool_offset.u *= factor;
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_V))
+    _sai._tool_offset.v *= factor;
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_W))
+    _sai._tool_offset.w *= factor;
+}
+
 void USE_LENGTH_UNITS(CANON_UNITS in_unit)
 {
   if (in_unit == CANON_UNITS_INCHES)
@@ -240,6 +270,8 @@ void USE_LENGTH_UNITS(CANON_UNITS in_unit)
           _sai._tool_offset.tran.x /= 25.4;
           _sai._tool_offset.tran.y /= 25.4;
           _sai._tool_offset.tran.z /= 25.4;
+
+          scale_linear_axes(1 / 25.4);
         }
     }
   else if (in_unit == CANON_UNITS_MM)
@@ -269,6 +301,8 @@ void USE_LENGTH_UNITS(CANON_UNITS in_unit)
           _sai._tool_offset.tran.x *= 25.4;
           _sai._tool_offset.tran.y *= 25.4;
           _sai._tool_offset.tran.z *= 25.4;
+
+          scale_linear_axes(25.4);
         }
     }
   else
@@ -1155,6 +1189,7 @@ StandaloneInterpInternals::StandaloneInterpInternals() :
   _flood(0),
   _external_length_units(1.0),
   _axis_mask(0x3f), /* XYZABC unless the INI names the axes */
+  _axis_kinds(axisKindsDefault()),
   _length_unit_factor(1), /* 1 for MM 25.4 for inch */
   _length_unit_type(CANON_UNITS_MM),
   _line_number(1),
