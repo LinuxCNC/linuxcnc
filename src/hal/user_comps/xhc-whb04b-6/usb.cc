@@ -776,6 +776,10 @@ void Usb::closeLibusb()
         std::cerr << endl << "Bug: closeLibusb allready closed!" << endl;
         return;
     }
+    // A submitted transfer keeps a reference to its device until it is freed or
+    // submitted again. Drop it while the context still exists.
+    libusb_free_transfer(inTransfer);
+    inTransfer = libusb_alloc_transfer(0);
     libusb_exit(context);
     context = nullptr;
 }
@@ -791,6 +795,20 @@ void Usb::close()
     {
         std::cerr << endl << "Bug: close deviceHandle allready closed!" << endl;
         return;
+    }
+    // Cancel the input transfer so it is not in flight, nor resubmitted by its
+    // callback, when closeLibusb() frees it.
+    for (int i = 0; i < 10; i++)
+    {
+        int c = libusb_cancel_transfer(inTransfer);
+        struct timeval tvc;
+        tvc.tv_sec  = 0;
+        tvc.tv_usec = 100 * 1000;
+        libusb_handle_events_timeout_completed(context, &tvc, nullptr);
+        if (c == LIBUSB_ERROR_NOT_FOUND)
+        {
+            break;
+        }
     }
     struct timeval tv;
     tv.tv_sec  = 1;
