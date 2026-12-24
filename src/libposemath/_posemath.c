@@ -447,24 +447,14 @@ int pmMatRotConvert(PmRotationMatrix const * const m, PmRotationVector * const r
 
 int pmMatQuatConvert(PmRotationMatrix const * const m, PmQuaternion * const q)
 {
-    /* 
-       from Stephe's "space" book e1 = (c32 - c23) / 4*e4 e2 = (c13 - c31) /
-       4*e4 e3 = (c21 - c12) / 4*e4 e4 = sqrt(1 + c11 + c22 + c33) / 2
-
-       if e4 == 0 e1 = sqrt(1 + c11 - c33 - c22) / 2 e2 = sqrt(1 + c22 - c33
-       - c11) / 2 e3 = sqrt(1 + c33 - c11 - c22) / 2 to determine whether to
-       take the positive or negative sqrt value since e4 == 0 indicates a
-       180* rotation then (0 x y z) = (0 -x -y -z). Thus some generallities
-       can be used: 1) find which of e1, e2, or e3 has the largest magnitude
-       and leave it pos. 2) if e1 is largest then if c21 < 0 then take the
-       negative for e2 if c31 < 0 then take the negative for e3 3) else if e2 
-       is largest then if c21 < 0 then take the negative for e1 if c32 < 0
-       then take the negative for e3 4) else if e3 is larger then if c31 < 0
-       then take the negative for e1 if c32 < 0 then take the negative for e2
-
-       Note: c21 in the space book is m->x.y in this C code */
-
-    double a;
+    /* The diagonal gives four times the square of each part of the
+       quaternion, and the rest of the matrix four times the product of any
+       two.  Take the square of a large part and its products with the
+       others: that is the quaternion times four times that part, and
+       pmQuatNorm() takes the factor out.  The signs of the diagonal pick a
+       part whose square here is at least 1, so nothing is lost near a half
+       turn, where s goes to zero.
+       After Mike Day, "Converting a Rotation Matrix to a Quaternion". */
 
 #ifdef PM_DEBUG
     if (!pmMatIsNorm(m)) {
@@ -475,43 +465,32 @@ int pmMatQuatConvert(PmRotationMatrix const * const m, PmQuaternion * const q)
     }
 #endif
 
-    q->s = 0.5 * pmSqrt(1.0 + m->x.x + m->y.y + m->z.z);
-
-    if (fabs(q->s) > QS_FUZZ) {
-	q->x = (m->y.z - m->z.y) / (a = 4 * q->s);
-	q->y = (m->z.x - m->x.z) / a;
-	q->z = (m->x.y - m->y.x) / a;
+    if (m->z.z < 0.0) {
+        if (m->x.x > m->y.y) {
+            q->s = m->y.z - m->z.y;
+            q->x = 1.0 + m->x.x - m->y.y - m->z.z;
+            q->y = m->x.y + m->y.x;
+            q->z = m->z.x + m->x.z;
+        } else {
+            q->s = m->z.x - m->x.z;
+            q->x = m->x.y + m->y.x;
+            q->y = 1.0 - m->x.x + m->y.y - m->z.z;
+            q->z = m->y.z + m->z.y;
+        }
     } else {
-	q->s = 0;
-	q->x = pmSqrt(1.0 + m->x.x - m->y.y - m->z.z) / 2.0;
-	q->y = pmSqrt(1.0 + m->y.y - m->x.x - m->z.z) / 2.0;
-	q->z = pmSqrt(1.0 + m->z.z - m->y.y - m->x.x) / 2.0;
-
-	if (q->x > q->y && q->x > q->z) {
-	    if (m->x.y < 0.0) {
-		q->y *= -1;
-	    }
-	    if (m->x.z < 0.0) {
-		q->z *= -1;
-	    }
-	} else if (q->y > q->z) {
-	    if (m->x.y < 0.0) {
-		q->x *= -1;
-	    }
-	    if (m->y.z < 0.0) {
-		q->z *= -1;
-	    }
-	} else {
-	    if (m->x.z < 0.0) {
-		q->x *= -1;
-	    }
-	    if (m->y.z < 0.0) {
-		q->y *= -1;
-	    }
-	}
+        if (m->x.x < -m->y.y) {
+            q->s = m->x.y - m->y.x;
+            q->x = m->z.x + m->x.z;
+            q->y = m->y.z + m->z.y;
+            q->z = 1.0 - m->x.x - m->y.y + m->z.z;
+        } else {
+            q->s = 1.0 + m->x.x + m->y.y + m->z.z;
+            q->x = m->y.z - m->z.y;
+            q->y = m->z.x - m->x.z;
+            q->z = m->x.y - m->y.x;
+        }
     }
 
-    pmErrno = PM_OK;
     return pmQuatNorm(q, q);
 }
 
