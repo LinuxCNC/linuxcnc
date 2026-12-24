@@ -66,6 +66,8 @@ public:
        inside the segment, so both parts only climb or dive.
     */
     virtual std::unique_ptr<segment> split() { return nullptr; }
+    /* Direction of travel at the start */
+    virtual std::complex<double> start_direction() { return end-start; }
     virtual double radius()=0;
     virtual bool monotonic() { return real(end-start)<=1e-3; }
     virtual void do_finish(segment * /*prev*/, segment * /*next*/) {}
@@ -238,6 +240,9 @@ public:
     void intersect_end(round_segment *p) override;
     void intersect_end(straight_segment *p) override;
     std::complex<double> cp() { return center; }
+    std::complex<double> start_direction() override {
+	return ccw? I*(start-center):-I*(start-center);
+    }
     std::unique_ptr<segment> split() override {
 	double r=std::abs(start-center);
 	for(auto p: {center+I*r, center-I*r}) {
@@ -961,17 +966,17 @@ void g7x::pocket(int cycle, std::complex<double> location, iterator p,
 }
 
 /*
-    Instead of offsetting the profile by D, move it by E in the cutting
-    direction and by D perpendicular to it. This leaves a distance of
-    D*cos(a)+E*sin(a) to the profile, a being the angle between the profile
-    and the cutting direction. So D remains on surfaces parallel to the cut
-    and E on walls perpendicular to it.
+    Offset the profile like add_distance, but move the climbing parts by E
+    in the cutting direction and by D perpendicular to it instead. There
+    this leaves a distance of D*cos(a)+E*sin(a) to the profile, a being the
+    angle between the profile and the cutting direction. So D remains on
+    surfaces parallel to the cut and E on climbing walls perpendicular to
+    it. The diving parts are offset by D.
 
-    The cut moves in the negative real direction, material is below. Parts
-    of the profile that climb are moved by +E, those that dive by -E.
-    Horizontal parts move with their neighbours. Where a climbing part is
-    followed by a diving one, a horizontal line is inserted; where a diving
-    part is followed by a climbing one, they are cut at their intersection.
+    The cut moves in the negative real direction, material is below.
+    Horizontal parts are handled like the part before them. Over a top,
+    a horizontal line and an arc around the corner are inserted; in a
+    valley, the parts are cut at their intersection.
 */
 void g7x::add_translation(double d, double e) {
     auto of(std::move(front()));
@@ -998,12 +1003,34 @@ void g7x::add_translation(double d, double e) {
 	last=direction(p->get());
     if(!last)
 	last=1;
+    std::vector<std::pair<segment*,std::complex<double>>> corners;
     for(auto p=begin(); p!=end(); p++) {
+	corners.emplace_back(p->get(),(*p)->ep());
 	int dir=direction(p->get());
 	if(dir)
 	    last=dir;
-	(*p)->move(std::complex<double>(last*e,d));
+	if(last>0) {
+	    (*p)->move(std::complex<double>(e,d));
+	} else {
+	    // Offset by D, away from the material
+	    auto t=(*p)->start_direction();
+	    auto n=-I*t/abs(t);
+	    auto test=(*p)->dup();
+	    test->offset(d);
+	    if(real(conj(n)*(test->sp()-(*p)->sp()))>=0)
+		(*p)->offset(d);
+	    else
+		(*p)->offset(-d);
+	}
     }
+    auto corner=[&corners](segment *s, std::complex<double> &c) {
+	for(auto &v: corners)
+	    if(v.first==s) {
+		c=v.second;
+		return true;
+	    }
+	return false;
+    };
 
     for(auto p=begin(); p!=end(); ) {
 	auto n=p; ++n;
@@ -1013,9 +1040,24 @@ void g7x::add_translation(double d, double e) {
 	if(abs((*n)->sp()-(*p)->ep())<tolerance) {
 	    p++;
 	} else if(gap<0) {
-	    // Over a top, connect with a horizontal line
-	    emplace(n,std::make_unique<straight_segment>(
-		(*p)->ep(),(*n)->sp()));
+	    /* Over a top or a convex corner: a horizontal line from the
+	       moved climbing part to D above the corner, then an arc
+	       around the corner to the offset diving part.
+	    */
+	    auto a=(*p)->ep();
+	    auto b=(*n)->sp();
+	    std::complex<double> c;
+	    if(!corner(p->get(),c) || std::abs(imag(a-b))<tolerance) {
+		emplace(n,std::make_unique<straight_segment>(a,b));
+	    } else {
+		auto top=c+I*d;
+		if(abs(a-top)>tolerance && abs(a-c)>d+tolerance)
+		    emplace(n,std::make_unique<straight_segment>(a,top));
+		else
+		    top=a;
+		if(abs(top-b)>tolerance)
+		    emplace(n,std::make_unique<round_segment>(1,top,c,b));
+	    }
 	    p=n;
 	} else {
 	    // In a valley, cut both at their intersection
