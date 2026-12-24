@@ -762,7 +762,7 @@ void Usb::closeHandle()
 {
     if(deviceHandle == nullptr)
     {
-        std::cerr << endl << "Bug: closeHandle allready closed!" << endl;
+        std::cerr << endl << "Bug: closeHandle already closed!" << endl;
         return;
     }
     libusb_close(deviceHandle);
@@ -773,7 +773,7 @@ void Usb::closeLibusb()
 {
     if(context == nullptr)
     {
-        std::cerr << endl << "Bug: closeLibusb allready closed!" << endl;
+        std::cerr << endl << "Bug: closeLibusb already closed!" << endl;
         return;
     }
     // A submitted transfer keeps a reference to its device until it is freed or
@@ -788,12 +788,12 @@ void Usb::close()
 {
     if(context == nullptr)
     {
-        std::cerr << endl << "Bug: close context allready closed!" << endl;
+        std::cerr << endl << "Bug: close context already closed!" << endl;
         return;
     }
     if(deviceHandle == nullptr)
     {
-        std::cerr << endl << "Bug: close deviceHandle allready closed!" << endl;
+        std::cerr << endl << "Bug: close deviceHandle already closed!" << endl;
         return;
     }
     // Cancel the input transfer so it is not in flight, nor resubmitted by its
