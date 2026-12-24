@@ -1,0 +1,6 @@
+loadrt genhexkins
+# a screw lead with the joint axes left at 0: no correction, and said once
+setp genhexkins.screw-lead 5
+setp genhexkins.limit-iterations 8
+loadrt hexfwdcheck
+show pin genhexkins.correction
