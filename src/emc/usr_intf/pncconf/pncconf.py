@@ -1988,7 +1988,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
         if self._p.prepare_block or self.recursive_block: return
         if 'mesa' in pinname:
             ptype = '%stype'%pinname
-            if not self.widgets[ptype].get_active_text() == _PD.pintype_gpio[0]: return
+            if not self.widgets[ptype].get_active_text() in (_PD.GPIOI,_PD.INM0): return
         self.recursive_block = True
         SIG = self._p
         exclusive = {
@@ -2074,7 +2074,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                         ptype = "mesa%dc%dpin%dtype"% (boardnum,connector,s)
                         #print(p,self.widgets[ptype].get_active_text(),_PD.pintype_gpio[0])
                         try:
-                            if not self.widgets[ptype].get_active_text() == _PD.pintype_gpio[0]: continue
+                            if not self.widgets[ptype].get_active_text() in (_PD.GPIOI,_PD.INM0): continue
                             if self.widgets[p] == widget:continue
                         except:
                             break
