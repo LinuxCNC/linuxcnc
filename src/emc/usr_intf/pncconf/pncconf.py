@@ -5316,7 +5316,8 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                 ssport0 += " sserial_port_{}={}".format(p, temp)
 
             if self.d.number_mesa == 2:
-                for p in range(0, self.d.mesa01numof_sserialports):
+                for p in range(0, self.d.mesa1_numof_sserialports):
+                    temp = ""
                     for i in range(1,_PD._NUM_CHANNELS+1):
                         if i <= self.d.mesa1_numof_sserialchannels:
                             # m number in the name signifies the required sserial mode
@@ -5327,7 +5328,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                             else: temp = temp + "0" # default case
                         else:
                             temp = temp + "x"
-                ssport1 += " sserial_port_{}={}".format(p, temp)
+                    ssport1 += " sserial_port_{}={}".format(p, temp)
 
             if self.d.mesa0_numof_resolvers:
                 resolver0 = " num_resolvers=%d"% self.d.mesa0_numof_resolvers
