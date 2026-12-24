@@ -1117,8 +1117,8 @@ int Interp::init()
   // edit the restored parameters here.
   if (_setup.disable_g92_persistence)
       // Persistence disabled:  clear g92 parameters
-      for (k = 5210; k < 5220; k++)
-	  pars[k] = 0;
+      for (int n = 5210; n < 5220; n++)
+	  pars[n] = 0;
 
   if (pars[5210]) {
       _setup.axis_offset_x = USER_TO_PROGRAM_LEN(pars[5211]);
