@@ -557,6 +557,75 @@ int rtapi_app_main(void) {
             break;
         }
 
+        //
+        // a good IDROM with an IOPort and a Smart Serial module, but the
+        // Smart Serial module is beyond the driver's mode table
+        // (config.sserial_modes[4][8], sserial_port_0..3=xxxxxxxx):
+        // 15: 5 instances, with a pin on instance 4
+        // 16: 1 instance, with a pin on channel 9
+        // The driver must not index the table with them. The load still
+        // fails after that: there is no Smart Serial firmware to answer.
+        //
+
+        case 15:
+        case 16: {
+            int num_io_pins = 24;
+            int pd_index;
+
+            set32(me, HM2_ADDR_IOCOOKIE, HM2_IOCOOKIE);
+            set8(me, HM2_ADDR_CONFIGNAME+0, 'H');
+            set8(me, HM2_ADDR_CONFIGNAME+1, 'O');
+            set8(me, HM2_ADDR_CONFIGNAME+2, 'S');
+            set8(me, HM2_ADDR_CONFIGNAME+3, 'T');
+            set8(me, HM2_ADDR_CONFIGNAME+4, 'M');
+            set8(me, HM2_ADDR_CONFIGNAME+5, 'O');
+            set8(me, HM2_ADDR_CONFIGNAME+6, 'T');
+            set8(me, HM2_ADDR_CONFIGNAME+7, '2');
+            set32(me, HM2_ADDR_IDROM_OFFSET, 0x400);
+            set32(me, 0x400, 3);        // IDROM type
+            set32(me, 0x404, 0x40);     // offset to Module Descriptors
+            set32(me, 0x408, 0x200);    // offset to Pin Descriptors
+            set32(me, 0x41c, 1);        // IOPorts
+            set32(me, 0x420, num_io_pins); // IOWidth
+            set32(me, 0x424, 24);       // PortWidth
+            set32(me, 0x428, 2e6);      // ClockLow
+            set32(me, 0x42c, 2e7);      // ClockHigh
+            set32(me, 0x430, 4);        // InstanceStride0
+            set32(me, 0x434, 0x40);     // InstanceStride1
+            set32(me, 0x438, 0x100);    // RegisterStride0
+            set32(me, 0x43c, 4);        // RegisterStride1
+
+            me->llio.num_ioport_connectors = 1;
+            me->llio.ioport_connector_name[0] = "P3";
+
+            // MD 0: IOPort, 1 instance, 5 registers at 0x1000
+            set32(me, 0x440, (1 << 24) | (1 << 16) | (0 << 8) | HM2_GTAG_IOPORT);
+            set32(me, 0x444, (0 << 28) | (0 << 24) | (5 << 16) | 0x1000);
+            set32(me, 0x448, 0x1F);
+            // MD 1: Smart Serial, 6 registers at 0x5B00, instance stride 1 (0x40)
+            set32(me, 0x44c, ((test_pattern == 15 ? 5 : 1) << 24) | (1 << 16) | (0 << 8) | HM2_GTAG_SMARTSERIAL);
+            set32(me, 0x450, (1 << 28) | (0 << 24) | (6 << 16) | 0x5B00);
+            set32(me, 0x454, 0x3C);
+            // MD 2: gtag 0 ends the list (the memory starts zeroed)
+
+            for (pd_index = 0; pd_index < num_io_pins; pd_index ++) {
+                set32(me, 0x600 + (pd_index * 4), HM2_GTAG_IOPORT << 24);
+            }
+            // pins: SecPin | SecTag << 8 | SecUnit << 16 | PrimaryTag << 24
+            // instance 0, channel 1: rx0 and tx0
+            set32(me, 0x600 + 0 * 4, (HM2_GTAG_IOPORT << 24) | (0 << 16) | (HM2_GTAG_SMARTSERIAL << 8) | 0x01);
+            set32(me, 0x600 + 1 * 4, (HM2_GTAG_IOPORT << 24) | (0 << 16) | (HM2_GTAG_SMARTSERIAL << 8) | 0x81);
+            if (test_pattern == 15) {
+                // instance 4, channel 1
+                set32(me, 0x600 + 2 * 4, (HM2_GTAG_IOPORT << 24) | (4 << 16) | (HM2_GTAG_SMARTSERIAL << 8) | 0x01);
+            } else {
+                // instance 0, channel 9
+                set32(me, 0x600 + 2 * 4, (HM2_GTAG_IOPORT << 24) | (0 << 16) | (HM2_GTAG_SMARTSERIAL << 8) | 0x09);
+            }
+
+            break;
+        }
+
         default: {
             LL_ERR("unknown test pattern %d", test_pattern); 
             return -ENODEV;
