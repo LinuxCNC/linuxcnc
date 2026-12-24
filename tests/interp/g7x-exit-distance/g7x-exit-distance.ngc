@@ -1,0 +1,41 @@
+(Test the E word of G71/G72: the profile is moved by E in the cutting)
+(direction and D perpendicular to it, leaving D*cos[a]+E*sin[a] with a=90)
+(for a wall perpendicular to the cut. The passes at X17..X21 hit the)
+(shoulder at Z-32 and must end at Z-31.9 instead of Z-31.)
+G18 G21 G90 G8 F100
+o100 sub
+G1 X10 Z0
+G1 Z-20
+G1 X15 Z-25
+G1 Z-32
+G1 X20
+G3 X23 Z-35 K-3
+G1 Z-45
+o100 endsub
+G0 X30 Z2
+G71 Q100 X30 Z2 D1 I1 R0.5 E0.1
+
+o200 sub
+G1 X10 Z0
+G1 X20
+G1 Z-5
+G1 X30 Z-10
+o200 endsub
+G0 X32 Z2
+G72 Q200 X32 Z2 D1 I1 R0.5 E0.1
+
+(A groove, with a fillet into a wall, cut with pockets)
+o300 sub
+G1 X10 Z0
+G1 Z-10
+G1 X20
+G1 Z-20
+G1 X14 Z-25
+G1 Z-30
+G2 X18 Z-34 I4
+G1 X22
+G1 Z-45
+o300 endsub
+G0 X30 Z2
+G71 Q300 X30 Z2 D1 I0.7 R0.5 E0.1
+M2

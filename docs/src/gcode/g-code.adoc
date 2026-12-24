@@ -2766,12 +2766,12 @@ See issue https://github.com/LinuxCNC/linuxcnc/issues/2939[#2939] for example.
 
 [source,ngc]
 ----
-G71   Q- <X-> <Z-> <D-> <I-> <R->
-G71.1 Q- <X-> <Z-> <D-> <I-> <R->
-G71.2 Q- <X-> <Z-> <D-> <I-> <R->
-G72   Q- <X-> <Z-> <D-> <I-> <R->
-G72.1 Q- <X-> <Z-> <D-> <I-> <R->
-G72.2 Q- <X-> <Z-> <D-> <I-> <R->
+G71   Q- <X-> <Z-> <D-> <I-> <R-> <E->
+G71.1 Q- <X-> <Z-> <D-> <I-> <R-> <E->
+G71.2 Q- <X-> <Z-> <D-> <I-> <R-> <E->
+G72   Q- <X-> <Z-> <D-> <I-> <R-> <E->
+G72.1 Q- <X-> <Z-> <D-> <I-> <R-> <E->
+G72.2 Q- <X-> <Z-> <D-> <I-> <R-> <E->
 ----
 
 * 'Q' - The subroutine number.
@@ -2780,6 +2780,7 @@ G72.2 Q- <X-> <Z-> <D-> <I-> <R->
 * 'D' - The remaining distance to the profile, defaults to 0.
 * 'I' - The cutting increment, defaults to 1.
 * 'R' - The retracting distance, defaults to 0.5.
+* 'E' - The distance to leave on walls, in the cutting direction, optional.
 
 The G71/G72 cycle is intended to rough cut a profile on a lathe. The G71
 cycles remove layers of the material while traversing in the Z direction.
@@ -2818,6 +2819,17 @@ The normal G7x cycles cut the entire profile in one cycle.
      profile, including the distance specified in D.
 . The D number is used to  keep a distance from the final profile,
   to allow material to remain for finishing.
+. The E number limits the material left on walls. Without E the profile
+  is offset by D. With E the profile is moved by E in the cutting
+  direction and by D perpendicular to it instead, away from the material.
+  This leaves D*cos(a)+E*sin(a), measured perpendicular to the profile,
+  where a is the angle between the profile and the cutting direction. So
+  D remains on surfaces parallel to the cut and E on walls perpendicular
+  to it, for example with D1 E0.1 a G71 pass that stops at Z-31 in front
+  of a shoulder at Z-32 now goes to Z-31.9. The material left for the
+  <<gcode:g70,G70>> cycle is never more than the square root of
+  D^2^+E^2^. Inside a pocket the falling wall is moved the other way, the
+  two walls are cut where they meet.
 
 It is an error if:
 

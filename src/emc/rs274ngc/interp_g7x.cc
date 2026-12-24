@@ -62,6 +62,10 @@ public:
     virtual void intersect_end(round_segment *p)=0;
     virtual void intersect_end(straight_segment *p)=0;
     virtual std::unique_ptr<segment> dup()=0;
+    /* Split off the part after the highest or lowest point, if that is
+       inside the segment, so both parts only climb or dive.
+    */
+    virtual std::unique_ptr<segment> split() { return nullptr; }
     virtual double radius()=0;
     virtual bool monotonic() { return real(end-start)<=1e-3; }
     virtual void do_finish(segment * /*prev*/, segment * /*next*/) {}
@@ -234,6 +238,17 @@ public:
     void intersect_end(round_segment *p) override;
     void intersect_end(straight_segment *p) override;
     std::complex<double> cp() { return center; }
+    std::unique_ptr<segment> split() override {
+	double r=std::abs(start-center);
+	for(auto p: {center+I*r, center-I*r}) {
+	    if(std::abs(p-start)>1e-3 && std::abs(p-end)>1e-3 && on_segment(p)) {
+		auto rest=std::make_unique<round_segment>(ccw,p,center,end);
+		end=p;
+		return std::unique_ptr<segment>(std::move(rest));
+	    }
+	}
+	return nullptr;
+    }
     std::unique_ptr<segment> dup() override {
 	return std::make_unique<round_segment>(*this);
     }
@@ -627,6 +642,7 @@ private:
     void pocket(int cycle, std::complex<double> location, iterator p,
 	motion_base *out);
     void add_distance(double distance);
+    void add_translation(double d, double e);
 
     /* Rotate profile by 90 degrees */
     void rotate() {
@@ -778,10 +794,14 @@ public:
 	d	Final distance to profile
 	i	Increment of cutting (depth of cut)
 	r	Distance to retract
+	e	If not negative, the distance to leave in the cutting
+		direction. D is then the distance to leave perpendicular to
+		the cutting direction, so the profile is moved by E and D
+		instead of offset by D.
     */
     void do_g71(motion_base *out, int cycle, double x, double z,
 	double u, double w,
-	double d, double i, double r, bool do_rotate=false
+	double d, double i, double r, double e=-1, bool do_rotate=false
     ) {
 	front()->sp()=std::complex<double>(z,x);
 	normalise();
@@ -790,12 +810,16 @@ public:
 	d*=unit;
 	i*=unit;
 	r*=unit;
+	e*=unit;	// stays negative when E is not given
 	if(do_rotate)
 	    rotate();
 	swap();
 	do_finish();
 	monotonic();
-	add_distance(d);
+	if(e<0)
+	    add_distance(d);
+	else
+	    add_translation(d,e);
 	std::complex<double> displacement(w,u);
 	for(auto &p : *this)
 	    p->move(displacement);
@@ -819,9 +843,9 @@ public:
 
     void do_g72(motion_base *out, int cycle, double x, double z,
 	double u, double w,
-	double d, double i, double r
+	double d, double i, double r, double e=-1
     ) {
-	do_g71(out, cycle, x, z, u, w, d, i, r, true);
+	do_g71(out, cycle, x, z, u, w, d, i, r, e, true);
     }
 };
 
@@ -934,6 +958,98 @@ void g7x::pocket(int cycle, std::complex<double> location, iterator p,
 	    break;
 	}
     }
+}
+
+/*
+    Instead of offsetting the profile by D, move it by E in the cutting
+    direction and by D perpendicular to it. This leaves a distance of
+    D*cos(a)+E*sin(a) to the profile, a being the angle between the profile
+    and the cutting direction. So D remains on surfaces parallel to the cut
+    and E on walls perpendicular to it.
+
+    The cut moves in the negative real direction, material is below. Parts
+    of the profile that climb are moved by +E, those that dive by -E.
+    Horizontal parts move with their neighbours. Where a climbing part is
+    followed by a diving one, a horizontal line is inserted; where a diving
+    part is followed by a climbing one, they are cut at their intersection.
+*/
+void g7x::add_translation(double d, double e) {
+    auto of(std::move(front()));
+    pop_front();
+    /* Keep the top of a closing wall at the end where it was */
+    auto end_point=back()->ep();
+    bool closing=std::abs(real(back()->ep()-back()->sp()))<tolerance
+	&& imag(back()->ep()-back()->sp())>tolerance;
+
+    for(auto p=begin(); p!=end(); p++) {
+	auto rest=(*p)->split();
+	if(rest) {
+	    auto n=p; ++n;
+	    emplace(n,std::move(rest));
+	}
+    }
+
+    auto direction=[](segment *s) {
+	double dx=imag(s->ep()-s->sp());
+	return dx>tolerance? 1:dx<-tolerance? -1:0;
+    };
+    int last=0;
+    for(auto p=begin(); p!=end() && !last; p++)
+	last=direction(p->get());
+    if(!last)
+	last=1;
+    for(auto p=begin(); p!=end(); p++) {
+	int dir=direction(p->get());
+	if(dir)
+	    last=dir;
+	(*p)->move(std::complex<double>(last*e,d));
+    }
+
+    for(auto p=begin(); p!=end(); ) {
+	auto n=p; ++n;
+	if(n==end())
+	    break;
+	double gap=real((*n)->sp()-(*p)->ep());
+	if(abs((*n)->sp()-(*p)->ep())<tolerance) {
+	    p++;
+	} else if(gap<0) {
+	    // Over a top, connect with a horizontal line
+	    emplace(n,std::make_unique<straight_segment>(
+		(*p)->ep(),(*n)->sp()));
+	    p=n;
+	} else {
+	    // In a valley, cut both at their intersection
+	    (*p)->intersect(n->get());
+	    if(real((*p)->ep()-(*p)->sp())>tolerance) {
+		// Nothing left of p, try again with the one before
+		if(p==begin())
+		    throw(std::string("E too large for the profile"));
+		auto pp=p; --pp;
+		erase(p);
+		p=pp;
+	    } else if(real((*n)->ep()-(*n)->sp())>tolerance) {
+		erase(n);
+	    } else
+		p=n;
+	}
+    }
+
+    for(auto p=begin(); p!=end(); p++) {
+	if((*p)->radius()<1e-3 && size()>1) {
+	    auto n=p; ++n;
+	    if(n!=end())
+		(*n)->sp()=(*p)->sp();
+	    erase(p--);
+	}
+    }
+
+    if(closing && imag(back()->ep())>imag(end_point)
+	&& std::abs(real(back()->ep()-back()->sp()))<tolerance
+    )
+	back()->ep().imag(imag(end_point));
+
+    of->ep()=front()->sp();
+    push_front(std::move(of));
 }
 
 void g7x::add_distance(double distance) {
@@ -1295,6 +1411,9 @@ int Interp::convert_g7x(int /*mode*/,
     int p = 1;
     if(original_block.d_flag) d=original_block.d_number_float;
     if(original_block.e_flag) e=original_block.e_number;
+    if(cycle!=70 && original_block.e_flag && e<0)
+	ERS("G7X error: E must not be negative.");
+    double exit_e=original_block.e_flag? e:-1;
     if(original_block.i_flag) i=original_block.i_number;
     if(original_block.p_flag) p=static_cast<int>(original_block.p_number);
     if(original_block.r_flag) r=original_block.r_number;
@@ -1324,7 +1443,7 @@ int Interp::convert_g7x(int /*mode*/,
 		    start, end
 		));
 	    }
-	    path.do_g71(&motion,subcycle,x,z,u,w,d,i,r);
+	    path.do_g71(&motion,subcycle,x,z,u,w,d,i,r,exit_e);
 	    break;
 	case 72:
 	    if(std::abs(imag(dback))>0 && real(dfront)*(z-real(start))<0) {
@@ -1333,7 +1452,7 @@ int Interp::convert_g7x(int /*mode*/,
 		    start, end
 		));
 	    }
-	    path.do_g72(&motion,subcycle,x,z,u,w,d,i,r);
+	    path.do_g72(&motion,subcycle,x,z,u,w,d,i,r,exit_e);
 	    break;
 	}
     } catch(std::string &s) {
