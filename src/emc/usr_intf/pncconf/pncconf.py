@@ -3690,11 +3690,11 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                                     _PD.PDMD,_PD.PDME,_PD.PWMD,_PD.PWME,_PD.UDMD,_PD.UDME,
                                     _PD.TPPWMB,_PD.TPPWMC,_PD.TPPWMAN,_PD.TPPWMBN,_PD.TPPWMCN,_PD.TPPWME,_PD.TPPWMF,
                                     _PD.RXDATA0,_PD.TXEN0,_PD.RXDATA1,_PD.TXEN1,_PD.RXDATA2,_PD.TXEN2,_PD.RXDATA3,_PD.TXEN3,
-                                    _PD.POTE,_PD.POTD, _PD.SSR0, _PD.OUTM0, _PD.INM0):
+                                    _PD.POTE,_PD.POTD):
                     self.p.set_buttons_sensitive(1,1)
                     return
                 # for GPIO output
-                if widgetptype in (_PD.GPIOO,_PD.GPIOD):
+                if widgetptype in (_PD.GPIOO,_PD.GPIOD,_PD.SSR0,_PD.OUTM0):
                     #print"ptype GPIOO\n"
                     halsignallist = 'hal_output_names'
                     humansignallist = _PD.human_output_names
@@ -3703,7 +3703,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                     relatedending = [""]
                     customindex = len(humansignallist)-1
                 # for GPIO input
-                elif widgetptype == _PD.GPIOI:
+                elif widgetptype in (_PD.GPIOI,_PD.INM0):
                     #print"ptype GPIOI\n"
                     halsignallist =  'hal_input_names'
                     humansignallist = _PD.human_input_names
@@ -3924,12 +3924,16 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                 # pins so we can change them to the related signal name
                 # all signal names have related signal (eg encoders have A and B phase and index and index mask)
                 # except 'unused' signal it is a special case as there is no related signal names with it.
+                if custom and pinchanged.replace(" ","_") in addsignalto:
+                    # custom name that already exists - select it instead of adding it again
+                    piter = self.find_sig_name_iter(signaltree, pinchanged.replace(" ","_"))
+                    custom = False
                 if piter == None or custom:
                     #print("*** INFO ",boardtype,"-pin-changed: PITER:",piter," length:",len(signaltree))
-                    if pinchanged in (addsignalto):return
                     for i in (humansignallist):
-                        if pinchanged == i[0]:return
-                        if pinchanged in i[1]:return
+                        if pinchanged == i[0] or pinchanged in i[1]:
+                            self.p.set_buttons_sensitive(1,1)
+                            return
                     length = len(signaltree)
                     index = len(_PD[halsignallist]) - len(relatedsearch)
                     customiter = signaltree.get_iter((length-1,))
