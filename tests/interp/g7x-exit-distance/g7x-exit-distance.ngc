@@ -38,4 +38,18 @@ G1 Z-45
 o300 endsub
 G0 X30 Z2
 G71 Q300 X30 Z2 D1 I0.7 R0.5 E0.1
+
+(A bore ending above the stock: the cycle must end on the moved profile)
+(at X21 Z-69.9, not return along the closing wall to the stock at X22)
+o400 sub
+G1 X31
+G1 Z-58
+G1 X25
+G1 Z-63
+G1 X23
+G1 Z-70
+o400 endsub
+G7 G0 X22 Z1.8
+G71 Q400 X22 Z1.8 D1 I1 R0.3 E0.1
+G8
 M2

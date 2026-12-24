@@ -1085,10 +1085,15 @@ void g7x::add_translation(double d, double e) {
 	}
     }
 
-    if(closing && imag(back()->ep())>imag(end_point)
-	&& std::abs(real(back()->ep()-back()->sp()))<tolerance
-    )
-	back()->ep().imag(imag(end_point));
+    if(closing && std::abs(real(back()->ep()-back()->sp()))<tolerance) {
+	if(imag(back()->sp())>=imag(end_point)-tolerance && size()>1) {
+	    /* The moved profile already ends clear of the material, the
+	       closing wall would only lead back into it.
+	    */
+	    pop_back();
+	} else if(imag(back()->ep())>imag(end_point))
+	    back()->ep().imag(imag(end_point));
+    }
 
     of->ep()=front()->sp();
     push_front(std::move(of));
