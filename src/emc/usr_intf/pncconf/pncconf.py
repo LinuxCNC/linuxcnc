@@ -5273,7 +5273,8 @@ Clicking 'existing custom program' will avoid this warning. "),False):
             load_cmnds.append("loadrt hostmot2")
             if '7i43' in board0 or '7i90' in board0:
                 mesa0_ioaddr = ' ioaddr=%s ioaddr_hi=0 epp_wide=0'% self.d.mesa0_parportaddrs
-            if '7i43' in board1 or '7i90' in board1:
+            # card 1 data can be left over from an earlier two card setup
+            if self.d.number_mesa == 2 and ('7i43' in board1 or '7i90' in board1):
                 if mesa0_ioaddr:
                     mesa0_ioaddr = ' ioaddr=%s,%s ioaddr_hi=0,0 epp_wide=0,0'% (self.d.mesa0_parportaddrs, self.d.mesa1_parportaddrs)
                 else:
@@ -5284,7 +5285,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                     board0_ip = ''' board_ip="%s"''' % self.d.mesa0_card_addrs
             elif not "5i25" in board0 and not '7i90' in board0:
                 firmstring0 = "firmware=hm2/%s/%s.BIT " % (directory0, firm0)
-            if 'eth' in driver1:
+            if self.d.number_mesa == 2 and 'eth' in driver1:
                 firmstring1 =''
                 if self.d.mesa1_card_addrs:
                     if board0_ip:
