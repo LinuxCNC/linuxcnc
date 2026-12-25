@@ -79,6 +79,9 @@ c.home(-1)
 c.wait_complete()
 
 c.mode(linuxcnc.MODE_MDI)
+# the mode change resynchs the interpreter: an MDI sent before that is
+# done is queued
+c.wait_complete()
 
 # At startup there's nothing in the queue.
 s.poll()
