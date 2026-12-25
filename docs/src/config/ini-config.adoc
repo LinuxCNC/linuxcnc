@@ -1210,20 +1210,74 @@ The motion module always detects joint position limit violations and faults if t
 See also related https://github.com/LinuxCNC/linuxcnc/issues/97[GitHub issue #97].
 ====
 
-* `MIN_FERROR = 0.010` - (real) (((MIN FERROR)))
-  This is the value in machine units by which the joint is permitted to deviate from commanded position at very low speeds.
-  If MIN_FERROR is smaller than FERROR, the two produce a ramp of error trip points.
-  You could think of this as a graph where one dimension is speed and the other is permitted following error.
-  As speed increases the amount of following error also increases toward the `FERROR` value.
-* `FERROR = 1.0` - (real) (((FERROR))) `FERROR` is the maximum allowable following error, in machine units.
-  If the difference between commanded and sensed position exceeds this amount, the controller disables servo calculations,
-  sets all the outputs to 0.0, and disables the amplifiers. If `MIN_FERROR` is present in the INI file, velocity-proportional following errors are used.
-  Here, the maximum allowable following error is proportional to the speed,
-  with `FERROR` applying to the rapid rate set by `[TRAJ]MAX_VELOCITY`, and proportionally smaller following errors for slower speeds.
-  The maximum allowable following error will always be greater than `MIN_FERROR`.
-  This prevents small following errors for stationary axes from inadvertently aborting motion.
-  Small following errors will always be present due to vibration, etc.
+* `MIN_FERROR = 0.010` - (real) (((MIN FERROR))) The following error allowed at standstill and at low speed, in machine units.
+  If it is not given it is the same as `FERROR`, and the limit does not depend on the speed.
+  See <<sub:ini:sec:following-error,Following Error>>.
+* `FERROR = 1.0` - (real) (((FERROR))) The following error allowed when the joint moves at its `MAX_VELOCITY`, in machine units.
+  See <<sub:ini:sec:following-error,Following Error>>.
 * `LOCKING_INDEXER = 1` - (bool) Indicates the joint is used as a locking indexer.
+
+[[sub:ini:sec:following-error]]
+==== Following Error(((Following Error)))
+
+The following error is how far a joint is from where LinuxCNC wants it to be at this moment.
+If the joint should be at 50.0 mm and the feedback says 49.7 mm, the following error is 0.3 mm.
+
+A small following error is normal while a joint moves. A large one means that the joint does not do what it is told, so LinuxCNC stops the machine before more goes wrong.
+
+What the feedback is depends on the machine:
+
+* With an encoder or a scale connected to LinuxCNC, it is the measured position. A stalled motor, a crash or a broken encoder wire gives a following error.
+* With steppers and no encoder, it is the number of steps LinuxCNC has sent. LinuxCNC cannot see whether the motor turned, so lost steps give *no* following error. If there is one, the step generator could not send the steps fast enough. See <<sub:stepper-diagnostics:following-error,Stepper Diagnostics>>.
+
+===== The limit
+
+The following error is checked on every servo period while the joint is enabled. A joint that moves fast is allowed a larger one:
+
+----
+limit = FERROR * commanded speed / MAX_VELOCITY
+----
+
+`MAX_VELOCITY` is the one in the same `[JOINT_n]` section. The limit is never less than `MIN_FERROR`.
+
+For example, with `MAX_VELOCITY = 100`, `FERROR = 1.0` and `MIN_FERROR = 0.1` on a mm machine:
+
+[options="header",cols="2*^"]
+|===
+|Commanded speed |Limit
+|0 mm/s (standstill) |0.1 mm
+|5 mm/s |0.1 mm
+|50 mm/s |0.5 mm
+|100 mm/s |1.0 mm
+|===
+
+`FERROR` and `MIN_FERROR` only set when LinuxCNC gives up. Smaller values do not make the machine more accurate, and larger values do not cure what causes the error.
+
+===== The message
+
+If the following error of any joint is larger than its limit, LinuxCNC turns the machine off and shows a message with the error, the limit, by how much the error is over it, and the commanded speed at that moment:
+
+----
+joint 1 following error 0.51200 exceeds limit 0.50000 by 1.20000e-02 at 50.00000 units/s
+----
+
+The number after "by" is in scientific notation: `1.20000e-02` is 0.012. The machine stops as soon as the error passes the limit, so this number is often very small, and at low speed the error and the limit can look the same.
+
+The values are in machine units: mm or inch for a linear joint, degrees for an angular one. The speed is per second, like `MAX_VELOCITY`, not per minute like an F word.
+
+===== What to do about it
+
+The speed in the message is the first clue:
+
+* *At or near 0:* the limit in force is `MIN_FERROR`, and raising `FERROR` changes nothing. `MIN_FERROR` may be too small, or the joint does not hold its position.
+* *The joint runs away as soon as the machine is on or starts to move:* the feedback or the output has the wrong sign.
+* *Only at high speed, or in a program but not when jogging:* rapid moves are faster than most jogs and ask for more. `MAX_VELOCITY` or `MAX_ACCELERATION` may be more than the joint can do, or the PID loop needs tuning, see <<cha:pid-tuning,PID Tuning>>.
+  With trivkins, G-code moves use the values of the `[AXIS_L]` section, so these should not be larger than those of its `[JOINT_n]` section.
+  On an axis with `OFFSET_AV_RATIO`, such as in QtPlasmaC, G-code moves use only a part of the axis values, see <<cha:external-offsets,External Axis Offsets>>.
+* *Steppers without an encoder:* see <<sub:stepper-diagnostics:following-error,Stepper Diagnostics>>.
+
+To choose the limits, watch the HAL pins `joint.N.f-error` and `joint.N.f-error-lim` in Halscope while the joint moves, slowly and at full speed.
+Leave some room above the error of a machine that runs well. If the limit is only just above it, the machine stops for no good reason; if it is far above, a real fault is noticed late.
 
 ==== Homing
 
