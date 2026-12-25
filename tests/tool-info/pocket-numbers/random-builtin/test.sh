@@ -5,4 +5,4 @@
 set -o pipefail
 rm -f sim.var* pockets.tbl
 cp ../shared/pockets.tbl .
-linuxcnc -r test.ini 2>&1 | sed -n '/^=== begin/,/^=== end/p' | grep -v '^task: '
+linuxcnc -r test.ini 2>&1 | sed -n '/^=== begin/,/^=== end/p' | sed '/^Unexpected realtime delay/,/^Run the Latency Test/d' | grep -v '^task: '
