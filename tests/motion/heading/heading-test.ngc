@@ -11,5 +11,16 @@ G0 X3 Y2                 ; Rapid move to start point (center X2 + radius 1)
 G2 X3 Y2 I-1 J0 F5000    ; Clockwise circle to start, center is -1" in X
 G1 X2 Y3 F5000           ; Feed move reversed X and Y
 G3 X2 Y3 I1 J0 F5000     ; Counter clockwise circle back, center is +1" in X
+G21                      ; Back to millimeters
+G10 L2 P2 X100 Y-20 R30  ; G55: offset and a 30 degree rotation
+G55                      ; Use it
+G92 X10 Y5               ; And a G92 offset on top of it
+G0 X75 Y50               ; The same moves in the offset, rotated system
+G2 X75 Y50 I-25 J0 F5000
+G1 X50 Y75 F5000
+G3 X50 Y75 I25 J0 F5000
+G92.1                    ; Clear the offsets again
+G54
+G10 L2 P2 X0 Y0 R0
 M30
 M2

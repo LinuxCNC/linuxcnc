@@ -308,13 +308,13 @@ These pins provide geometric intent and interpreter state for the segment of mot
 ==== Interpreter Geometric Pins
 
 * `motion.interp.heading` (real, out) +
-  The XY plane heading of the current linear move in degrees. Measured counter-clockwise from the +X axis (0 to 360). This could be used to control a tangential knife.
+  The XY plane heading of the current linear move in degrees. Measured counter-clockwise from the machine +X axis (0 to 360), so a rotated coordinate system (G10 L2 R) is included. This could be used to control a tangential knife.
 
 * `motion.interp.arc-radius` (real, out) +
-  The radius of the current circular move. This value is 0.0 during linear moves. This could be used to modify plasma cutting parameters based on the arc radius and when hole cutting.
+  The radius of the current circular move in machine units. This value is 0.0 during linear moves. This could be used to modify plasma cutting parameters based on the arc radius and when hole cutting.
 
 * `motion.interp.arc-center-x` (real, out) +
-  The absolute X-coordinate of the center point for the current arc. 0 if in YZ plane
+  The X-coordinate of the center point for the current arc in machine coordinates and machine units, like the position feedback: the G5x, G92 and tool offsets and the rotation are applied. 0 if in YZ plane
 
 * `motion.interp.arc-center-y` (real, out) +
   The absolute Y-coordinate of the center point for the current arc. 0 if in XZ plane
