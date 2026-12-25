@@ -31,12 +31,20 @@ def wait_for_startup(timeout=10.0):
     raise RuntimeError("linuxcnc did not start")
 
 
+# a realtime host may report a late servo period; not this test's error
+def poll():
+    while True:
+        m = e.poll()
+        if not m or "Unexpected realtime delay" not in m[1]:
+            return m
+
+
 def drain(until=None, timeout=5.0):
     """Print what arrives on the error channel, until a message starting with
     `until` (or, without one, until the channel is quiet)."""
     deadline = time.time() + timeout
     while time.time() < deadline:
-        msg = e.poll()
+        msg = poll()
         if not msg:
             if until is None:
                 return

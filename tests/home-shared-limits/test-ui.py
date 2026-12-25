@@ -29,10 +29,18 @@ def wait_for(cond, timeout):
     return cond()
 
 
+# a realtime host may report a late servo period; not this test's error
+def poll():
+    while True:
+        m = e.poll()
+        if not m or "Unexpected realtime delay" not in m[1]:
+            return m
+
+
 def errors():
     out = []
     while True:
-        m = e.poll()
+        m = poll()
         if not m:
             return out
         print("linuxcnc error: %s" % m[1])
