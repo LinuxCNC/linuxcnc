@@ -14,7 +14,7 @@ Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2]
 
     -p: Specify the pluggable interpreter to use
     -t: Specify the .tbl (tool table) file to use
-    -v: Specify the .var (parameter) file to use
+    -v: Read and write the .var (parameter) file. Use a copy.
     -n: Specify the continue mode:
            0: continue
            1: enter MDI mode
@@ -35,20 +35,32 @@ The interpreter starts with every axis at machine zero. A program that does
 not position all the axes itself, or that begins with an incremental move,
 depends on where the machine is, and `-P` tells the interpreter that.
 
-The position is a list of axis words. The numbers are machine coordinates in
-machine units, like the offsets in the parameter file: millimeters or inches
-as [TRAJ]LINEAR_UNITS says in the INI file given with `-i`, inches without
-one, and degrees for an angular axis. An axis that is not named is at machine
-zero. U, V and W are not supported. The quotes are needed if there are spaces
-between the words.
+Give `-P` a list of axis words in machine coordinates. Quote the list if it
+contains spaces. An axis that is not named is at machine zero. U, V and W
+are not supported.
+
+With `-i`, `[TRAJ]LINEAR_UNITS` sets the units for both linear positions
+in `-P` and program moves before the first `G20` or `G21`. Without that
+setting, `-P` takes inches and the program starts in millimeters.
+Angular positions are always in degrees.
+
+WARNING: `rs274` writes parameters back to the file given with `-v`.
+Use a copy so that commands such as `G10 L2` cannot change the machine's
+saved offsets. LinuxCNC does not save the file after every MDI command.
+Make the copy after LinuxCNC has saved the current offsets.
+
+----
+cp machine.var preview.var &&
+rs274 -g -i machine.ini -v preview.var -P "X250 Y100 Z-5" test.ngc
+----
 
 No tool is loaded and no tool length offset is active at the start. If the
 machine has an offset, give the tool table with `-t` and put a `G43 H` with
 the tool number in front of the program, after the `%` if it starts with one.
 
-----
-rs274 -g -i machine.ini -v machine.var -P "X250 Y100 Z-5" test.ngc
-----
+The parameter file does not store an active `G68.2` tilted work plane.
+If one is active on the machine, repeat the `G68.2` command before the
+first move so the program starts in the same plane.
 
 == Example
 

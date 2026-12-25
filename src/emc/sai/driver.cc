@@ -22,6 +22,7 @@
 #include "rs274ngc/rs274ngc_interp.hh"
 #include "rs274ngc/rs274ngc_return.hh"
 #include <inifile.hh>
+#include <linuxcnc.h>
 #include <nml_intf/canon.hh>		// _parameter_file_name
 #include "config.h"		// LINELEN
 #include <stdio.h>    /* gets, etc. */
@@ -543,7 +544,7 @@ static int set_start_position(const char *words)
       double value = 0;
       auto r = std::from_chars(p, end, value, std::chars_format::fixed);
       if (!axisKindsAngular(_sai._axis_kinds, axis))
-        value /= _sai._external_length_units; // the program starts in mm
+        value = value / _sai._external_length_units / _sai._length_unit_factor;
       if (r.ec != std::errc() || !std::isfinite(value))
         {
           fprintf(stderr, "start position: bad number at '%s'\n", word);
@@ -690,7 +691,7 @@ usage:
             "\n"
             "    -p: Specify the pluggable interpreter to use\n"
             "    -t: Specify the .tbl (tool table) file to use\n"
-            "    -v: Specify the .var (parameter) file to use\n"
+            "    -v: Read and write the .var (parameter) file. Use a copy.\n"
             "    -n: Specify the continue mode:\n"
             "           0: continue\n"
             "           1: enter MDI mode\n"
@@ -755,7 +756,8 @@ usage:
   argc = argc - optind + 1;
   argv = argv + optind - 1;
 
-  _sai._external_length_units =  0.03937007874016;
+  // Without LINEAR_UNITS, machine coordinates are in inches but programs start in mm.
+  _sai._external_length_units = 0.03937007874016;
   if (inifile!= NULL) {
       IniFile ini(inifile);
       if (!ini) {
@@ -763,8 +765,18 @@ usage:
         exit(1);
       }
 
-      _sai._external_length_units = ini.findLinearUnits("LINEAR_UNITS",
-          "TRAJ", _sai._external_length_units);
+      if (auto units = ini.findString("LINEAR_UNITS", "TRAJ")) {
+          auto scale = IniFile::mapLinearUnits(*units);
+          if (!scale) {
+              fprintf(stderr, "invalid [TRAJ]LINEAR_UNITS: %s\n", units->c_str());
+              exit(1);
+          }
+          _sai._external_length_units = *scale;
+          if (*scale == INCH_PER_MM) {
+              _sai._length_unit_type = CANON_UNITS_INCHES;
+              _sai._length_unit_factor = MM_PER_INCH;
+          }
+      }
       if (auto coordinates = ini.findString("COORDINATES", "TRAJ")) {
           _sai._axis_mask = 0;
           for (char ch : *coordinates) {
