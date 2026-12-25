@@ -56,7 +56,8 @@ velocity-mode stepgen.
 
 The component will monitor the carousel position and, when the correct position
 is reached, set the motor-control pins to 0, set "active" to 0 and set "ready"
-to 1.
+to 1. "ready" stays high until enable goes low again, so it can be connected
+straight to iocontrol.0.tool-prepared or iocontrol.0.tool-changed.
 
 In 'index', 'edge' or 'counts'mode there is a need to find the initial
 home position of the carousel.
@@ -107,7 +108,8 @@ is used. This is intended to allow the use of multiple tools in the same holder,
 useful with lathes.""";
 pin in  bool enable "Set this pin high to start movement. Setting it low will stop movement";
 pin out bool active "indicates that the component is active";
-pin out bool ready "This pin goes high when the carousel is in-position";
+pin out bool ready """This pin goes high when the carousel is in position for the current
+request, and goes low again when enable goes low""";
 pin in  bool strobe = 1 """Use this pin to indicate that the position feedback is valid. Often
 provided by binary encoders""";
 pin  in bool parity_ """Some encoders supply a parity bit, if this is connected then the
@@ -481,6 +483,7 @@ FUNCTION(_){
         }
         if (enable) return;
         err_once = 0;
+        ready_set(0);
         state_set(WAITING);
         break;
     case HOME_START: // start of homing
