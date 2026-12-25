@@ -40,6 +40,7 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <algorithm>
 #include <fmt/format.h>
 
 #define UNEXPECTED_MSG fmt::print(stderr, "UNEXPECTED {} {}\n", __FILE__, __LINE__);
@@ -103,8 +104,52 @@ void print_nc_line_number()
 
 /* Representation */
 
+static void rotate(double &x, double &y, double degrees) {
+  double t = degrees * M_PI / 180.0;
+  double xx = x * cos(t) - y * sin(t);
+  y = x * sin(t) + y * cos(t);
+  x = xx;
+}
+
+/* Changing the work plane, G92, the XY rotation, G5x or the tool offset does
+   not move the machine, so the program position has to change instead. These
+   two take the program position to the machine and back, in the same order
+   as in emccanon.cc. */
+struct Point { double x, y, z; };
+
+static Point machine_position() {
+  const double *r = _sai._g68_rotation;
+  double px = _sai._program_position_x;
+  double py = _sai._program_position_y;
+  double pz = _sai._program_position_z;
+  double x = r[0]*px + r[1]*py + r[2]*pz + _sai._g68_x + _sai._g92_x;
+  double y = r[3]*px + r[4]*py + r[5]*pz + _sai._g68_y + _sai._g92_y;
+  double z = r[6]*px + r[7]*py + r[8]*pz + _sai._g68_z + _sai._g92_z;
+  rotate(x, y, _sai._xy_rotation);
+  return Point{x + _sai._g5x_x + _sai._tool_offset.tran.x,
+               y + _sai._g5x_y + _sai._tool_offset.tran.y,
+               z + _sai._g5x_z + _sai._tool_offset.tran.z};
+}
+
+static void stay_at(const Point &machine) {
+  const double *r = _sai._g68_rotation;
+  double x = machine.x - _sai._tool_offset.tran.x - _sai._g5x_x;
+  double y = machine.y - _sai._tool_offset.tran.y - _sai._g5x_y;
+  double z = machine.z - _sai._tool_offset.tran.z - _sai._g5x_z;
+  rotate(x, y, -_sai._xy_rotation);
+  x -= _sai._g92_x + _sai._g68_x;
+  y -= _sai._g92_y + _sai._g68_y;
+  z -= _sai._g92_z + _sai._g68_z;
+  _sai._program_position_x = r[0]*x + r[3]*y + r[6]*z;
+  _sai._program_position_y = r[1]*x + r[4]*y + r[7]*z;
+  _sai._program_position_z = r[2]*x + r[5]*y + r[8]*z;
+}
+
 void SET_XY_ROTATION(double t) {
   ECHO_WITH_ARGS("{:.4f}", t);
+  Point machine = machine_position();
+  _sai._xy_rotation = t;
+  stay_at(machine);
 }
 
 void HOME_CYCLE(void) { ECHO_WITH_ARGS(""); }
@@ -118,6 +163,12 @@ void SET_G68_FRAME(double x, double y, double z,
                  rotation[0], rotation[1], rotation[2],
                  rotation[3], rotation[4], rotation[5],
                  rotation[6], rotation[7], rotation[8], active);
+  Point machine = machine_position();
+  _sai._g68_x = x;
+  _sai._g68_y = y;
+  _sai._g68_z = z;
+  std::copy_n(rotation, 9, _sai._g68_rotation);
+  stay_at(machine);
 }
 
 void SET_G5X_OFFSET(int index,
@@ -127,9 +178,7 @@ void SET_G5X_OFFSET(int index,
 
   ECHO_WITH_ARGS("{}, {:.4f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}",
           index, x, y, z, a, b, c);
-  _sai._program_position_x = _sai._program_position_x + _sai._g5x_x - x;
-  _sai._program_position_y = _sai._program_position_y + _sai._g5x_y - y;
-  _sai._program_position_z = _sai._program_position_z + _sai._g5x_z - z;
+  Point machine = machine_position();
   _sai._program_position_a = _sai._program_position_a + _sai._g5x_a - a;/*AA*/
   _sai._program_position_b = _sai._program_position_b + _sai._g5x_b - b;/*BB*/
   _sai._program_position_c = _sai._program_position_c + _sai._g5x_c - c;/*CC*/
@@ -140,6 +189,7 @@ void SET_G5X_OFFSET(int index,
   _sai._g5x_a = a;  /*AA*/
   _sai._g5x_b = b;  /*BB*/
   _sai._g5x_c = c;  /*CC*/
+  stay_at(machine);
 }
 
 void SET_G92_OFFSET(double x, double y, double z,
@@ -147,9 +197,7 @@ void SET_G92_OFFSET(double x, double y, double z,
                     double /*u*/, double /*v*/, double /*w*/) {
   ECHO_WITH_ARGS("{:.4f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}, {:.4f}",
                       x, y, z, a, b, c);
-  _sai._program_position_x = _sai._program_position_x + _sai._g92_x - x;
-  _sai._program_position_y = _sai._program_position_y + _sai._g92_y - y;
-  _sai._program_position_z = _sai._program_position_z + _sai._g92_z - z;
+  Point machine = machine_position();
   _sai._program_position_a = _sai._program_position_a + _sai._g92_a - a;/*AA*/
   _sai._program_position_b = _sai._program_position_b + _sai._g92_b - b;/*BB*/
   _sai._program_position_c = _sai._program_position_c + _sai._g92_c - c;/*CC*/
@@ -160,6 +208,37 @@ void SET_G92_OFFSET(double x, double y, double z,
   _sai._g92_a = a;  /*AA*/
   _sai._g92_b = b;  /*BB*/
   _sai._g92_c = c;  /*CC*/
+  stay_at(machine);
+}
+
+/* The axes other than X, Y and Z are lengths too unless they are ANGULAR.
+   There is no U, V or W position here, only the tool offset. */
+static void scale_linear_axes(double factor)
+{
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_A)) {
+    _sai._program_position_a *= factor;
+    _sai._g5x_a *= factor;
+    _sai._g92_a *= factor;
+    _sai._tool_offset.a *= factor;
+  }
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_B)) {
+    _sai._program_position_b *= factor;
+    _sai._g5x_b *= factor;
+    _sai._g92_b *= factor;
+    _sai._tool_offset.b *= factor;
+  }
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_C)) {
+    _sai._program_position_c *= factor;
+    _sai._g5x_c *= factor;
+    _sai._g92_c *= factor;
+    _sai._tool_offset.c *= factor;
+  }
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_U))
+    _sai._tool_offset.u *= factor;
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_V))
+    _sai._tool_offset.v *= factor;
+  if (!axisKindsAngular(_sai._axis_kinds, AXIS_W))
+    _sai._tool_offset.w *= factor;
 }
 
 void USE_LENGTH_UNITS(CANON_UNITS in_unit)
@@ -183,6 +262,16 @@ void USE_LENGTH_UNITS(CANON_UNITS in_unit)
           _sai._g92_x /= 25.4;
           _sai._g92_y /= 25.4;
           _sai._g92_z /= 25.4;
+
+          _sai._g68_x /= 25.4;
+          _sai._g68_y /= 25.4;
+          _sai._g68_z /= 25.4;
+
+          _sai._tool_offset.tran.x /= 25.4;
+          _sai._tool_offset.tran.y /= 25.4;
+          _sai._tool_offset.tran.z /= 25.4;
+
+          scale_linear_axes(1 / 25.4);
         }
     }
   else if (in_unit == CANON_UNITS_MM)
@@ -204,6 +293,16 @@ void USE_LENGTH_UNITS(CANON_UNITS in_unit)
           _sai._g92_x *= 25.4;
           _sai._g92_y *= 25.4;
           _sai._g92_z *= 25.4;
+
+          _sai._g68_x *= 25.4;
+          _sai._g68_y *= 25.4;
+          _sai._g68_z *= 25.4;
+
+          _sai._tool_offset.tran.x *= 25.4;
+          _sai._tool_offset.tran.y *= 25.4;
+          _sai._tool_offset.tran.z *= 25.4;
+
+          scale_linear_axes(25.4);
         }
     }
   else
@@ -584,7 +683,12 @@ void SET_TOOL_TABLE_ENTRY(int toolno, const EmcPose& offset, double diameter,
 
 void USE_TOOL_LENGTH_OFFSET(const EmcPose& offset)
 {
+    Point machine = machine_position();
+    _sai._program_position_a += _sai._tool_offset.a - offset.a;
+    _sai._program_position_b += _sai._tool_offset.b - offset.b;
+    _sai._program_position_c += _sai._tool_offset.c - offset.c;
     _sai._tool_offset = offset;
+    stay_at(machine);
     ECHO_WITH_ARGS("{:.4f} {:.4f} {:.4f}, {:.4f} {:.4f} {:.4f}, {:.4f} {:.4f} {:.4f}",
          offset.tran.x, offset.tran.y, offset.tran.z, offset.a, offset.b, offset.c, offset.u, offset.v, offset.w);
 }
@@ -1085,6 +1189,7 @@ StandaloneInterpInternals::StandaloneInterpInternals() :
   _flood(0),
   _external_length_units(1.0),
   _axis_mask(0x3f), /* XYZABC unless the INI names the axes */
+  _axis_kinds(axisKindsDefault()),
   _length_unit_factor(1), /* 1 for MM 25.4 for inch */
   _length_unit_type(CANON_UNITS_MM),
   _line_number(1),
@@ -1108,6 +1213,11 @@ StandaloneInterpInternals::StandaloneInterpInternals() :
   _g92_a(0.0),
   _g92_b(0.0),
   _g92_c(0.0),
+  _xy_rotation(0.0),
+  _g68_x(0.0),
+  _g68_y(0.0),
+  _g68_z(0.0),
+  _g68_rotation{1, 0, 0, 0, 1, 0, 0, 0, 1},
   _program_position_a(0), /*AA*/
   _program_position_b(0), /*BB*/
   _program_position_c(0), /*CC*/
