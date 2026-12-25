@@ -62,6 +62,12 @@ public:
     virtual void intersect_end(round_segment *p)=0;
     virtual void intersect_end(straight_segment *p)=0;
     virtual std::unique_ptr<segment> dup()=0;
+    /* Split off the part after the highest or lowest point, if that is
+       inside the segment, so both parts only climb or dive.
+    */
+    virtual std::unique_ptr<segment> split() { return nullptr; }
+    /* Direction of travel at the start */
+    virtual std::complex<double> start_direction() { return end-start; }
     virtual double radius()=0;
     virtual bool monotonic() { return real(end-start)<=1e-3; }
     virtual void do_finish(segment * /*prev*/, segment * /*next*/) {}
@@ -234,6 +240,20 @@ public:
     void intersect_end(round_segment *p) override;
     void intersect_end(straight_segment *p) override;
     std::complex<double> cp() { return center; }
+    std::complex<double> start_direction() override {
+	return ccw? I*(start-center):-I*(start-center);
+    }
+    std::unique_ptr<segment> split() override {
+	double r=std::abs(start-center);
+	for(auto p: {center+I*r, center-I*r}) {
+	    if(std::abs(p-start)>1e-3 && std::abs(p-end)>1e-3 && on_segment(p)) {
+		auto rest=std::make_unique<round_segment>(ccw,p,center,end);
+		end=p;
+		return std::unique_ptr<segment>(std::move(rest));
+	    }
+	}
+	return nullptr;
+    }
     std::unique_ptr<segment> dup() override {
 	return std::make_unique<round_segment>(*this);
     }
@@ -627,6 +647,7 @@ private:
     void pocket(int cycle, std::complex<double> location, iterator p,
 	motion_base *out);
     void add_distance(double distance);
+    void add_translation(double d, double e);
 
     /* Rotate profile by 90 degrees */
     void rotate() {
@@ -778,10 +799,14 @@ public:
 	d	Final distance to profile
 	i	Increment of cutting (depth of cut)
 	r	Distance to retract
+	e	If not negative, the distance to leave in the cutting
+		direction. D is then the distance to leave perpendicular to
+		the cutting direction, so the profile is moved by E and D
+		instead of offset by D.
     */
     void do_g71(motion_base *out, int cycle, double x, double z,
 	double u, double w,
-	double d, double i, double r, bool do_rotate=false
+	double d, double i, double r, double e=-1, bool do_rotate=false
     ) {
 	front()->sp()=std::complex<double>(z,x);
 	normalise();
@@ -790,13 +815,19 @@ public:
 	d*=unit;
 	i*=unit;
 	r*=unit;
+	e*=unit;	// stays negative when E is not given
 	if(do_rotate)
 	    rotate();
 	swap();
 	do_finish();
 	monotonic();
-	add_distance(d);
-	std::complex<double> displacement(w,u);
+	if(e<0)
+	    add_distance(d);
+	else
+	    add_translation(d,e);
+	// The cut runs along the real axis: Z for G71, X for G72
+	auto displacement=do_rotate? std::complex<double>(u,w)
+	    :std::complex<double>(w,u);
 	for(auto &p : *this)
 	    p->move(displacement);
 	auto swapped_out=motion(out);
@@ -819,9 +850,9 @@ public:
 
     void do_g72(motion_base *out, int cycle, double x, double z,
 	double u, double w,
-	double d, double i, double r
+	double d, double i, double r, double e=-1
     ) {
-	do_g71(out, cycle, x, z, u, w, d, i, r, true);
+	do_g71(out, cycle, x, z, u, w, d, i, r, e, true);
     }
 };
 
@@ -934,6 +965,140 @@ void g7x::pocket(int cycle, std::complex<double> location, iterator p,
 	    break;
 	}
     }
+}
+
+/*
+    Offset the profile like add_distance, but move the climbing parts by E
+    in the cutting direction and by D perpendicular to it instead. There
+    this leaves a distance of D*cos(a)+E*sin(a) to the profile, a being the
+    angle between the profile and the cutting direction. So D remains on
+    surfaces parallel to the cut and E on climbing walls perpendicular to
+    it. The diving parts are offset by D.
+
+    The cut moves in the negative real direction, material is below.
+    Horizontal parts are handled like the part before them. Over a top,
+    a horizontal line and an arc around the corner are inserted; in a
+    valley, the parts are cut at their intersection.
+*/
+void g7x::add_translation(double d, double e) {
+    auto of(std::move(front()));
+    pop_front();
+    /* Keep the top of a closing wall at the end where it was */
+    auto end_point=back()->ep();
+    bool closing=std::abs(real(back()->ep()-back()->sp()))<tolerance
+	&& imag(back()->ep()-back()->sp())>tolerance;
+
+    for(auto p=begin(); p!=end(); p++) {
+	auto rest=(*p)->split();
+	if(rest) {
+	    auto n=p; ++n;
+	    emplace(n,std::move(rest));
+	}
+    }
+
+    auto direction=[](segment *s) {
+	double dx=imag(s->ep()-s->sp());
+	return dx>tolerance? 1:dx<-tolerance? -1:0;
+    };
+    int last=0;
+    for(auto p=begin(); p!=end() && !last; p++)
+	last=direction(p->get());
+    if(!last)
+	last=1;
+    std::vector<std::pair<segment*,std::complex<double>>> corners;
+    for(auto p=begin(); p!=end(); p++) {
+	corners.emplace_back(p->get(),(*p)->ep());
+	int dir=direction(p->get());
+	if(dir)
+	    last=dir;
+	if(last>0) {
+	    (*p)->move(std::complex<double>(e,d));
+	} else {
+	    // Offset by D, away from the material
+	    auto t=(*p)->start_direction();
+	    auto n=-I*t/abs(t);
+	    auto test=(*p)->dup();
+	    test->offset(d);
+	    if(real(conj(n)*(test->sp()-(*p)->sp()))>=0)
+		(*p)->offset(d);
+	    else
+		(*p)->offset(-d);
+	}
+    }
+    auto corner=[&corners](segment *s, std::complex<double> &c) {
+	for(auto &v: corners)
+	    if(v.first==s) {
+		c=v.second;
+		return true;
+	    }
+	return false;
+    };
+
+    for(auto p=begin(); p!=end(); ) {
+	auto n=p; ++n;
+	if(n==end())
+	    break;
+	double gap=real((*n)->sp()-(*p)->ep());
+	if(abs((*n)->sp()-(*p)->ep())<tolerance) {
+	    p++;
+	} else if(gap<0) {
+	    /* Over a top or a convex corner: a horizontal line from the
+	       moved climbing part to D above the corner, then an arc
+	       around the corner to the offset diving part.
+	    */
+	    auto a=(*p)->ep();
+	    auto b=(*n)->sp();
+	    std::complex<double> c;
+	    if(!corner(p->get(),c) || std::abs(imag(a-b))<tolerance) {
+		emplace(n,std::make_unique<straight_segment>(a,b));
+	    } else {
+		auto top=c+I*d;
+		if(abs(a-top)>tolerance && abs(a-c)>d+tolerance)
+		    emplace(n,std::make_unique<straight_segment>(a,top));
+		else
+		    top=a;
+		if(abs(top-b)>tolerance)
+		    emplace(n,std::make_unique<round_segment>(1,top,c,b));
+	    }
+	    p=n;
+	} else {
+	    // In a valley, cut both at their intersection
+	    (*p)->intersect(n->get());
+	    if(real((*p)->ep()-(*p)->sp())>tolerance) {
+		// Nothing left of p, try again with the one before
+		if(p==begin())
+		    throw(std::string("E too large for the profile"));
+		auto pp=p; --pp;
+		erase(p);
+		p=pp;
+	    } else if(real((*n)->ep()-(*n)->sp())>tolerance) {
+		erase(n);
+	    } else
+		p=n;
+	}
+    }
+
+    for(auto p=begin(); p!=end(); p++) {
+	if((*p)->radius()<1e-3 && size()>1) {
+	    auto n=p; ++n;
+	    if(n!=end())
+		(*n)->sp()=(*p)->sp();
+	    erase(p--);
+	}
+    }
+
+    if(closing && std::abs(real(back()->ep()-back()->sp()))<tolerance) {
+	if(imag(back()->sp())>=imag(end_point)-tolerance && size()>1) {
+	    /* The moved profile already ends clear of the material, the
+	       closing wall would only lead back into it.
+	    */
+	    pop_back();
+	} else if(imag(back()->ep())>imag(end_point))
+	    back()->ep().imag(imag(end_point));
+    }
+
+    of->ep()=front()->sp();
+    push_front(std::move(of));
 }
 
 void g7x::add_distance(double distance) {
@@ -1128,6 +1293,9 @@ int Interp::convert_g7x(int /*mode*/,
     switch_settings old(this,settings);
 
     auto original_block=*block;
+    // U and W are stock to leave here, not axis positions
+    block->u_flag=false;
+    block->w_flag=false;
 
     double x=settings->current_x;
     double z=settings->current_z;
@@ -1295,10 +1463,14 @@ int Interp::convert_g7x(int /*mode*/,
     int p = 1;
     if(original_block.d_flag) d=original_block.d_number_float;
     if(original_block.e_flag) e=original_block.e_number;
+    if(cycle!=70 && original_block.e_flag && e<0)
+	ERS("G7X error: E must not be negative.");
+    double exit_e=original_block.e_flag? e:-1;
     if(original_block.i_flag) i=original_block.i_number;
     if(original_block.p_flag) p=static_cast<int>(original_block.p_number);
     if(original_block.r_flag) r=original_block.r_number;
-    if(original_block.u_flag) u=original_block.u_number;
+    if(original_block.u_flag)
+	u=settings->lathe_diameter_mode? original_block.u_number/2:original_block.u_number;
     if(original_block.w_flag) w=original_block.w_number;
     if(original_block.x_flag) x=original_block.x_number;
     if(original_block.z_flag) z=original_block.z_number;
@@ -1324,7 +1496,7 @@ int Interp::convert_g7x(int /*mode*/,
 		    start, end
 		));
 	    }
-	    path.do_g71(&motion,subcycle,x,z,u,w,d,i,r);
+	    path.do_g71(&motion,subcycle,x,z,u,w,d,i,r,exit_e);
 	    break;
 	case 72:
 	    if(std::abs(imag(dback))>0 && real(dfront)*(z-real(start))<0) {
@@ -1333,7 +1505,7 @@ int Interp::convert_g7x(int /*mode*/,
 		    start, end
 		));
 	    }
-	    path.do_g72(&motion,subcycle,x,z,u,w,d,i,r);
+	    path.do_g72(&motion,subcycle,x,z,u,w,d,i,r,exit_e);
 	    break;
 	}
     } catch(std::string &s) {

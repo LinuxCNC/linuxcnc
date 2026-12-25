@@ -309,9 +309,12 @@ int Interp::check_other_codes(block_pointer block)       //!< pointer to a block
 
   if (block->e_flag) {
     CHKS(((motion != G_76) && (motion != G_33) && (motion != G_33_1) &&
-      (motion != G_70) && (block->m_modes[5] != 66) &&
+      (motion != G_70) &&
+      (motion != G_71) && (motion != G_71_1) && (motion != G_71_2) &&
+      (motion != G_72) && (motion != G_72_1) && (motion != G_72_2) &&
+      (block->m_modes[5] != 66) &&
       (block->m_modes[5] != 67) && (block->m_modes[5] != 68)),
-       _("E word with no G70, G76, M66, M67 or M68 to use it"));
+       _("E word with no G70, G71, G72, G76, M66, M67 or M68 to use it"));
   }
 
   if (block->h_flag) {
