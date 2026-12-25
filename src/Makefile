@@ -638,6 +638,8 @@ install-dirs:
 		$(DESTDIR)$(datadir)/linuxcnc/stepconf \
 		$(DESTDIR)$(datadir)/linuxcnc/pncconf \
 		$(DESTDIR)$(datadir)/linuxcnc/pncconf/pncconf-help \
+		$(DESTDIR)$(datadir)/linuxcnc/pncconf/gmoccapy/macros \
+		$(DESTDIR)$(datadir)/linuxcnc/pncconf/gmoccapy/python \
 		$(DESTDIR)$(datadir)/linuxcnc/hallib
 
 install-kernel-indep: install-dirs
@@ -717,6 +719,8 @@ endif
 ifeq ($(BUILD_GUI),yes)
 	$(FILE) ../src/emc/usr_intf/pncconf/pncconf-help/*.txt $(DESTDIR)$(prefix)/share/linuxcnc/pncconf/pncconf-help
 	$(FILE) ../src/emc/usr_intf/pncconf/pncconf-help/*.png $(DESTDIR)$(prefix)/share/linuxcnc/pncconf/pncconf-help
+	$(FILE) ../src/emc/usr_intf/pncconf/gmoccapy/macros/*.ngc $(DESTDIR)$(prefix)/share/linuxcnc/pncconf/gmoccapy/macros
+	$(FILE) ../src/emc/usr_intf/pncconf/gmoccapy/python/*.py $(DESTDIR)$(prefix)/share/linuxcnc/pncconf/gmoccapy/python
 	$(TREE) ../share/linuxcnc/mtconnect $(DESTDIR)$(prefix)/share/linuxcnc
 
 	$(FILE) ../lib/python/gladevcp/hal_python.xml $(DESTDIR)$(datadir)/glade/catalogs/
