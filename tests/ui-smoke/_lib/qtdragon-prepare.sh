@@ -45,6 +45,9 @@ sed -i 's|^LOG_FILE = qtdragon\.log$|LOG_FILE = ~/qtdragon.log|' \
 
 export LINUXCNC_OPENGL_PLATFORM=offscreen
 export QT_QPA_PLATFORM=offscreen
+# The offscreen screen reports 100 dpi where a desktop has 96, and qtvcp
+# follows a fractional scale, so the window would grow by 100/96.
+export QT_FONT_DPI=96
 
 # sitecustomize.py is auto-imported by Python from any sys.path entry
 # at interpreter startup. Drop a meta_path finder that blocks the
