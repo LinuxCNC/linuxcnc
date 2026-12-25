@@ -1794,6 +1794,11 @@ int Interp::reset()
     ON_RESET();
     
     unwind_call(INTERP_OK, __FILE__,__LINE__,__FUNCTION__);
+
+    // the turns left of an M98 L loop do not carry over to the next program
+    for (auto &frame : _setup.sub_context) {
+        frame.m98_loop_counter = -1;
+    }
     return INTERP_OK;
 }
 
