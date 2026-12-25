@@ -38,6 +38,8 @@ Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2] [-b] [-s]
   An axis that is not named is at machine zero. U, V and W are not supported.
   The parameter file does not restore an active tool length offset or
   a *G68.2* tilted work plane. Reapply them before the first move.
+  Define the plane in its original units, then select the units the
+  program expects.
 
 == EXAMPLE
 

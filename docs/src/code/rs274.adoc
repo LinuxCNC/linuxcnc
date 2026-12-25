@@ -59,8 +59,9 @@ machine has an offset, give the tool table with `-t` and put a `G43 H` with
 the tool number in front of the program, after the `%` if it starts with one.
 
 The parameter file does not store an active `G68.2` tilted work plane.
-If one is active on the machine, repeat the `G68.2` command before the
-first move so the program starts in the same plane.
+If one is active on the machine, select the units used to define it
+(`G20` for inches or `G21` for millimeters) and repeat the `G68.2`
+definition. Then select the units the program expects before its first move.
 
 == Example
 
