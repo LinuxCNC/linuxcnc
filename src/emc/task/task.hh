@@ -21,6 +21,16 @@
 
 extern std::unique_ptr<NMLmsg> emcTaskCommand;
 extern int stepping;
+// An interpreter error is waiting for the good lines queued before it to
+// run out; task aborts once they have. Any abort clears it.
+extern bool interp_error_pending;
+// Canon holds feed moves back to join them. Task says when a program line
+// starts to execute, and if it fails, that canon is to drop what the line
+// queued or held, and queue the moves held from the lines before it.
+// emcCanonDropHeld() is for a run from line: the lines are skipped.
+extern void emcCanonLineStart();
+extern void emcCanonLineFailed();
+extern void emcCanonDropHeld();
 extern int steppingWait;
 extern int emcTaskQueueCommand(std::unique_ptr<NMLmsg> &&cmd);
 extern int emcTaskOnce(const char *inifile, EMC_IO_STAT &emcioStatus);
