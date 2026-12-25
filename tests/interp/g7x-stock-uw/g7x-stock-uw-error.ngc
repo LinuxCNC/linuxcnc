@@ -1,0 +1,4 @@
+(U outside G71/G72 is still an error without a U axis)
+G18 G21 G90 G7 F100
+G1 X10 U1
+M2

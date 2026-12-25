@@ -1,0 +1,38 @@
+(Test U and W on G71/G72: the profile is shifted by U in X and W in Z,)
+(positive values leave stock on the part. U is a diameter in G7.)
+G18 G21 G90 G7 F100
+
+(Turning: U1 W0.2 leaves 0.5 on the radius and 0.2 on the shoulder)
+o100 sub
+G1 X10 Z0
+G1 Z-20
+G1 X20
+G1 Z-30
+o100 endsub
+G0 X30 Z2
+G71 Q100 X30 Z2 I1 R0.5 U1 W0.2
+
+(A bore: positive U shifts towards the axis, where the cycle starts)
+o200 sub
+G1 X31
+G1 Z-20
+G1 X25
+G1 Z-30
+o200 endsub
+G0 X22 Z2
+G71 Q200 X22 Z2 I1 R0.3 U1 W0.2
+
+(Facing from the left: positive W shifts towards -Z, where the cycle starts)
+o300 sub
+G1 X30 Z-20
+G1 X20
+G1 Z-10
+G1 X10 Z0
+o300 endsub
+G0 X32 Z-22
+G72 Q300 X32 Z-22 I1 R0.5 U1 W0.2
+
+(Together with D and E, U and W are added after them)
+G0 X30 Z2
+G71 Q100 X30 Z2 D0.5 E0.1 I1 R0.5 U1 W0.2
+M2

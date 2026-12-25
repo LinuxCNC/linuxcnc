@@ -825,7 +825,9 @@ public:
 	    add_distance(d);
 	else
 	    add_translation(d,e);
-	std::complex<double> displacement(w,u);
+	// The cut runs along the real axis: Z for G71, X for G72
+	auto displacement=do_rotate? std::complex<double>(u,w)
+	    :std::complex<double>(w,u);
 	for(auto &p : *this)
 	    p->move(displacement);
 	auto swapped_out=motion(out);
@@ -1291,6 +1293,9 @@ int Interp::convert_g7x(int /*mode*/,
     switch_settings old(this,settings);
 
     auto original_block=*block;
+    // U and W are stock to leave here, not axis positions
+    block->u_flag=false;
+    block->w_flag=false;
 
     double x=settings->current_x;
     double z=settings->current_z;
@@ -1464,7 +1469,8 @@ int Interp::convert_g7x(int /*mode*/,
     if(original_block.i_flag) i=original_block.i_number;
     if(original_block.p_flag) p=static_cast<int>(original_block.p_number);
     if(original_block.r_flag) r=original_block.r_number;
-    if(original_block.u_flag) u=original_block.u_number;
+    if(original_block.u_flag)
+	u=settings->lathe_diameter_mode? original_block.u_number/2:original_block.u_number;
     if(original_block.w_flag) w=original_block.w_number;
     if(original_block.x_flag) x=original_block.x_number;
     if(original_block.z_flag) z=original_block.z_number;

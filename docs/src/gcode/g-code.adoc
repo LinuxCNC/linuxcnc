@@ -2766,12 +2766,12 @@ See issue https://github.com/LinuxCNC/linuxcnc/issues/2939[#2939] for example.
 
 [source,ngc]
 ----
-G71   Q- <X-> <Z-> <D-> <I-> <R-> <E->
-G71.1 Q- <X-> <Z-> <D-> <I-> <R-> <E->
-G71.2 Q- <X-> <Z-> <D-> <I-> <R-> <E->
-G72   Q- <X-> <Z-> <D-> <I-> <R-> <E->
-G72.1 Q- <X-> <Z-> <D-> <I-> <R-> <E->
-G72.2 Q- <X-> <Z-> <D-> <I-> <R-> <E->
+G71   Q- <X-> <Z-> <D-> <I-> <R-> <E-> <U-> <W->
+G71.1 Q- <X-> <Z-> <D-> <I-> <R-> <E-> <U-> <W->
+G71.2 Q- <X-> <Z-> <D-> <I-> <R-> <E-> <U-> <W->
+G72   Q- <X-> <Z-> <D-> <I-> <R-> <E-> <U-> <W->
+G72.1 Q- <X-> <Z-> <D-> <I-> <R-> <E-> <U-> <W->
+G72.2 Q- <X-> <Z-> <D-> <I-> <R-> <E-> <U-> <W->
 ----
 
 * 'Q' - The subroutine number.
@@ -2781,6 +2781,9 @@ G72.2 Q- <X-> <Z-> <D-> <I-> <R-> <E->
 * 'I' - The cutting increment, defaults to 1.
 * 'R' - The retracting distance, defaults to 0.5.
 * 'E' - The distance to leave on climbing walls, in the cutting direction, optional.
+* 'U' - The stock to leave in X, defaults to 0. A diameter value in
+  diameter mode (<<gcode:g7,G7>>).
+* 'W' - The stock to leave in Z, defaults to 0.
 
 The G71/G72 cycle is intended to rough cut a profile on a lathe. The G71
 cycles remove layers of the material while traversing in the Z direction.
@@ -2801,8 +2804,8 @@ allows a chamfer to be inserted. This chamfer has the same endpoints as
 a fillet of the same dimension would have but a straight line is inserted
 instead of an arc.
 
-When in absolute mode the U (for X) and W (for Z) can be used as
-incremental displacements.
+Within the profile subroutine, when in absolute mode, U (for X) and W
+(for Z) can be used as incremental displacements.
 
 The G7x.1 cycles do not cut pockets. The G7x.2 cycles only cut after the
 first pocket and continue where G7x.1 stopped. It is advisible to leave
@@ -2830,6 +2833,15 @@ The normal G7x cycles cut the entire profile in one cycle.
   of a shoulder at Z-32 now goes to Z-31.9. The material left for the
   <<gcode:g70,G70>> cycle is never more than the square root of
   D^2^+E^2^.
+. The U and W numbers leave a fixed amount of stock in X and Z. After
+  D and E have been applied, the whole profile is shifted by U in X and
+  by W in Z. Positive numbers leave stock on the part: the profile is
+  shifted away from the finished part, towards the material that is
+  removed. So a positive U leaves stock on a turned diameter as well as
+  on the wall of a bore. For example G7 with U0.5 W0.1 leaves 0.25 on
+  the radius and 0.1 on the faces. On the G71/G72 line U and W are
+  always stock allowances, also on a machine without U or W axis; they
+  do not move a U or W axis.
 
 It is an error if:
 
