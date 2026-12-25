@@ -33,21 +33,26 @@ move that distance, then your scale setting is wrong.
 
 == Error Messages
 
+[[sub:stepper-diagnostics:following-error]]
 === Following Error
 
-The concept of a following error is strange when talking about stepper
-motors. Since they are an open loop system, there is no position
-feedback to let you know if you actually are out of range. LinuxCNC
-calculates if it can keep up with the motion called for, and if not, then
-it gives a following error. Following errors usually are the result of
-one of the following on stepper systems.
+Steppers without an encoder do not tell LinuxCNC where they are. The
+feedback is the number of steps LinuxCNC has sent. A following error
+means that the step generator could not send the steps as fast as the
+motion asked for. It does not mean that the motor lost steps: LinuxCNC
+cannot see that. What a following error is and how its limit is
+calculated is in <<sub:ini:sec:following-error,Following Error>>.
+
+It is usually the result of one of the following:
 
 - FERROR too small
 - MIN_FERROR too small
 - MAX_VELOCITY too fast
 - MAX_ACCELERATION too fast
 - BASE_PERIOD set too long
-- Backlash added to an axis
+- Backlash added to a joint
+- STEPGEN_MAXACCEL or STEPGEN_MAXVEL below the MAX_ACCELERATION or
+  MAX_VELOCITY of the joint
 
 Any of the above can cause the real-time pulsing to not be able to keep up
 the requested step rate. This can happen if you didn't run the latency
@@ -55,11 +60,18 @@ test long enough to get a good number to plug into the StepConf Wizard,
 or if you set the Maximum Velocity or Maximum Acceleration too high.
 
 If you added backlash you need to increase the STEPGEN_MAXACCEL up to
-double the MAX_ACCELERATION in the AXIS section of the INI file for
-each axis you added backlash to. LinuxCNC uses "extra acceleration" at a
+double the MAX_ACCELERATION in the JOINT section of the INI file for
+each joint you added backlash to. LinuxCNC uses "extra acceleration" at a
 reversal to take up the backlash. Without backlash correction, step
 generator acceleration can be just a few percent above the motion
 planner acceleration.
+
+With trivkins, check the AXIS section of the same letter too. G-code
+moves use the MAX_VELOCITY and MAX_ACCELERATION of the AXIS section, not
+those of the JOINT section. If the AXIS values are larger, a step
+generator set up for the JOINT values cannot keep up. On an axis with
+OFFSET_AV_RATIO, such as in QtPlasmaC, G-code moves use only a part of
+the AXIS values, see <<cha:external-offsets,External Axis Offsets>>.
 
 === RTAPI Error
 
