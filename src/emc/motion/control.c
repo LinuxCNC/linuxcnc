@@ -934,8 +934,16 @@ static void check_for_faults(void)
 		    /* trip on limits */
 		    if (!GET_JOINT_ERROR_FLAG(joint)) {
 			/* report the error just this once */
-			reportError(_("joint %d on limit switch error"),
-			    joint_num);
+			int pos = GET_JOINT_PHL_FLAG(joint) && ! pos_limit_override;
+			int neg = GET_JOINT_NHL_FLAG(joint) && ! neg_limit_override;
+			/* GUIs look for "on limit switch error" */
+			if (pos && neg) {
+			    /* one input for both switches: no telling which */
+			    reportError(_("joint %d on limit switch error"), joint_num);
+			} else {
+			    reportError(_("joint %d on limit switch error (%s limit)"),
+				joint_num, pos ? _("positive") : _("negative"));
+			}
 		    }
 		    SET_JOINT_ERROR_FLAG(joint, 1);
 		    emcmotInternal->enabling = 0;
@@ -955,7 +963,11 @@ static void check_for_faults(void)
 	    if (GET_JOINT_FERROR_FLAG(joint)) {
 		if (!GET_JOINT_ERROR_FLAG(joint)) {
 		    /* report the error just this once */
-		    reportError(_("joint %d following error"), joint_num);
+		    /* the excess in %e: at low speed it is too small for %.5f */
+		    reportError(_("joint %d following error %.5f exceeds limit %.5f by %.5e at %.5f units/s"),
+			joint_num, fabs(joint->ferror), joint->ferror_limit,
+			fabs(joint->ferror) - joint->ferror_limit,
+			fabs(joint->vel_cmd));
 		}
 		SET_JOINT_ERROR_FLAG(joint, 1);
 		emcmotInternal->enabling = 0;

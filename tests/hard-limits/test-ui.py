@@ -128,7 +128,7 @@ assert(s.enabled == True)
 comp['x-neg-lim-sw'] = True
 
 # let linuxcnc react to the limit switch
-expected_error = 'joint 0 on limit switch error'
+expected_error = 'joint 0 on limit switch error (negative limit)'
 start_time = time.time()
 while (time.time() - start_time < 5):
     error = e.poll()
@@ -271,6 +271,29 @@ assert(s.limit[0] == 0)
 # FIXME: another bug
 #assert(s.inpos == True)
 assert(s.enabled == True)
+
+
+#
+# take the feedback of Y away while it stands still: the message has the
+# error and the limit
+#
+
+subprocess.run(["halcmd", "unlinkp", "joint.1.motor-pos-fb"], check=True)
+subprocess.run(["halcmd", "setp", "joint.1.motor-pos-fb", "0.5"], check=True)
+
+expected_error = 'joint 1 following error 0.50000 exceeds limit 0.01000 by 4.90000e-01 at 0.00000 units/s'
+start_time = time.time()
+error = None
+while (error is None or error[1] != expected_error) and (time.time() - start_time < 5):
+    error = e.poll()
+    if error is None:
+        time.sleep(0.1)
+    else:
+        print("linuxcnc sent error %d: %s" % (error[0], error[1]))
+
+if error is None or error[1] != expected_error:
+    print("no following error from LinuxCNC with the numbers expected")
+    sys.exit(1)
 
 # success!
 sys.exit(0)

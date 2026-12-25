@@ -2,3 +2,5 @@
 This test reproduces Issue #117.  It homes an id-kins machine, starts
 a jog, and then (while moving) trips a limit switch (ie a hard limit).
 
+At the end it takes the feedback of a joint away and checks that the
+following error message has the error, the limit and the excess.
