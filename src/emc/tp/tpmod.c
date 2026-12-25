@@ -12,6 +12,7 @@
 #include <posemath.h>
 MODULE_LICENSE("GPL");
 
+EXPORT_SYMBOL(pmMatQuatConvert);
 EXPORT_SYMBOL(pmMatRpyConvert);
 EXPORT_SYMBOL(pmMatZyxConvert);
 EXPORT_SYMBOL(pmQuatRpyConvert);

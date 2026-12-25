@@ -16,7 +16,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: emc-developers@lists.sourceforge.net\n"
 "POT-Creation-Date: 2026-01-29 16:34+0000\n"
-"PO-Revision-Date: 2026-12-01 22:51+0000\n"
+"PO-Revision-Date: 2026-12-02 06:07+0000\n"
 "Last-Translator: Salvador Peña <sal@users.noreply.hosted.weblate.org>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: es\n"
@@ -61221,31 +61221,27 @@ msgstr "M100-M199 Comandos definidos por el usuario"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:709
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M1-- <P- Q->\n"
 msgstr "M1-- <P- Q->\n"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:712
-#, fuzzy
 msgid "'M1--' - an integer in the range of 100 - 199."
 msgstr "'M1--' - un entero en el rango de 100 a 199."
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:713
-#, fuzzy
 msgid "'P-' - a number passed to the file as the first parameter."
 msgstr "'P-' - un número pasado al archivo como primer parámetro."
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:714
-#, fuzzy
 msgid "'Q-' - a number passed to the file as the second parameter."
 msgstr "'Q-' - un número pasado al archivo como segundo parámetro."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:718
-#, fuzzy
 msgid ""
 "After creating a new 'M1nn' file you must restart the GUI so it is aware of "
 "the new file, otherwise you will get an 'Unknown m code' error."
@@ -61268,7 +61264,6 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:729
-#, fuzzy
 msgid ""
 "Execution of the G-code file pauses until the external program exits.  If "
 "the external program exits with exit code other than '0' G-code program "
@@ -61277,13 +61272,13 @@ msgid ""
 "the <<sub:ini:sec:display,Display>> section for more information on search "
 "paths."
 msgstr ""
-"El programa externo llamado 'M100' a 'M199' (sin extensión y M mayuscula)  "
-"se ejecuta con los valores opcionales P y Q como sus dos argumentos.  La "
-"ejecución del archivo de código G se detiene hasta que sale del programa "
-"externo.  Se puede usar cualquier archivo ejecutable válido. El archivo debe "
-"estar ubicado en la ruta de búsqueda especificada en la configuración del "
-"archivo ini. Ver la <<sub:ini:sec:display, Seccion Display>> para obtener "
-"más información sobre las rutas de búsqueda."
+"La ejecución del archivo de código G se detiene hasta que sale del programa "
+"externo.  Si el programa externo termina con un código de salida distinto a "
+"'0' se detiene la ejecución del programa en código G.  Se puede usar "
+"cualquier archivo ejecutable válido. El archivo debe estar ubicado en la "
+"ruta de búsqueda especificada en la configuración del archivo INI.  Ver la "
+"sección <<sub:ini:sec:display,Display>> para obtener más información sobre "
+"las rutas de búsqueda."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:732

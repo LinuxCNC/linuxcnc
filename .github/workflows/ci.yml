@@ -501,7 +501,7 @@ jobs:
         fi
     - name: Set up QEMU
       if: steps.native.outputs.native != 'true'
-      uses: docker/setup-qemu-action@v3
+      uses: docker/setup-qemu-action@v4
       with:
         platforms: ${{ matrix.platform }}
     - name: Build and test ${{ matrix.arch }} Debian packages
