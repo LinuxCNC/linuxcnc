@@ -1,9 +1,11 @@
 #!/bin/sh
-# Run from line 2: the M442 call on line 1 is skipped. Before the fix the M66 in its
-# subroutine sent the queued X7 move to motion; the Y7 after it was dropped.
+# Run from line 3: lines 1 and 2 are skipped. Before the fix the M66 in the subroutine
+# called on line 2 sent the queued X7 move to motion; the Y7 after it was dropped.
+# The G43.1 on line 1 still has to reach motion, before the start line moves.
 cd "$(dirname "$1")" || exit 1
 fail=0
 grep -q "SET_LINE x=7," out.motion-logger && { echo "FAIL: X7 from the skipped subroutine reached motion"; fail=1; }
 grep -q "y=7," out.motion-logger && { echo "FAIL: Y7 from the skipped subroutine reached motion"; fail=1; }
-grep -q "z=1," out.motion-logger || { echo "FAIL: the start line (G0 Z1) did not run"; fail=1; }
+grep -A1 "SET_OFFSET x=0, y=0, z=0.5," out.motion-logger | grep -q "z=1.5," \
+    || { echo "FAIL: the skipped G43.1 Z0.5 did not reach motion before the start line (G0 Z1)"; fail=1; }
 exit $fail

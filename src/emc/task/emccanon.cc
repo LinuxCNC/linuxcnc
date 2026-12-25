@@ -1086,6 +1086,43 @@ static void kins_seed(KinematicsUserContext *ctx, const EmcPose *start)
     }
 }
 
+/* Run from a line: the lines stepped over may have changed the tool offset,
+   and what they queued for motion was dropped. Hand motion the offset in
+   force, from where the machine stands, as a G43 there would: a kinematics
+   that applies the offset moves the point, read here from the joints. */
+void CANON_SKIPPED_TOOL_OFFSET(void)
+{
+    EmcPose offset = to_ext_pose(canon.toolOffset.tran.x, canon.toolOffset.tran.y, canon.toolOffset.tran.z,
+                                 canon.toolOffset.a, canon.toolOffset.b, canon.toolOffset.c,
+                                 canon.toolOffset.u, canon.toolOffset.v, canon.toolOffset.w);
+    const EmcPose &held = emcStatus->task.toolOffset;
+    KinematicsUserContext *ctx;
+
+    if (offset.tran.x == held.tran.x && offset.tran.y == held.tran.y && offset.tran.z == held.tran.z
+        && offset.a == held.a && offset.b == held.b && offset.c == held.c
+        && offset.u == held.u && offset.v == held.v && offset.w == held.w) {
+        return;
+    }
+    auto msg = std::make_unique<EMC_TRAJ_SET_OFFSET>();
+    msg->offset = offset;
+    msg->have_point = 0;
+    ctx = kins_here();
+    if (ctx) {
+        double joints[EMCMOT_MAX_JOINTS] = {0};
+        EmcPose point = to_ext_pose(canon.endPoint);
+
+        GET_EXTERNAL_JOINT_POSITIONS(joints, EMCMOT_MAX_JOINTS);
+        if (kinematicsUserForward(ctx, joints, &point) == 0) {
+            msg->have_point = 1;
+            msg->point = point;
+            canonUpdateEndPoint(FROM_EXT_LEN(point.tran.x), FROM_EXT_LEN(point.tran.y), FROM_EXT_LEN(point.tran.z),
+                                FROM_EXT_AX(AXIS_A, point.a), FROM_EXT_AX(AXIS_B, point.b), FROM_EXT_AX(AXIS_C, point.c),
+                                FROM_EXT_AX(AXIS_U, point.u), FROM_EXT_AX(AXIS_V, point.v), FROM_EXT_AX(AXIS_W, point.w));
+        }
+    }
+    interp_list.append(std::move(msg));
+}
+
 // how many points to sample a segment at: enough that a turn of the
 // rotaries, a stretch of travel on a machine whose Jacobian changes with
 // position, or a sweep of arc is seen every few degrees or centimetres
