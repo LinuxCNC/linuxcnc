@@ -13,6 +13,7 @@ SERVO = 0.001
 
 ini = linuxcnc.ini(sys.argv[2] if len(sys.argv) > 2 else "test.ini")
 ACC = float(ini.find("JOINT_0", "MAX_ACCELERATION"))
+JERK = float(ini.find("JOINT_0", "MAX_JERK") or 0)      # S-curve run only
 
 c = linuxcnc.command()
 s = linuxcnc.stat()
@@ -81,6 +82,21 @@ def step(jjog, what):
         error("%s: an incremental jog of 5 moved %.9f" % (what, moved))
     drain()
 
+def ends(joint, by):
+    # an incremental jog that has to end at all, near enough to its target
+    before = hal.get_value("joint.%d.pos-cmd" % joint)
+    c.jog(linuxcnc.JOG_INCREMENT, True, joint, FAST, by)
+    wait_for("joint %d to start" % joint, lambda: hal.get_value("motion.jog-is-active"), timeout=5)
+    wait_for("the jog of joint %d by %g to end" % (joint, by),
+             lambda: not hal.get_value("motion.jog-is-active"), timeout=10)
+    moved = hal.get_value("joint.%d.pos-cmd" % joint) - before
+    print("joint %d: an incremental jog of %g moved %.9f" % (joint, by, moved))
+    if abs(moved - by) > 1e-5:
+        error("joint %d: an incremental jog of %g moved %.9f" % (joint, by, moved))
+    c.jog(linuxcnc.JOG_STOP, True, joint)
+    settled()
+    drain()
+
 h = hal.component("test-ui")
 h.ready()
 
@@ -99,6 +115,9 @@ c.wait_complete(30)
 wait_for("free mode", lambda: s.motion_mode == linuxcnc.TRAJ_MODE_FREE)
 slow_down(True, "joint 0")
 step(True, "joint 0")
+# from 0 at these limits, the S-curve planner never ended this one: it stood
+# 2 um short of the end, still active
+ends(1, 3.16)
 
 # a world jog in teleop mode
 c.teleop_enable(1)
@@ -106,6 +125,16 @@ c.wait_complete(30)
 wait_for("teleop mode", lambda: s.motion_mode == linuxcnc.TRAJ_MODE_TELEOP)
 slow_down(False, "axis X")
 step(False, "axis X")
+# up to the soft limit: it ends there, short of it by less than 1 nm
+limit = float(ini.find("AXIS_Z", "MAX_LIMIT"))
+c.jog(linuxcnc.JOG_CONTINUOUS, False, 2, FAST)
+wait_for("axis Z to start", lambda: hal.get_value("motion.jog-is-active"), timeout=5)
+# the joint follows the axis through the cubic, a few cycles later
+wait_for("axis Z to end on its limit",
+         lambda: not hal.get_value("motion.jog-is-active")
+         and abs(limit - hal.get_value("joint.2.pos-cmd")) <= 1e-6, timeout=10)
+print("axis Z: stopped %.3g from its limit" % (limit - hal.get_value("joint.2.pos-cmd")))
+drain()
 
 # every servo cycle: the speed comes down to SLOW within the acceleration
 # limit, it does not drop at once; and every jog runs one way, so a speed
@@ -131,6 +160,8 @@ for i, what in enumerate(("joint 0", "axis X")):
         error("%s ran at %.3f, over the %.3f asked" % (what, vpeak, FAST))
     if apeak > ACC * 1.001:
         error("%s accelerated at %.2f, over its limit of %.2f" % (what, apeak, ACC))
+    if JERK and jpeak > JERK * 1.01:
+        error("%s had a jerk of %.0f, over its limit of %.0f" % (what, jpeak, JERK))
     # the joint's own planner runs in free mode only
     back = sum(1 for v in samples if v[i] < 0 and (i == 1 or not v[2]))
     if back:

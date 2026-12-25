@@ -660,6 +660,7 @@ static void joint_jog_abort_all(bool immediate)
         joint->wheel_jjog_active = 0;
         if (immediate) {
           joint->free_tp.curr_vel = 0.0;
+          joint->free_tp.curr_acc = 0.0;
         }
     }
 }
