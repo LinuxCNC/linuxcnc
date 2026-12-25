@@ -3,6 +3,9 @@
  * The oracle constructs Rz(yaw) Ry(pitch) Rx(roll) independently of
  * posemath.  At a pole the Euler angles are not unique, so check both
  * the reconstructed rotation and posemath's canonical representation.
+ *
+ * The matrix to quaternion conversion is checked near a half turn, where
+ * the scalar part goes to zero.
  */
 #include <rtapi.h>
 #include <rtapi_app.h>
@@ -146,6 +149,41 @@ static void check_quaternion(const char *name, const matrix input, int pole,
     }
 }
 
+/* a turn short of a half turn by delta about an axis, against the quaternion
+   written down from the same axis and angle */
+static void check_half_turn(const double *axis, double delta)
+{
+    double n = sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    double x = axis[0] / n, y = axis[1] / n, z = axis[2] / n;
+    double c = -cos(delta), s = sin(delta), v = 1 - c;
+    /* columns */
+    PmRotationMatrix m = {{c + x * x * v, y * x * v + z * s, z * x * v - y * s},
+                          {x * y * v - z * s, c + y * y * v, z * y * v + x * s},
+                          {x * z * v + y * s, y * z * v - x * s, c + z * z * v}};
+    double want[4] = {sin(delta / 2), x * cos(delta / 2), y * cos(delta / 2),
+                      z * cos(delta / 2)};
+    PmQuaternion q = {nan(""), nan(""), nan(""), nan("")};
+    int status = pmMatQuatConvert(&m, &q);
+    double got[4] = {q.s, q.x, q.y, q.z};
+    double dot = 0, error = 0;
+    char name[160];
+    int i;
+
+    rtapi_snprintf(name, sizeof(name), "half turn less %g about %g %g %g",
+                   delta, axis[0], axis[1], axis[2]);
+    if (status != PM_OK) {
+        fail(name, "pmMatQuatConvert", "return code", status, PM_OK);
+        return;
+    }
+    /* q and -q are the same rotation */
+    for (i = 0; i < 4; ++i)
+        dot += got[i] * want[i];
+    for (i = 0; i < 4; ++i)
+        error = fmax(error, fabs((dot < 0 ? -got[i] : got[i]) - want[i]));
+    if (!isfinite(dot) || error > TIGHT)
+        fail(name, "pmMatQuatConvert", "error exceeds tolerance:", error, TIGHT);
+}
+
 int rtapi_app_main(void)
 {
     /* Sum/difference angles cover all quadrants and wrap past +/-pi. */
@@ -159,6 +197,14 @@ int rtapi_app_main(void)
         {143, 67, -112}, {-85, 42, 178}, {75, -35, -125},
         {180, 0, -90}
     };
+    /* each part the largest in turn, and ties */
+    static const double axes[][3] = {
+        {1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {-1, 0, 0}, {0, -1, 0}, {0, 0, -1},
+        {3, 1, -2}, {-1, 3, 2}, {2, -1, 3}, {-3, -2, 1}, {1, 1, 0},
+        {0, 1, -1}, {-1, 0, 1}, {1, -1, 1}, {1e-4, 1, 0}
+    };
+    static const double shorts[] = {0, 1e-12, 1e-9, 1e-7, 1e-6, 1e-5, 1e-3,
+                                    0.1, 1, 2, 3};
     unsigned int i, j;
     int use_zyx, pole, side, sign;
     char name[160];
@@ -213,6 +259,11 @@ int rtapi_app_main(void)
             check_matrix(name, input, 0, 0, TIGHT, 0, use_zyx, fuzz);
         }
     }
+    for (i = 0; i < sizeof(axes) / sizeof(axes[0]); ++i)
+        for (j = 0; j < sizeof(shorts) / sizeof(shorts[0]); ++j) {
+            check_half_turn(axes[i], shorts[j]);
+            check_half_turn(axes[i], -shorts[j]);
+        }
     if (failures) {
         rtapi_print_msg(RTAPI_MSG_ERR, "eulercheck: %d check(s) failed\n",
                        failures);
