@@ -7,4 +7,6 @@ in free mode and a world jog in teleop mode, every servo cycle sampled,
 on the trapezoid and on the S-curve planner.  Joint 1 makes one more
 incremental jog, of a length that once left the S-curve planner active
 for ever, and axis Z jogs up to its soft limit, where it must end too.
-The S-curve run also checks the jerk against its limit.
+The S-curve run also checks the jerk against its limit.  Last, a switch
+from teleop to joint mode and to MDI right after a jog is let go: the
+axis brakes within the limit before the switch takes effect.

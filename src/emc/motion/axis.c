@@ -410,6 +410,17 @@ bool axis_jog_is_active(void)
     return 0;
 }
 
+// True while a jog runs and while it brakes after its end, unlike
+// axis_jog_is_active()
+bool axis_teleop_is_moving(void)
+{
+    int n;
+    for (n = 0; n < EMCMOT_MAX_AXIS; n++) {
+        if (axis_array[n].teleop_tp.active) { return 1; }
+    }
+    return 0;
+}
+
 void axis_handle_jogwheels(bool motion_teleop_flag, bool motion_enable_flag, bool homing_is_active)
 {
     int axis_num;
