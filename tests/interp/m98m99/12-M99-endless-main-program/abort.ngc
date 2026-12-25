@@ -1,0 +1,11 @@
+#<_turn> = 0
+M98 P100 L5
+(DEBUG,loop passed)
+M2
+
+O100
+#<_turn> = [#<_turn> + 1]
+O110 if [#<_turn> EQ 2]
+(ABORT,stopped in turn #<_turn>)
+O110 endif
+M99
