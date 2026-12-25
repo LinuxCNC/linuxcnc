@@ -818,14 +818,15 @@ class GlCanonDraw:
         return self.get_projection_matrix(w, h) @ self.get_modelview_matrix()
 
     def rotation_offsets(self):
-        """glcanon_bake.RotationOffsets matching the C gui_respect_offsets state."""
+        """glcanon_bake.RotationOffsets matching the C gui_respect_offsets state,
+        in the inches the renderer works in."""
         g = self.get_geometry().upper()
         respect = '!' in g
         x = y = z = 0.0
         if respect and self.stat is not None:
-            x = self.stat.g5x_offset[0] + self.stat.g92_offset[0]
-            y = self.stat.g5x_offset[1] + self.stat.g92_offset[1]
-            z = self.stat.g5x_offset[2] + self.stat.g92_offset[2]
+            x, y, z = (self.to_internal_linear_unit(self.stat.g5x_offset[i] +
+                                                    self.stat.g92_offset[i])
+                       for i in range(3))
         return glcanon_bake.RotationOffsets(respect_offsets=respect,
                                             coords=self.trajcoordinates.upper(),
                                             x=x, y=y, z=z)
