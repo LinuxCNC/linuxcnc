@@ -1,0 +1,8 @@
+(X then a pure A turn and back)
+G21 G90 G64 P0.001 E0.01 R1
+G0 X0 A0
+G1 X5 F6000
+G1 A20
+G0 A0
+G0 X0
+M2
