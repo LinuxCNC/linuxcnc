@@ -27,4 +27,38 @@ o100 break
 o100 while [#<one_pass> LT 3]
 (debug,post-outer-while)
 
+; a break or continue must not reach into the next loop, issue 1307
+o400 while [1]
+    o400 break
+o400 endwhile
+#<n> = 0
+o410 do
+    #<n> = [#<n> + 1]
+o410 while [#<n> LT 3]
+(debug,do after a break from while: #<n> turns)
+
+#<n> = 0
+o500 do
+    #<n> = [#<n> + 1]
+    o500 continue
+o500 while [#<n> LT 3]
+(debug,do with a continue: #<n> turns)
+#<n> = 0
+o510 repeat [3]
+    #<n> = [#<n> + 1]
+o510 endrepeat
+(debug,repeat after a continue in do: #<n> turns)
+
+#<n> = 0
+o520 do
+    #<n> = [#<n> + 1]
+    o520 continue
+o520 while [#<n> LT 3]
+#<n> = 0
+o530 while [#<n> LT 9]
+    #<n> = [#<n> + 1]
+    o530 break
+o530 endwhile
+(debug,while with a break after a continue in do: #<n> turns)
+
 M2
