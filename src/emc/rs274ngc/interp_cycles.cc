@@ -15,6 +15,7 @@
 #include "rs274ngc_return.hh"
 #include "interp_internal.hh"
 #include "rs274ngc_interp.hh"
+#include "units.h"
 
 static const char* plane_name(CANON_PLANE p);
 
@@ -146,7 +147,9 @@ int Interp::convert_cycle_g83(block_pointer block,
      Thanks to Billy Singleton for pointing it out... */
   CHKS((delta <= 0.0), NCE_NEGATIVE_OR_ZERO_Q_VALUE_USED);
 
-  rapid_delta = block->d_flag?block->d_number_float:_setup.parameter_g83_peck_clearance;
+  // the D word is in program units, the INI setting in machine units
+  rapid_delta = block->d_flag ? block->d_number_float
+                              : USER_TO_PROGRAM_LEN(_setup.parameter_g83_peck_clearance);
 
   for (current_depth = (r - delta);
        current_depth > bottom_z; current_depth = (current_depth - delta)) {
@@ -207,7 +210,9 @@ int Interp::convert_cycle_g73(block_pointer block,
      Thanks to Billy Singleton for pointing it out... */
   CHKS((delta <= 0.0), NCE_NEGATIVE_OR_ZERO_Q_VALUE_USED);
 
-  rapid_delta = block->d_flag?block->d_number_float:_setup.parameter_g73_peck_clearance;
+  // the D word is in program units, the INI setting in machine units
+  rapid_delta = block->d_flag ? block->d_number_float
+                              : USER_TO_PROGRAM_LEN(_setup.parameter_g73_peck_clearance);
 
   for (current_depth = (r - delta);
     current_depth > bottom_z; current_depth = (current_depth - delta)) {
