@@ -26,6 +26,7 @@
 #include <nml_intf/emcglb.h>		// EMC_INIFILE
 
 #include "taskclass.hh"
+#include "timeutil.hh"
 
 using namespace linuxcnc;
 
@@ -134,8 +135,7 @@ Task::Task(EMC_IO_STAT & emcioStatus_in) :
     emcioStatus(emcioStatus_in),
     iocontrol_data(nullptr),
     comp_id(-1),
-    ini_filename(emc_inifile),
-    tool_status(0)
+    ini_filename(emc_inifile)
     {
 
     comp_id = hal_init(IOC0);
@@ -368,6 +368,7 @@ int Task::emcIoAbort(EMC_ABORT /*reason*/)//EMC_TOOL_ABORT_TYPE
     emcioStatus.coolant.flood = 0;
     hal_set_bool(iocontrol_data->coolant_mist, 0);    /* coolant mist output pin */
     hal_set_bool(iocontrol_data->coolant_flood, 0);   /* coolant flood output pin */
+    pending_tool_request = ToolRequest::NONE;
     hal_set_bool(iocontrol_data->tool_change, 0);     /* abort tool change if in progress */
     hal_set_bool(iocontrol_data->tool_prepare, 0);    /* abort tool prepare if in progress */
     // release task wait on pending tool-change/prepare (old NML iocontrol
@@ -468,12 +469,8 @@ int Task::emcToolPrepare(int toolno)
         }
     }
 
-    /* then set the prepare pin to tell external logic to get started */
-    hal_set_bool(iocontrol_data->tool_prepare, 1);
-    // the feedback logic is done inside read_hal_inputs()
-    // we only need to set RCS_EXEC if RCS_DONE is not already set by the above logic
-    if (tool_status != 10) //set above to 10 in case PREP already finished (HAL loopback machine)
-        emcioStatus.status = RCS_STATUS::EXEC;
+    emcioStatus.status = RCS_STATUS::EXEC;
+    raise_tool_request(ToolRequest::PREPARE);
     return 0;
 }
 
@@ -522,15 +519,8 @@ int Task::emcToolLoad()//EMC_TOOL_LOAD_TYPE
     }
 
     if (where != ToolTable::NOT_FOUND) {
-        //notify HW for toolchange
-        hal_set_bool(iocontrol_data->tool_change, 1);
-        // the feedback logic is done inside read_hal_inputs() we only
-        // need to set RCS_EXEC if RCS_DONE is not already set by the
-        // above logic
-        if (tool_status != 11)
-            // set above to 11 in case LOAD already finished (HAL
-            // loopback machine)
-            emcioStatus.status = RCS_STATUS::EXEC;
+        emcioStatus.status = RCS_STATUS::EXEC;
+        raise_tool_request(ToolRequest::CHANGE);
     }
     return 0;
 }
@@ -602,27 +592,43 @@ int Task::emcToolSetNumber(int toolno)//EMC_TOOL_SET_NUMBER
     return 0;
 }
 
-/********************************************************************
-*
-* Description: read_tool_inputs(void)
-*                        Reads the tool-pin values from HAL
-*                        this function gets called once per cycle
-*                        It sets the values for the emcioStatus.aux.*
-*
-* Returns:        returns which of the status has changed
-*                we then need to update through NML (a bit different as read_hal_inputs)
-*
-* Side Effects: updates values
-*
-* Called By: main every CYCLE
-********************************************************************/
-int Task::read_tool_inputs(void)
+// Raise a request only once its own acknowledgement is low.
+void Task::raise_tool_request(ToolRequest request)
 {
+    const bool prepare = request == ToolRequest::PREPARE;
+    const auto ack_pin = prepare ? iocontrol_data->tool_prepared
+                                 : iocontrol_data->tool_changed;
+    if (hal_get_bool(ack_pin)) {
+        if (pending_tool_request != request) {
+            pending_tool_request = request;
+            pending_since = etime();
+            pending_reported = false;
+        } else if (!pending_reported && etime() - pending_since > 2.0) {
+            emcOperatorError("%s", prepare
+                ? gettext("Tool prepare is waiting for iocontrol.0.tool-prepared to go FALSE")
+                : gettext("Tool change is waiting for iocontrol.0.tool-changed to go FALSE"));
+            pending_reported = true;
+        }
+        return;
+    }
+
+    pending_tool_request = ToolRequest::NONE;
+    const auto request_pin = prepare ? iocontrol_data->tool_prepare
+                                     : iocontrol_data->tool_change;
+    hal_set_bool(request_pin, 1);
+}
+
+void Task::read_tool_inputs()
+{
+    if (pending_tool_request != ToolRequest::NONE) {
+        raise_tool_request(pending_tool_request);
+    }
+
     if (hal_get_bool(iocontrol_data->tool_prepare) && hal_get_bool(iocontrol_data->tool_prepared)) {
         set_prepped(prep_tool);
         hal_set_bool(iocontrol_data->tool_prepare, 0);
-        emcioStatus.status = RCS_STATUS::DONE;  // we finally finished to do tool-changing, signal task with RCS_DONE
-        return 10; //prepped finished
+        emcioStatus.status = RCS_STATUS::DONE;
+        return;
     }
 
     if (hal_get_bool(iocontrol_data->tool_change) && hal_get_bool(iocontrol_data->tool_changed)) {
@@ -636,7 +642,7 @@ int Task::read_tool_inputs(void)
             prep_tool = -1;
             hal_set_bool(iocontrol_data->tool_change, 0);
             emcioStatus.status = RCS_STATUS::ERROR;
-            return -1;
+            return;
         }
         if(!random_toolchanger && where == ToolTable::SPINDLE) {
             emcioStatus.tool.toolInSpindle = 0;
@@ -656,14 +662,12 @@ int Task::read_tool_inputs(void)
         hal_set_sint(iocontrol_data->tool_prep_pocket, 0); //likewise in HAL
         prep_tool = -1;
         hal_set_bool(iocontrol_data->tool_change, 0); //also reset the tool change signal
-        emcioStatus.status = RCS_STATUS::DONE;        // we finally finished to do tool-changing, signal task with RCS_DONE
-        return 11; //change finished
+        emcioStatus.status = RCS_STATUS::DONE;
     }
-    return 0;
 }
 
 void Task::run(){ // called periodically from emctaskmain.cc
-    tool_status = read_tool_inputs();
+    read_tool_inputs();
     if (!hal_get_bool(iocontrol_data->emc_enable_in)) //check for estop from HW
         emcioStatus.aux.estop = 1;
     else {

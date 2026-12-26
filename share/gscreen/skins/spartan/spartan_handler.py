@@ -302,7 +302,7 @@ class HandlerClass:
 
     def on_tool_change(self,widget):
         if self.widgets.ignore_toolchange.get_active() == True:
-            self.gscreen.halcomp["tool-changed"] = True
+            self.gscreen.halcomp["tool-changed"] = self.gscreen.halcomp["change-tool"]
         else:
             h = self.gscreen.halcomp
             c = h['change-tool']

@@ -306,11 +306,11 @@ iocontrol's HAL pins are turned on and off in non-realtime context.  If you have
 * 'iocontrol.0.coolant-mist' (bool, out) TRUE when mist coolant is requested.
 * 'iocontrol.0.emc-enable-in' (bool, in) Should be driven FALSE when an external E-Stop condition exists.
 * 'iocontrol.0.tool-change' (bool, out) TRUE when a tool change is requested.
-* 'iocontrol.0.tool-changed' (bool, in) Should be driven TRUE when a tool change is completed.
+* 'iocontrol.0.tool-changed' (bool, in) Should be driven TRUE when a tool change is completed, and FALSE again when 'iocontrol.0.tool-change' goes FALSE. The next tool change waits for that.
 * 'iocontrol.0.tool-number' (sint, out) The current tool number.
 * 'iocontrol.0.tool-prep-number' (sint, out) The number of the next tool, from the RS274NGC T-word.
 * 'iocontrol.0.tool-prepare' (bool, out) TRUE when a tool prepare is requested.
-* 'iocontrol.0.tool-prepared' (bool, in) Should be driven TRUE when a tool prepare is completed.
+* 'iocontrol.0.tool-prepared' (bool, in) Should be driven TRUE when a tool prepare is completed, and FALSE again when 'iocontrol.0.tool-prepare' goes FALSE. The next tool prepare waits for that.
 * 'iocontrol.0.user-enable-out' (bool, out) FALSE when an internal E-Stop condition exists.
 * 'iocontrol.0.user-request-enable' (bool, out) TRUE when the user has requested that E-Stop be cleared.
 
