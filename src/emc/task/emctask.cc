@@ -455,6 +455,29 @@ static EMC_TASK_STATE determineState()
 
 static int waitFlag = 0;
 
+// Apply the length offset that was in effect when LinuxCNC was last stopped,
+// with the length the tool table has now.
+static void restore_tool_offset()
+{
+    if (task_methods->missing_tool) {
+	emcOperatorError(gettext("The last tool, T%d, is not in the tool table: starting with no tool"),
+			 task_methods->missing_tool);
+	task_methods->missing_tool = 0;
+    }
+    int toolno = task_methods->last_offset_tool;
+    task_methods->last_offset_tool = 0;  // at startup only
+    if (toolno == 0) return;
+    if (toolno < 0 || task_methods->tools->locate(toolno) == ToolTable::NOT_FOUND) {
+	emcOperatorError(gettext("The last tool length offset cannot be restored: starting with G49"));
+	return;
+    }
+    std::string code = "G43 H" + std::to_string(toolno);
+    interp.set_in_startup_code(true);
+    int retval = interp.execute(code.c_str());
+    interp.set_in_startup_code(false);
+    if (retval > INTERP_MIN_ERROR) print_interp_error(retval);
+}
+
 int emcTaskPlanInit()
 {
     if(!pinterp) {
@@ -486,6 +509,8 @@ int emcTaskPlanInit()
     if (retval > INTERP_MIN_ERROR) {  // I'd think this should be fatal.
 	print_interp_error(retval);
     } else {
+	// before the startup code, which has the last word
+	restore_tool_offset();
 	if (0 != rs274ngc_startup_code[0]) {
 	    // the startup code runs before the main loop can service a
 	    // drain-and-assert wait, so a kinematics switch there must not

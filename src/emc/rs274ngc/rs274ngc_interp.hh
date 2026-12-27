@@ -65,6 +65,7 @@ public:
  int restore_parameters(const std::string &filename);
 
 // save interpreter variables to file
+ int save_parameters();  // to the file they came from
  int save_parameters(const std::string &filename,
                      const double parameters[]);
 

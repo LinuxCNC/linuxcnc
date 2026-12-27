@@ -347,7 +347,7 @@ example '##2'  means the value of the parameter whose index is the
 * '5381-5390' - Coordinate System 9, G59.3 for X, Y, Z, A, B, C, U, V, W & R.
   Persistent.
 * '5399' - Result of M66 - Check or wait for input. Volatile.
-* '5400' - Tool Number. Volatile.
+* '5400' - Tool Number. Persistent, see <<sec:tool-at-startup,the tool at startup>>.
 * '5401-5409' - The loaded tool's stored offset for X, Y, Z, A, B, C, U, V
   & W. Refreshed from the tool table on tool change (`M6`), at startup, and
   by `G10 L1`/`L10`/`L11`. These are not affected by `G43`/`G43.1`/`G43.2`
@@ -357,6 +357,9 @@ example '##2'  means the value of the parameter whose index is the
 * '5411' - Tool Front Angle. Volatile.
 * '5412' - Tool Back Angle. Volatile.
 * '5413' - Tool Orientation. Volatile.
+* '5414' - Number of the tool whose length offset `G43` applied, 0 with `G49`,
+  -1 with any other offset (`G43.1`, `G43.2`, `G43.4`, `G43.5`).
+  Persistent, read only.
 * '5420-5428' - Current relative position in the active coordinate system
   including all offsets and in the current program units for
   X, Y, Z, A, B, C, U, V & W, volatile.

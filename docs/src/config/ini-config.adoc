@@ -582,7 +582,7 @@ if __name__ == "__main__":
 * `ORIENT_OFFSET = 0` - (((ORIENT OFFSET)))
   A float value added to the R word parameter of an <<mcode:m19,M19 Orient Spindle>> operation.
   Used to define an arbitrary zero position regardless of encoder mount orientation.
-* `RS274NGC_STARTUP_CODE = G17 G20 G40 G49 G64 P0.001 G80 G90 G92.1 G94 G97 G98` - (((RS274NGC STARTUP CODE)))
+* `RS274NGC_STARTUP_CODE = G17 G20 G40 G64 P0.001 G80 G90 G92.1 G94 G97 G98` - (((RS274NGC STARTUP CODE)))
   A string of NC codes that the interpreter is initialized with.
   This is not a substitute for specifying modal G-codes at the top of each NGC file,
   because the modal codes of machines differ, and may be changed by G-code interpreted earlier in the session.
@@ -1548,6 +1548,11 @@ Control screens can limit these settings further.
 * `RANDOM_TOOLCHANGER = 1` - (bool)
   This is for machines that cannot place the tool back into the pocket it came from.
   For example, machines that exchange the tool in the active pocket with the tool in the spindle.
+* `RESTORE_TOOL_ON_STARTUP = 1` - (bool, Default: 1)
+  LinuxCNC starts with the tool that was in the spindle when it was last stopped, and with its length offset if `G43` was in effect.
+  See <<sec:tool-at-startup,the tool at startup>>.
+  With 0 it starts with no tool and with `G49`.
+  A machine with `RANDOM_TOOLCHANGER = 1` keeps the tool in the spindle in the tool table, so there the setting is only about the length offset.
 
 [[sub:ini:sec:mtconnect]]
 === [MTCONNECT] Section(((INI File,Sections,[MTCONNECT] Section)))

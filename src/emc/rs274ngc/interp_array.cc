@@ -224,6 +224,8 @@ const int Interp::required_parameters[] = {
  5384, 5385, 5386, /* A, B, & C */
  5387, 5388, 5389, /* U, V, & W */
  5390,
+ 5400, /* tool in the spindle */
+ 5414, /* tool whose length offset is applied */
  RS274NGC_MAX_PARAMETERS
 };
 
@@ -244,6 +246,7 @@ const int Interp::readonly_parameters[] = {
  5411, // tool frontangle
  5412, // tool backangle
  5413, // tool orientation
+ 5414, // tool whose offset G43 applied, 0 = none, -1 = not a tool's
  5420, 5421, 5422, 5423, 5424, 5425, 5426, 5427, 5428, // current X Y ... W
 };
 const int Interp::n_readonly_parameters = sizeof(readonly_parameters) / sizeof(int);
