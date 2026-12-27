@@ -308,6 +308,18 @@ c.wait_complete()
 verify_tool_number(0)
 
 
+#
+# leave a tool in the spindle with its length offset for restart-ui.py
+#
+
+c.mdi("m61 q10")
+c.wait_complete()
+c.mdi("g43")
+c.wait_complete()
+verify_tool_number(10)
+verify_interp_param(5414, 10)
+
+
 # if we get here it all worked!
 sys.exit(0)
 

@@ -19,6 +19,8 @@
 #include <string.h>		// memcpy() strncpy()
 #include <stdlib.h>		// malloc()
 #include <sys/wait.h>
+#include <fstream>
+#include <string>
 #include <libintl.h>		// gettext()
 
 #include <rcs_status.hh>		// enum class RCS_STATUS
@@ -203,8 +205,40 @@ Task::Task(EMC_IO_STAT & emcioStatus_in) :
     } else {
         emcioStatus.tool.toolInSpindle = 0;
     }
+    restore_tool(inifile);
     tools_changed();
 };
+
+// The tool in the spindle and the tool whose length offset was applied when
+// LinuxCNC was last stopped, #5400 and #5414 in the interpreter's parameter
+// file. The interpreter overwrites them when it starts, so read them before.
+void Task::restore_tool(const IniFile &ini)
+{
+    if (!ini || !ini.findBoolV("RESTORE_TOOL_ON_STARTUP", "EMCIO", true)) return;
+    auto name = ini.findString("PARAMETER_FILE", "RS274NGC");
+    if (!name) return;
+
+    int last_tool = 0;
+    std::ifstream file(*name);
+    std::string line;
+    while (std::getline(file, line)) {
+        int number;
+        double value;
+        if (sscanf(line.c_str(), "%d %lf", &number, &value) != 2) continue;
+        if (number == 5400) last_tool = (int)value;
+        if (number == 5414) last_offset_tool = (int)value;
+    }
+
+    // a random changer has its spindle's tool in the tool table
+    if (random_toolchanger || last_tool <= 0) return;
+    if (tools->locate(last_tool) == ToolTable::NOT_FOUND) {
+        missing_tool = last_tool;  // reported once there is an error channel
+        last_offset_tool = 0;
+        return;
+    }
+    load_tool(last_tool);
+    emcioStatus.tool.toolInSpindle = last_tool;
+}
 
 Task::~Task() {
     if(comp_id >= 0)

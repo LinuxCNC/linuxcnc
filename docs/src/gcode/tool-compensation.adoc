@@ -243,6 +243,26 @@ With this type of tool changer the tool will always be in a different pocket aft
 When a tool is changed LinuxCNC rewrites the pocket number to keep track of where the tools are.
 T can be any number but P must be a number that makes sense for the machine.
 
+[[sec:tool-at-startup]]
+=== The Tool at Startup
+
+(((Tool at Startup)))
+LinuxCNC remembers the tool in the spindle when it is stopped, and starts with it.
+The length offset comes back as it was: if `G43` was in effect it is again, if `G49` was in effect it stays off.
+Both are in place before the machine is turned on and homed.
+
+* The length is read from the tool table at startup, so a length changed in the meantime is used.
+* `G43 H7` comes back as the offset of tool 7, whatever tool is in the spindle.
+* `G43.1`, `G43.2`, `G43.4` and `G43.5` do not come back. LinuxCNC starts with `G49` and says so.
+* If the tool is no longer in the tool table, LinuxCNC starts with no tool and with `G49`, and says so.
+* `[RS274NGC]RS274NGC_STARTUP_CODE` runs afterwards. With `G49` in it, LinuxCNC starts with the tool but without its length offset.
+
+[CAUTION]
+If you change the tool by hand while LinuxCNC is not running, tell LinuxCNC about it with `M61` and `G43` before you use the machine.
+If the program asks for the tool that LinuxCNC believes is in the spindle, `M6` does not ask for a tool change.
+
+To start with no tool and with `G49`, set <<sub:ini:sec:emcio,`[EMCIO]RESTORE_TOOL_ON_STARTUP = 0`>>.
+
 
 == Tool Length Compensation
 

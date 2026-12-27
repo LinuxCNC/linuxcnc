@@ -96,6 +96,11 @@ public:
     // The tool table. Other processes read the copy it exports.
     ToolTable *tools {nullptr};
     void tools_changed();
+    // Tool whose length offset was applied when LinuxCNC was last stopped,
+    // 0 none, -1 one that is not from the tool table
+    int last_offset_tool {0};
+    int missing_tool {0};  // the last tool, if the tool table has lost it
+    void restore_tool(const linuxcnc::IniFile &inifile);
 };
 
 extern Task *task_methods;

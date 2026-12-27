@@ -6635,6 +6635,7 @@ int Interp::convert_tool_length_offset(int g_code,       //!< g_code being execu
                                       setup_pointer settings)   //!< pointer to machine settings
 {
   EmcPose tool_offset;
+  int offset_from = -1;  // for #5414
   double standing[EMCMOT_MAX_JOINTS];
   bool have_standing = false;
   ZERO_EMC_POSE(tool_offset);
@@ -6672,7 +6673,7 @@ int Interp::convert_tool_length_offset(int g_code,       //!< g_code being execu
   }
   settings->tool_vector = (g_code == G_43_5);
   if (g_code == G_49) {
-    // no offset
+    offset_from = 0;
   } else if (g_code == G_43 || g_code == G_43_4 || g_code == G_43_5) {
     CANON_TOOL_TABLE tool;
     if(block->h_flag) {
@@ -6680,6 +6681,7 @@ int Interp::convert_tool_length_offset(int g_code,       //!< g_code being execu
     } else {
         tool = loaded_tool();
     }
+    if (g_code == G_43) { offset_from = std::max(tool.toolno, 0); }
     tool_offset.tran.x = USER_TO_PROGRAM_LEN(tool.offset.tran.x);
     tool_offset.tran.y = USER_TO_PROGRAM_LEN(tool.offset.tran.y);
     tool_offset.tran.z = USER_TO_PROGRAM_LEN(tool.offset.tran.z);
@@ -6815,6 +6817,12 @@ int Interp::convert_tool_length_offset(int g_code,       //!< g_code being execu
   settings->parameters[5087] = PROGRAM_TO_USER_AX(AXIS_U, tool_offset.u);
   settings->parameters[5088] = PROGRAM_TO_USER_AX(AXIS_V, tool_offset.v);
   settings->parameters[5089] = PROGRAM_TO_USER_AX(AXIS_W, tool_offset.w);
+  if (settings->parameters[5414] != offset_from) {
+    settings->parameters[5414] = offset_from;
+    // now, not at the next synch: after a power cut the machine must not
+    // come up with the tool but without its length
+    save_parameters();
+  }
 
   if (g_code == G_49 && settings->kins_by_g43_4) {
     // G49 undoes what G43.4 did: after the cancel it drops the machine

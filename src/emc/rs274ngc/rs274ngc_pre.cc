@@ -1146,6 +1146,7 @@ int Interp::init()
   USE_LENGTH_UNITS(_setup.length_units);
   CHP(restore_parameters(parameter_file()));
   pars = _setup.parameters;
+  pars[5414] = 0;  // no offset is applied yet, see tool_offset below
   _setup.origin_index = (int) (pars[5220] + 0.0001);
   if(_setup.origin_index < 1 || _setup.origin_index > 9) {
       _setup.origin_index = 1;
@@ -1990,6 +1991,11 @@ int Interp::restore_parameters(const std::string &filename) //!< name of paramet
 
 /***********************************************************************/
 
+int Interp::save_parameters()
+{
+  return save_parameters(parameter_file(), _setup.parameters);
+}
+
 /*! Interp::save_parameters
 
 Returned Value:
@@ -2158,9 +2164,9 @@ int Interp::synch()
 	  _setup.spindle_mode[s] = SPINDLE_MODE::CONSTANT_RPM;
 	  _setup.css_maximum[s] = 0.0;
   }
-  save_parameters(parameter_file(), _setup.parameters);
-
   load_tool_state();
+  // after load_tool_state(), which brings #5400 up to date
+  save_parameters(parameter_file(), _setup.parameters);
 
   // read_inputs(&_setup); // input/probe/toolchange
 
