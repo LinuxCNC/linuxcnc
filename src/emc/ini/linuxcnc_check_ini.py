@@ -224,6 +224,7 @@ def check_bools():
                 ("EMCIO", "TOOL_CHANGE_QUILL_UP"),
                 ("EMCIO", "TOOL_CHANGE_AT_G30"),
                 ("EMCIO", "RANDOM_TOOLCHANGER"),
+                ("EMCIO", "RESTORE_TOOL_ON_STARTUP"),
                 ("RS274NGC", "INI_VARS"),
                 ("RS274NGC", "HAL_PIN_VARS"),
                 ("RS274NGC", "RETAIN_G43"),

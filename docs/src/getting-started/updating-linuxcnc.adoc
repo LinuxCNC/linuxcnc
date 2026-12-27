@@ -368,6 +368,15 @@ screw lead that relied on the old defaults can set them back:
 * *platform-n*: struts 0 and 5 (-1, 0, 0), struts 1 and 2
   (0.866025, 0.5, 0), struts 3 and 4 (0.866025, -0.5, 0)
 
+LinuxCNC now starts with the tool that was in the spindle when it was
+last stopped, and with its length offset if G43 was in effect, see
+<<sec:tool-at-startup,the tool at startup>>. To start with no tool, as
+before, set `[EMCIO]RESTORE_TOOL_ON_STARTUP = 0`.
+
+A `G49` in `[RS274NGC]RS274NGC_STARTUP_CODE` cancels the restored length
+offset. If yours has one, for example copied from the INI documentation,
+remove it to start with the offset.
+
 == Preview renderer now requires OpenGL 3.3 core
 
 The G-code preview shared by AXIS, the GTK screens (Gremlin / gmoccapy /
