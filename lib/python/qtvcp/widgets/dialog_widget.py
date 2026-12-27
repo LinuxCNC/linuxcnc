@@ -521,13 +521,14 @@ class ToolDialog(LcncDialog, GeometryMixin):
     def _processChange(self,answer):
         #print('proces change: {}'.format(answer))
         if answer == -1:
-            self.changed.set(True)
+            self.changed.set(self.hal_pin.get())
             ACTION.ABORT()
             STATUS.emit('update-machine-log', 'tool change paused for jogging; launched run-from-line', 'TIME')
             STATUS.emit('dialog-request', {'NAME': 'RUNFROMLINE',
                         'LINE':self._curLine+2, 'NONBLOCKING':True})
         elif answer == True:
-            self.changed.set(True)
+            # no ack once the request is gone, or the next change waits for it to drop
+            self.changed.set(self.hal_pin.get())
         elif answer == False:
             ACTION.ABORT()
             STATUS.emit('update-machine-log', 'tool change Aborted', 'TIME,WARNING')

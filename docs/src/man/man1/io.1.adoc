@@ -37,7 +37,7 @@ unless an absolute path is specified.
 *iocontrol.0.tool-change* (bool, out)::
   TRUE when a tool change is requested.
 *iocontrol.0.tool-changed* (bool, in)::
-  Should be driven TRUE when a tool change is completed.
+  Should be driven TRUE when a tool change is completed, and FALSE again when *iocontrol.0.tool-change* goes FALSE. The next tool change waits for that.
 *iocontrol.0.tool-number* (sint, out)::
   Current tool number.
 *iocontrol.0.tool-prep-number* (sint, out)::
@@ -48,7 +48,7 @@ unless an absolute path is specified.
 *iocontrol.0.tool-prepare* (bool, out)::
   TRUE when a T__n__ tool prepare is requested.
 *iocontrol.0.tool-prepared* (bool, in)::
-  Should be driven TRUE when a tool prepare is completed.
+  Should be driven TRUE when a tool prepare is completed, and FALSE again when *iocontrol.0.tool-prepare* goes FALSE. The next tool prepare waits for that.
 *iocontrol.0.tool-from-pocket* (sint, out)::
   The pocket number of the currently loaded tool.
 *iocontrol.0.user-enable-out* (bool, out)::

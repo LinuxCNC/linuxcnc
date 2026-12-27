@@ -254,6 +254,18 @@ between an integer source and the float pin, or a
 link:../man/man9/conv_real_sint.9.html[conv_real_sint] component
 between a float output and an integer input.
 
+Each tool request now waits for its acknowledgement to be low before
+the request goes high. A changer must release *iocontrol.0.tool-prepared*
+when *tool-prepare* drops and *iocontrol.0.tool-changed* when *tool-change*
+drops. An input held high until the next request will block that request,
+and LinuxCNC reports which input after two seconds.
+For unused handshakes, connect the output to the matching input in HAL.
+
+*carousel.N.ready* now goes low when the component sees *enable* low
+after a completed move. Update any logic that relies on *ready* staying
+high while the carousel is disabled. Check *current-position* and the
+machine's locking feedback separately if needed.
+
 Python remaps: on a nonrandom toolchanger, *self.current_pocket* and
 *self.selected_pocket* used to give a tool's position in the tool
 table. They now give its pocket number (the P word of the tool table),

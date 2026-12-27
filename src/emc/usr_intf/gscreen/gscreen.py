@@ -3851,7 +3851,8 @@ class Gscreen:
     # We know this by the pinname being called 'TOOLCHANGE'
     def dialog_return(self,widget,result,dialogtype,pinname):
         if pinname == "TOOLCHANGE":
-            self.halcomp["tool-changed"] = True
+            # no ack once the request is gone, or the next change waits for it to drop
+            self.halcomp["tool-changed"] = self.halcomp["change-tool"]
             widget.destroy()
             try:
                 self.widgets.statusbar1.remove(self.statusbar_id,self.data.tool_message)

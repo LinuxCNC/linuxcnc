@@ -163,11 +163,13 @@ used for tool changer management (and other io functions for enabling
 LinuxCNC and the control of coolant hardware).  The HAL pins used for
 tool management are prefixed with *iocontrol.0.*.
 
-A G-code *T* command asserts the HAL output pin `iocontrol.0.tool-prepare`.
-The HAL input pin, `iocontrol.0.tool-prepared`, must be set by external HAL logic to complete tool preparation leading to a subsequent reset of the tool-prepare pin.
+A *T* command uses the `iocontrol.0.tool-prepare` output and the `iocontrol.0.tool-prepared` input pin.
+An *M6* command uses the `iocontrol.0.tool-change` output and the `iocontrol.0.tool-changed` input pin.
 
-A G-code *M6* command asserts the HAL output pin `iocontrol.0.tool-change`.
-The related HAL input pin, `iocontrol.0.tool-prepared`, must be set by external HAL logic to indicate completion of the tool change leading to a subsequent reset of the tool-change pin.
+For either pair, LinuxCNC waits for the input to be low before raising the output.
+When the operation finishes, the changer raises the input and holds it high until LinuxCNC lowers the output.
+The changer must then lower the input before the next handshake on that pair can start.
+If a handshake is unused, the output can be connected directly to its own input in HAL.
 
 The type of toolchanger is specified by `[EMCIO]RANDOM_TOOLCHANGER=`__type__:
 0 (the default) for a non-random toolchanger, 1 for a random toolchanger.

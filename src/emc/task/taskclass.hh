@@ -78,7 +78,6 @@ public:
     void reload_tool_number(int toolno);
     void load_tool(int toolno);
     void run();
-    int read_tool_inputs(void);
     void hal_init_pins(void);
 
     EMC_IO_STAT &emcioStatus;
@@ -89,13 +88,20 @@ public:
     const char *tooltable_filename {};
     char db_program[LINELEN] {};
     tooldb_t db_mode {tooldb_t::DB_NOTUSED};
-    int tool_status;
     int prep_tool {-1};     // tool number being prepared, -1 none
     int prepped_tool {-1};  // tool number prepared, -1 none
     void set_prepped(int toolno);
     // The tool table. Other processes read the copy it exports.
     ToolTable *tools {nullptr};
     void tools_changed();
+
+private:
+    enum class ToolRequest { NONE, PREPARE, CHANGE };
+    ToolRequest pending_tool_request {ToolRequest::NONE};
+    double pending_since {0};
+    bool pending_reported {false};
+    void raise_tool_request(ToolRequest request);
+    void read_tool_inputs();
 };
 
 extern Task *task_methods;
