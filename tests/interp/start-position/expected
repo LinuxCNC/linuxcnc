@@ -1,0 +1,61 @@
+== '-i' 'mm.ini' '-v' 'plain.var'
+MESSAGE("start -11.000000 -22.000000 -33.000000 0.000000")
+STRAIGHT_TRAVERSE(-11.0000, 0.0000, -33.0000, 0.0000, 0.0000, 0.0000)
+STRAIGHT_TRAVERSE(-10.0000, 0.0000, -32.0000, 0.0000, 0.0000, 0.0000)
+exit 0
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' 'X111 Y222 Z33 A5'
+MESSAGE("start 100.000000 200.000000 0.000000 5.000000")
+STRAIGHT_TRAVERSE(100.0000, 0.0000, 0.0000, 5.0000, 0.0000, 0.0000)
+STRAIGHT_TRAVERSE(101.0000, 0.0000, 1.0000, 5.0000, 0.0000, 0.0000)
+exit 0
+== '-i' 'mm.ini' '-v' 'rotated.var' '-P' 'X111 Y222 Z33'
+MESSAGE("start 201.000000 -103.000000 0.000000 0.000000")
+STRAIGHT_TRAVERSE(201.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000)
+STRAIGHT_TRAVERSE(202.0000, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000)
+exit 0
+== '-v' 'plain.var' '-P' 'x12 y+23 z34'
+MESSAGE("start 25.400000 25.400000 25.400000 0.000000")
+STRAIGHT_TRAVERSE(25.4000, 0.0000, 25.4000, 0.0000, 0.0000, 0.0000)
+STRAIGHT_TRAVERSE(26.4000, 0.0000, 26.4000, 0.0000, 0.0000, 0.0000)
+exit 0
+== '-i' 'inch.ini' '-v' 'plain.var' '-P' 'X12Y23Z34A2'
+MESSAGE("start 25.400000 25.400000 25.400000 50.800000")
+STRAIGHT_TRAVERSE(25.4000, 0.0000, 25.4000, 50.8000, 0.0000, 0.0000)
+STRAIGHT_TRAVERSE(26.4000, 0.0000, 26.4000, 50.8000, 0.0000, 0.0000)
+exit 0
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' ''
+start position: no axis given
+exit 1
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' '10'
+start position: no such axis at '10'
+exit 1
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' 'X'
+start position: bad number at 'X'
+exit 1
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' 'X1 X2'
+start position: X given twice
+exit 1
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' 'X1 U2'
+start position: no such axis at 'U2'
+exit 1
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' 'Xnan'
+start position: bad number at 'Xnan'
+exit 1
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' 'X--1'
+start position: bad number at 'X--1'
+exit 1
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' 'X+-1'
+start position: bad number at 'X+-1'
+exit 1
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' 'X1,Y2'
+start position: no such axis at ',Y2'
+exit 1
+== '-i' 'mm.ini' '-v' 'plain.var' '-P' 'X1e2'
+start position: no such axis at 'e2'
+exit 1
+== '-i' 'inch.ini' '-v' 'plain.var' '-P' 'B1'
+start position: no such axis at 'B1'
+exit 1
+start position: no such axis at '-i'
+could not open input file Y20
+program kept

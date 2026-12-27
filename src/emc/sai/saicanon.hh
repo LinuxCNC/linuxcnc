@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <map>
 #include <string>
+#include <axis_kinds.hh>
 #include <rs274ngc/interp_fwd.hh>
 #include <nml_intf/canon.hh>
 
@@ -28,6 +29,7 @@ struct StandaloneInterpInternals
   int _flood;
   double _external_length_units;
   int _axis_mask;
+  AxisKinds _axis_kinds;
   double _length_unit_factor;
   CANON_UNITS _length_unit_type;
   int _line_number;
@@ -51,6 +53,11 @@ struct StandaloneInterpInternals
   double _g92_a;
   double _g92_b;
   double _g92_c;
+  double _xy_rotation;
+  double _g68_x;
+  double _g68_y;
+  double _g68_z;
+  double _g68_rotation[9]; /* identity without a tilted work plane */
   double _program_position_a;
   double _program_position_b;
   double _program_position_c;

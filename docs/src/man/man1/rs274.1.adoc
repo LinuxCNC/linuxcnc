@@ -6,19 +6,21 @@ rs274 - standalone G-code interpreter
 
 == SYNOPSIS
 
-*rs274* [*-p* interp.so] [*-t* tool.tbl] [*-v* var-file.var] [*-n* 0|1|2] [*-b*] [*-s*] [*-g*] [ __input_file__ [__output_file__] ]
+*rs274* [*-p* interp.so] [*-t* tool.tbl] [*-v* var-file.var] [*-n* 0|1|2] [*-b*] [*-s*] [*-g*] [*-P* position] [ __input_file__ [__output_file__] ]
 
 == DESCRIPTION
 
 *rs274* Standalone G-code interpreter interface
 
-Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2] [-b] [-s] [-g] [input file [output file]]
+Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2] [-b] [-s] [-g] [-P position] [input file [output file]]
 
 == OPTIONS
 
 -p:: Specify the pluggable interpreter to use
 -t:: Specify the .tbl (tool table) file to use
--v:: Specify the .var (parameter) file to use
+-v:: Read and write the .var (parameter) file. Use a copy made after
+  LinuxCNC has saved the current offsets. The file can be out of date
+  after MDI commands.
 -n:: Specify the continue mode: +
   0: continue +
   1: enter MDI mode +
@@ -26,9 +28,18 @@ Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2] [-b] [-s]
 -b:: Toggle the 'block delete' flag (default: OFF)
 -s:: Toggle the 'print stack' flag (default: OFF)
 -g:: Toggle the 'go (batch mode)' flag (default: OFF)
--i:: specify the .ini file (default: no ini file)
+-i:: Specify the INI file. *[TRAJ]LINEAR_UNITS* sets the initial program
+  units. Without this setting the program starts in millimeters.
 -T:: call task_init()
 -l:: specify the log_level (default: -1)
+-P:: Specify where the machine is when the program starts, as axis words
+  such as *-P "X10 Y-2.5"*, in machine coordinates and machine units
+  (inches if *[TRAJ]LINEAR_UNITS* is absent, degrees for angular axes).
+  An axis that is not named is at machine zero. U, V and W are not supported.
+  The parameter file does not restore an active tool length offset or
+  a *G68.2* tilted work plane. Reapply them before the first move.
+  Define the plane in its original units, then select the units the
+  program expects.
 
 == EXAMPLE
 

@@ -10,11 +10,11 @@ The rs274 stand alone interpreter is available for use via the command line.
 
 ----
 Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2]
-          [-b] [-s] [-g] [input file [output file]]
+          [-b] [-s] [-g] [-P position] [input file [output file]]
 
     -p: Specify the pluggable interpreter to use
     -t: Specify the .tbl (tool table) file to use
-    -v: Specify the .var (parameter) file to use
+    -v: Read and write the .var (parameter) file. Use a copy.
     -n: Specify the continue mode:
            0: continue
            1: enter MDI mode
@@ -25,7 +25,43 @@ Usage: rs274 [-p interp.so] [-t tool.tbl] [-v var-file.var] [-n 0|1|2]
     -i: specify the .ini file (default: no ini file)
     -T: call task_init()
     -l: specify the log_level (default: -1)
+    -P: Specify where the machine is when the program starts, in
+        machine coordinates and units: -P "X10 Y-2.5" (default: 0)
 ----
+
+== Start position
+
+The interpreter starts with every axis at machine zero. A program that does
+not position all the axes itself, or that begins with an incremental move,
+depends on where the machine is, and `-P` tells the interpreter that.
+
+Give `-P` a list of axis words in machine coordinates. Quote the list if it
+contains spaces. An axis that is not named is at machine zero. U, V and W
+are not supported.
+
+With `-i`, `[TRAJ]LINEAR_UNITS` sets the units for both linear positions
+in `-P` and program moves before the first `G20` or `G21`. Without that
+setting, `-P` takes inches and the program starts in millimeters.
+Angular positions are always in degrees.
+
+WARNING: `rs274` writes parameters back to the file given with `-v`.
+Use a copy so that commands such as `G10 L2` cannot change the machine's
+saved offsets. LinuxCNC does not save the file after every MDI command.
+Make the copy after LinuxCNC has saved the current offsets.
+
+----
+cp machine.var preview.var &&
+rs274 -g -i machine.ini -v preview.var -P "X250 Y100 Z-5" test.ngc
+----
+
+No tool is loaded and no tool length offset is active at the start. If the
+machine has an offset, give the tool table with `-t` and put a `G43 H` with
+the tool number in front of the program, after the `%` if it starts with one.
+
+The parameter file does not store an active `G68.2` tilted work plane.
+If one is active on the machine, select the units used to define it
+(`G20` for inches or `G21` for millimeters) and repeat the `G68.2`
+definition. Then select the units the program expects before its first move.
 
 == Example
 
