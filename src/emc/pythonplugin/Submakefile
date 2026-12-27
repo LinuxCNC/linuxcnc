@@ -13,8 +13,13 @@ $(call TOOBJSDEPS, $(LIBPPSRCS)) : EXTRAFLAGS=-fPIC $(BOOST_DEBUG_FLAGS)
 
 TARGETS += ../lib/libpyplugin.so.0 
 
+ifneq ($(filter darwin% macos%,$(HOST_OS)),)
+# Let the process loading libpyplugin provide Python.
+PYPLUGIN_LDFLAGS := -Wl,-undefined,dynamic_lookup
+endif
+
 ../lib/libpyplugin.so.0: $(patsubst %.cc,objects/%.o,$(LIBPPSRCS)) ../lib/liblinuxcncini.so.1
 	$(ECHO) Linking $(notdir $@)
 	@mkdir -p ../lib
 	@rm -f $@
-	$(CXX) -g $(LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ -lstdc++ $(BOOST_PYTHON_LIB)
+	$(CXX) -g $(LDFLAGS) $(PYPLUGIN_LDFLAGS) $(SHLIB_ID_LDFLAGS) -shared -o $@ $^ -lstdc++ $(BOOST_PYTHON_LIB)
