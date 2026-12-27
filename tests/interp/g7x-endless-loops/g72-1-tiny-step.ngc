@@ -1,0 +1,13 @@
+(G72.1 with a 0.0003 step in the profile.  The offset profile got a)
+(near-parallel line intersection at Z-1.3e10 and the pockets stepped)
+(down towards it forever.)
+G18 G21 G90 G8 F100
+o100 sub
+G1 X3.1669 Z1.8804
+G1 X2.5825 Z1.8804
+G1 X2.5825 Z1.8801
+G1 X0.0000 Z1.8801
+o100 endsub
+G0 X3.1669 Z7.8865
+G72.1 Q100 X3.1669 Z7.8865 D1.5030 I2.2271 R0.6925
+M2

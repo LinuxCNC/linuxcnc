@@ -62,6 +62,12 @@ public:
     virtual void intersect_end(round_segment *p)=0;
     virtual void intersect_end(straight_segment *p)=0;
     virtual std::unique_ptr<segment> dup()=0;
+    /* Split off the part after the highest or lowest point, if that is
+       inside the segment, so both parts only climb or dive.
+    */
+    virtual std::unique_ptr<segment> split() { return nullptr; }
+    /* Direction of travel at the start */
+    virtual std::complex<double> start_direction() { return end-start; }
     virtual double radius()=0;
     virtual bool monotonic() { return real(end-start)<=1e-3; }
     virtual void do_finish(segment * /*prev*/, segment * /*next*/) {}
@@ -234,6 +240,26 @@ public:
     void intersect_end(round_segment *p) override;
     void intersect_end(straight_segment *p) override;
     std::complex<double> cp() { return center; }
+    std::complex<double> start_direction() override {
+	return ccw? I*(start-center):-I*(start-center);
+    }
+    std::unique_ptr<segment> split() override {
+	double r=std::abs(start-center);
+	/* An arc whose end is not on its circle (as an offset or an
+	   intersection can leave it) has no defined extent: on_segment()
+	   then accepts both split points over and over, and the split loop
+	   in add_translation() never ends.  Do not split it. */
+	if(std::abs(std::abs(end-center)-r)>1e-3*std::max(1.0,r))
+	    return nullptr;
+	for(auto p: {center+I*r, center-I*r}) {
+	    if(std::abs(p-start)>1e-3 && std::abs(p-end)>1e-3 && on_segment(p)) {
+		auto rest=std::make_unique<round_segment>(ccw,p,center,end);
+		end=p;
+		return std::unique_ptr<segment>(std::move(rest));
+	    }
+	}
+	return nullptr;
+    }
     std::unique_ptr<segment> dup() override {
 	return std::make_unique<round_segment>(*this);
     }
@@ -432,11 +458,28 @@ void straight_segment::intersect_end(straight_segment *p)
     auto rot=conj(start-end)/std::abs(start-end);
     auto ps=(p->start-end)*rot;
     auto pe=(p->end-end)*rot;
-    if(imag(ps-pe)==0) {
-	throw(std::string("Cannot intersect parallel lines"));
+    /* Nearly parallel lines meet far away, which would stretch the profile
+       to absurd lengths (the profile is normalised to a size below 64).
+       Treat them as parallel: join ends that are close in the middle.
+       Check the point itself too: add_distance() offsets in small steps,
+       and each step can move such a point on by less than the limit.
+       Exactly parallel lines are handled the same way: whether lines that
+       should be parallel come out exactly parallel depends on rounding,
+       which differs between platforms (e.g. x87 on i386).
+    */
+    std::complex<double> is;
+    bool parallel=imag(ps-pe)==0;
+    if(!parallel) {
+	auto f=imag(ps)/imag(ps-pe);
+	is=(ps+f*(pe-ps))/rot+end;
+	parallel=std::abs(is-start)>1e3 || std::abs(is-p->end)>1e3
+	    || std::abs(is)>1e3;
     }
-    auto f=imag(ps)/imag(ps-pe);
-    auto is=(ps+f*(pe-ps))/rot+end;
+    if(parallel) {
+	if(std::abs(start-p->end)>1e-2)
+	    throw(std::string("Cannot intersect parallel lines"));
+	is=(start+p->end)/2.0;
+    }
     start=p->end=is;
 }
 
@@ -623,10 +666,12 @@ class g7x:public  std::list<std::unique_ptr<segment>> {
     double unit{1};
     std::unique_ptr<motion_base> unscaled;
     std::deque<std::complex<double>> pocket_starts;
+    double bottom{0};	// lowest point of the profile, see pocket()
 private:
     void pocket(int cycle, std::complex<double> location, iterator p,
 	motion_base *out);
     void add_distance(double distance);
+    void add_translation(double d, double e);
 
     /* Rotate profile by 90 degrees */
     void rotate() {
@@ -687,6 +732,8 @@ private:
     }
 
     void monotonic() {
+	if(empty())
+	    throw(std::string("Empty profile"));
 	if(real(front()->ep()-front()->sp())>0) {
 	    front()->sp().real(real(front()->ep()));
 	}
@@ -778,27 +825,34 @@ public:
 	d	Final distance to profile
 	i	Increment of cutting (depth of cut)
 	r	Distance to retract
+	has_e	E was given (or U or W).
+	e	If has_e, the distance to leave in the cutting direction.
+		D is then the distance to leave perpendicular to the
+		cutting direction, so the profile is moved by E and D
+		instead of offset by D. A negative E moves the climbing
+		parts into the material. Ignored when has_e is false.
+		A flag is used instead of a NaN sentinel, so the code
+		still works when built with -ffast-math.
     */
     void do_g71(motion_base *out, int cycle, double x, double z,
-	double u, double w,
-	double d, double i, double r, bool do_rotate=false
+	double d, double i, double r, bool has_e=false, double e=0,
+	bool do_rotate=false
     ) {
 	front()->sp()=std::complex<double>(z,x);
 	normalise();
-	u*=unit;
-	w*=unit;
 	d*=unit;
 	i*=unit;
 	r*=unit;
+	e*=unit;
 	if(do_rotate)
 	    rotate();
 	swap();
 	do_finish();
 	monotonic();
-	add_distance(d);
-	std::complex<double> displacement(w,u);
-	for(auto &p : *this)
-	    p->move(displacement);
+	if(!has_e)
+	    add_distance(d);
+	else
+	    add_translation(d,e);
 	auto swapped_out=motion(out);
 
 	delta=std::max(i,2*tolerance);
@@ -813,15 +867,20 @@ public:
 		back()->ep(),ep
 	    ));
 	}
+	bottom=imag(front()->sp());
+	for(auto &s : *this) {
+	    bottom=std::min({bottom,imag(s->sp()),imag(s->ep())});
+	    if(auto r=dynamic_cast<round_segment*>(s.get()))
+		bottom=std::min(bottom,imag(r->cp())-std::abs(r->sp()-r->cp()));
+	}
 	pocket_starts.push_back(front()->sp());
 	pocket(cycle,front()->sp(), begin(), swapped_out.get());
     }
 
     void do_g72(motion_base *out, int cycle, double x, double z,
-	double u, double w,
-	double d, double i, double r
+	double d, double i, double r, bool has_e=false, double e=0
     ) {
-	do_g71(out, cycle, x, z, u, w, d, i, r, true);
+	do_g71(out, cycle, x, z, d, i, r, has_e, e, true);
     }
 };
 
@@ -846,6 +905,13 @@ void g7x::pocket(int cycle, std::complex<double> location, iterator p,
     while(p!=end()) {
 	while(x-tolerance>imag(location))
 	    x=top-(++steps)*delta;
+	/* A pass level is never more than one step below the point it was
+	   taken from, which lies on the profile.  One that is lower than
+	   that below the profile's lowest point means the passes no longer
+	   follow the profile, and would go on without end.
+	*/
+	if(x<bottom-delta-tolerance)
+	    throw(std::string("Passes below the profile, the profile or I is wrong"));
 	if((*p)->dive(location,x,out,p==begin())) {
 	    if(cycle==1) {
 		/* After the initial roughing pass, move along the final
@@ -891,7 +957,8 @@ void g7x::pocket(int cycle, std::complex<double> location, iterator p,
 	    continue;
 	}
 
-	for(auto ip=p; ip!=end(); ++ip) {
+	bool done=false;
+	for(auto ip=p; ip!=end() && !done; ++ip) {
 	    segment::intersections_t is;
 	    (*ip)->intersection_z(location.imag(),is);
 	    if(is.empty())
@@ -909,10 +976,12 @@ void g7x::pocket(int cycle, std::complex<double> location, iterator p,
 		else if(std::abs(location-(*ip)->sp())<tolerance) {
 		    // Another curve, at the entry point, move to that curve
 		    p=ip;
+		    done=true;
 		    break;
 		} else {
 		    // Just a zero length segment, consider it done
 		    x=top-(++steps)*delta;
+		    done=true;
 		    break;
 		}
 	    }
@@ -931,9 +1000,154 @@ void g7x::pocket(int cycle, std::complex<double> location, iterator p,
 	    else
 		out->straight_move(location);
 	    x=top-(++steps)*delta;
+	    done=true;
 	    break;
 	}
+	if(!done) {
+	    /* Nothing to cut at this level: the profile only touches it at
+	       the starting point, or lies behind it, as when E or D are
+	       larger than the material.  Go on with the next level, else
+	       this loop would repeat the same move forever.
+	    */
+	    x=top-(++steps)*delta;
+	}
     }
+}
+
+/*
+    Offset the profile like add_distance, but move the climbing parts by E
+    in the cutting direction and by D perpendicular to it instead. There
+    this leaves a distance of D*cos(a)+E*sin(a) to the profile, a being the
+    angle between the profile and the cutting direction. So D remains on
+    surfaces parallel to the cut and E on climbing walls perpendicular to
+    it. The diving parts are offset by D.
+
+    The cut moves in the negative real direction, material is below.
+    Horizontal parts are handled like the part before them. Over a top,
+    a horizontal line and an arc around the corner are inserted; in a
+    valley, the parts are cut at their intersection.
+*/
+void g7x::add_translation(double d, double e) {
+    if(size()<2)
+	throw(std::string("Empty profile"));
+    auto of(std::move(front()));
+    pop_front();
+    /* Keep the top of a closing wall at the end where it was */
+    auto end_point=back()->ep();
+    bool closing=std::abs(real(back()->ep()-back()->sp()))<tolerance
+	&& imag(back()->ep()-back()->sp())>tolerance;
+
+    for(auto p=begin(); p!=end(); p++) {
+	auto rest=(*p)->split();
+	if(rest) {
+	    auto n=p; ++n;
+	    emplace(n,std::move(rest));
+	}
+    }
+
+    auto direction=[](segment *s) {
+	double dx=imag(s->ep()-s->sp());
+	return dx>tolerance? 1:dx<-tolerance? -1:0;
+    };
+    int last=0;
+    for(auto p=begin(); p!=end() && !last; p++)
+	last=direction(p->get());
+    if(!last)
+	last=1;
+    std::vector<std::pair<segment*,std::complex<double>>> corners;
+    for(auto p=begin(); p!=end(); p++) {
+	corners.emplace_back(p->get(),(*p)->ep());
+	int dir=direction(p->get());
+	if(dir)
+	    last=dir;
+	if(last>0) {
+	    (*p)->move(std::complex<double>(e,d));
+	} else {
+	    // Offset by D, away from the material
+	    auto t=(*p)->start_direction();
+	    auto n=-I*t/abs(t);
+	    auto test=(*p)->dup();
+	    test->offset(std::abs(d));
+	    if(real(conj(n)*(test->sp()-(*p)->sp()))>=0)
+		(*p)->offset(d);
+	    else
+		(*p)->offset(-d);
+	}
+    }
+    auto corner=[&corners](segment *s, std::complex<double> &c) {
+	for(auto &v: corners)
+	    if(v.first==s) {
+		c=v.second;
+		return true;
+	    }
+	return false;
+    };
+
+    for(auto p=begin(); p!=end(); ) {
+	auto n=p; ++n;
+	if(n==end())
+	    break;
+	double gap=real((*n)->sp()-(*p)->ep());
+	if(abs((*n)->sp()-(*p)->ep())<tolerance) {
+	    p++;
+	} else if(gap<0) {
+	    /* Over a top or a convex corner: a horizontal line from the
+	       moved climbing part to D above the corner, then an arc
+	       around the corner to the offset diving part.
+	    */
+	    auto a=(*p)->ep();
+	    auto b=(*n)->sp();
+	    std::complex<double> c;
+	    if(!corner(p->get(),c) || std::abs(imag(a-b))<tolerance) {
+		emplace(n,std::make_unique<straight_segment>(a,b));
+	    } else {
+		auto top=c+I*d;
+		if(abs(a-top)>tolerance && abs(a-c)>d+tolerance)
+		    emplace(n,std::make_unique<straight_segment>(a,top));
+		else
+		    top=a;
+		if(abs(top-b)>tolerance)
+		    emplace(n,std::make_unique<round_segment>(1,top,c,b));
+	    }
+	    p=n;
+	} else {
+	    // In a valley, cut both at their intersection
+	    (*p)->intersect(n->get());
+	    if(real((*p)->ep()-(*p)->sp())>tolerance) {
+		// Nothing left of p, try again with the one before
+		if(p==begin())
+		    throw(std::string("E too large for the profile"));
+		auto pp=p; --pp;
+		erase(p);
+		p=pp;
+	    } else if(real((*n)->ep()-(*n)->sp())>tolerance) {
+		erase(n);
+	    } else
+		p=n;
+	}
+    }
+
+    for(auto p=begin(); p!=end(); p++) {
+	if((*p)->radius()<1e-3 && size()>1) {
+	    auto n=p; ++n;
+	    if(n!=end())
+		(*n)->sp()=(*p)->sp();
+	    erase(p--);
+	}
+    }
+
+    if(closing && std::abs(real(back()->ep()-back()->sp()))<tolerance) {
+	if(imag(back()->sp())>=imag(end_point)-tolerance && size()>1) {
+	    /* The moved profile already ends clear of the material, the
+	       closing wall would only lead back into it.
+	    */
+	    pop_back();
+	} else if(imag(back()->ep())>imag(end_point))
+	    back()->ep().imag(imag(end_point));
+    }
+
+    of->ep()=front()->sp();
+    push_front(std::move(of));
 }
 
 void g7x::add_distance(double distance) {
@@ -942,8 +1156,26 @@ void g7x::add_distance(double distance) {
     auto angle=v1/v2;
     if(imag(angle)<0)
 	distance=-distance;
+    if(size()<2)
+	throw(std::string("Empty profile"));
     auto of(std::move(front()));
     pop_front();
+    /* Every point of the profile offset by D lies within D of the profile,
+       so inside its bounding box grown by D.  Remember the box to check
+       that afterwards.
+    */
+    double lo_r=1e300, hi_r=-1e300, lo_i=1e300, hi_i=-1e300;
+    auto grow=[&](std::complex<double> c, double r) {
+	lo_r=std::min(lo_r,real(c)-r); hi_r=std::max(hi_r,real(c)+r);
+	lo_i=std::min(lo_i,imag(c)-r); hi_i=std::max(hi_i,imag(c)+r);
+    };
+    for(auto &p : *this) {
+	grow(p->sp(),0);
+	grow(p->ep(),0);
+	// An arc can bulge past its ends: take in its whole circle
+	if(auto r=dynamic_cast<round_segment*>(p.get()))
+	    grow(r->cp(),std::abs(r->sp()-r->cp()));
+    }
     /* Offset in steps of at most half the shortest segment.  Track what is
        left, not what has been added, so the last step lands exactly instead
        of leaving a residue worth another pass.  A step that no longer
@@ -969,6 +1201,8 @@ void g7x::add_distance(double distance) {
 	    else
 		++p;
 	}
+	if(empty())
+	    throw(std::string("The allowance is too large for the profile"));
 
 	for(auto p=begin(); p!=--end(); ++p) {
 	    auto n=p; ++n;
@@ -985,23 +1219,34 @@ void g7x::add_distance(double distance) {
 	    }
 	}
 
-	for(auto p=begin(); p!=--end(); ++p) {
+	/* Remove segments that turned around or vanished, then join the
+	   rest.  Every removal starts over from the front, and each one
+	   shortens the list, so this ends.  (Erasing and then stepping on
+	   from begin() used to run past end() when the list got short, and
+	   the segment before the first one does not exist.) */
+	for(auto p=begin(); p!=end() && p!=--end(); ) {
 	    if(!(*p)->monotonic()) {
-		std::cout << "Oops " << (*p)->sp()-(*p)->ep() << std::endl;
-		auto pp=p; --pp;
-		if((*p)->radius()<(*pp)->radius())
-		    erase(p);
-		else
-		    erase(pp);
+		auto pp=p;
+		if(p!=begin()) {
+		    --pp;
+		    if((*p)->radius()<(*pp)->radius())
+			pp=p;
+		}
+		erase(pp);
 		p=begin();
+		continue;
 	    }
-	    auto n=p; ++n;
 	    if((*p)->radius()<1e-3) {
 		erase(p);
 		p=begin();
-	    } else
-		(*p)->intersect(n->get());
+		continue;
+	    }
+	    auto n=p; ++n;
+	    (*p)->intersect(n->get());
+	    ++p;
 	}
+	if(empty())
+	    throw(std::string("The allowance is too large for the profile"));
     }
     for(auto p=begin(); p!=--end(); ++p) {
 	auto n=p; ++n;
@@ -1012,6 +1257,17 @@ void g7x::add_distance(double distance) {
 	auto mid=((*p)->ep()+(*n)->sp())/2.0;
 	(*p)->ep()=(*n)->sp()=mid;
     }
+    /* A part of the profile narrower than D has no offset: its offset
+       sides meet far outside it, and the passes would follow them there.
+    */
+    double margin=std::abs(distance)+1e-2;
+    for(auto &p : *this)
+	for(auto c : {p->sp(), p->ep()})
+	    if(real(c)<lo_r-margin || real(c)>hi_r+margin
+		|| imag(c)<lo_i-margin || imag(c)>hi_i+margin
+	    )
+		throw(std::string("A part of the profile is narrower than"
+		    " the allowance D"));
 
     of->ep()=front()->sp();
     push_front(std::move(of));
@@ -1128,6 +1384,9 @@ int Interp::convert_g7x(int /*mode*/,
     switch_settings old(this,settings);
 
     auto original_block=*block;
+    // U and W are stock to leave here, not axis positions
+    block->u_flag=false;
+    block->w_flag=false;
 
     double x=settings->current_x;
     double z=settings->current_z;
@@ -1291,15 +1550,34 @@ int Interp::convert_g7x(int /*mode*/,
     if(path.size()<=1)
 	return INTERP_OK;
 
-    double d=0, e=0, i=1, r=0.5, u=0, w=0;
+    double d=0, e=0, i=1, r=0.5;
     int p = 1;
     if(original_block.d_flag) d=original_block.d_number_float;
     if(original_block.e_flag) e=original_block.e_number;
+    bool has_exit_e=original_block.e_flag;
+    double exit_e=e;
+    /* U and W give the stock to leave in X and Z, like D and E do
+       perpendicular to and along the cutting direction: for G71 U is
+       D and W is E, for G72, which cuts along X, U is E and W is D.
+       U is a diameter value in diameter mode. A missing U or W is 0,
+       so U alone leaves nothing on the walls, unlike D alone.
+    */
+    if(original_block.u_flag || original_block.w_flag) {
+	if(original_block.d_flag || original_block.e_flag)
+	    ERS("G7X error: Cannot use D or E together with U or W.");
+	double u=0, w=0;
+	if(original_block.u_flag)
+	    u=settings->lathe_diameter_mode?
+		original_block.u_number/2:original_block.u_number;
+	if(original_block.w_flag) w=original_block.w_number;
+	bool along_x=cycle==72;
+	d=along_x? w:u;
+	has_exit_e=true;
+	exit_e=along_x? u:w;
+    }
     if(original_block.i_flag) i=original_block.i_number;
     if(original_block.p_flag) p=static_cast<int>(original_block.p_number);
     if(original_block.r_flag) r=original_block.r_number;
-    if(original_block.u_flag) u=original_block.u_number;
-    if(original_block.w_flag) w=original_block.w_number;
     if(original_block.x_flag) x=original_block.x_number;
     if(original_block.z_flag) z=original_block.z_number;
 
@@ -1324,7 +1602,7 @@ int Interp::convert_g7x(int /*mode*/,
 		    start, end
 		));
 	    }
-	    path.do_g71(&motion,subcycle,x,z,u,w,d,i,r);
+	    path.do_g71(&motion,subcycle,x,z,d,i,r,has_exit_e,exit_e);
 	    break;
 	case 72:
 	    if(std::abs(imag(dback))>0 && real(dfront)*(z-real(start))<0) {
@@ -1333,7 +1611,7 @@ int Interp::convert_g7x(int /*mode*/,
 		    start, end
 		));
 	    }
-	    path.do_g72(&motion,subcycle,x,z,u,w,d,i,r);
+	    path.do_g72(&motion,subcycle,x,z,d,i,r,has_exit_e,exit_e);
 	    break;
 	}
     } catch(std::string &s) {

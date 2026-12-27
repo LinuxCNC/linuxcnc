@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="530" viewBox="0 0 800 530" font-family="sans-serif">
+<rect x="0" y="0" width="800" height="530" fill="white"/>
+<text x="200.0" y="24.0" font-size="15" font-weight="bold" text-anchor="middle">Face towards +Z, cutting towards -X</text>
+<polygon points="324.0,52.0 324.0,156.0 84.0,156.0 84.0,52.0" fill="#fbe3c4" stroke="#4d4d4d" stroke-width="1"/>
+<polygon points="84.0,52.0 252.0,52.0 252.0,92.0 284.0,116.0 284.0,156.0 84.0,156.0" fill="#d4d4d4" stroke="#4d4d4d" stroke-width="1"/>
+<line x1="356.0" y1="52.0" x2="52.0" y2="52.0" stroke="#333333" stroke-width="1" stroke-dasharray="12,3,2,3"/>
+<line x1="316.0" y1="180.0" x2="316.0" y2="52.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 316.0,52.0 L 319.1,59.4 L 312.9,59.4 z" fill="#b35900"/>
+<line x1="308.0" y1="180.0" x2="308.0" y2="52.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 308.0,52.0 L 311.1,59.4 L 304.9,59.4 z" fill="#b35900"/>
+<polyline points="284.0,156.0 284.0,116.0 252.0,92.0 252.0,52.0" fill="none" stroke="#1f4e9c" stroke-width="3" stroke-linejoin="round"/>
+<path d="M 284.0,130.0 L 288.7,141.1 L 279.3,141.1 z" fill="#1f4e9c"/>
+<path d="M 263.2,100.4 L 274.9,103.3 L 269.3,110.8 z" fill="#1f4e9c"/>
+<path d="M 252.0,66.0 L 256.7,77.1 L 247.3,77.1 z" fill="#1f4e9c"/>
+<circle cx="284.0" cy="156.0" r="4" fill="white" stroke="#1f4e9c" stroke-width="2"/>
+<circle cx="252.0" cy="52.0" r="4" fill="#1f4e9c"/>
+<circle cx="348.0" cy="180.0" r="5.5" fill="#c00000"/>
+<text x="357.0" y="180.0" font-size="13" fill="#c00000" text-anchor="start" dominant-baseline="central">start</text>
+<text x="600.0" y="24.0" font-size="15" font-weight="bold" text-anchor="middle">Face towards -Z, cutting towards -X</text>
+<polygon points="484.0,52.0 484.0,156.0 724.0,156.0 724.0,52.0" fill="#fbe3c4" stroke="#4d4d4d" stroke-width="1"/>
+<polygon points="724.0,52.0 556.0,52.0 556.0,92.0 524.0,116.0 524.0,156.0 724.0,156.0" fill="#d4d4d4" stroke="#4d4d4d" stroke-width="1"/>
+<line x1="452.0" y1="52.0" x2="756.0" y2="52.0" stroke="#333333" stroke-width="1" stroke-dasharray="12,3,2,3"/>
+<line x1="492.0" y1="180.0" x2="492.0" y2="52.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 492.0,52.0 L 495.1,59.4 L 488.9,59.4 z" fill="#b35900"/>
+<line x1="500.0" y1="180.0" x2="500.0" y2="52.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 500.0,52.0 L 503.1,59.4 L 496.9,59.4 z" fill="#b35900"/>
+<polyline points="524.0,156.0 524.0,116.0 556.0,92.0 556.0,52.0" fill="none" stroke="#1f4e9c" stroke-width="3" stroke-linejoin="round"/>
+<path d="M 524.0,130.0 L 528.7,141.1 L 519.3,141.1 z" fill="#1f4e9c"/>
+<path d="M 544.8,100.4 L 538.7,110.8 L 533.1,103.3 z" fill="#1f4e9c"/>
+<path d="M 556.0,66.0 L 560.7,77.1 L 551.3,77.1 z" fill="#1f4e9c"/>
+<circle cx="524.0" cy="156.0" r="4" fill="white" stroke="#1f4e9c" stroke-width="2"/>
+<circle cx="556.0" cy="52.0" r="4" fill="#1f4e9c"/>
+<circle cx="460.0" cy="180.0" r="5.5" fill="#c00000"/>
+<text x="451.0" y="180.0" font-size="13" fill="#c00000" text-anchor="end" dominant-baseline="central">start</text>
+<text x="200.0" y="254.0" font-size="15" font-weight="bold" text-anchor="middle">Face towards +Z, cutting towards +X</text>
+<polygon points="324.0,314.0 324.0,402.0 84.0,402.0 84.0,314.0" fill="#fbe3c4" stroke="#4d4d4d" stroke-width="1"/>
+<polygon points="84.0,314.0 284.0,314.0 284.0,350.0 252.0,374.0 252.0,402.0 84.0,402.0" fill="#d4d4d4" stroke="#4d4d4d" stroke-width="1"/>
+<line x1="356.0" y1="282.0" x2="52.0" y2="282.0" stroke="#333333" stroke-width="1" stroke-dasharray="12,3,2,3"/>
+<line x1="316.0" y1="298.0" x2="316.0" y2="402.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 316.0,402.0 L 312.9,394.6 L 319.1,394.6 z" fill="#b35900"/>
+<line x1="308.0" y1="298.0" x2="308.0" y2="402.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 308.0,402.0 L 304.9,394.6 L 311.1,394.6 z" fill="#b35900"/>
+<line x1="300.0" y1="298.0" x2="300.0" y2="402.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 300.0,402.0 L 296.9,394.6 L 303.1,394.6 z" fill="#b35900"/>
+<polyline points="284.0,314.0 284.0,350.0 252.0,374.0 252.0,402.0" fill="none" stroke="#1f4e9c" stroke-width="3" stroke-linejoin="round"/>
+<path d="M 284.0,338.0 L 279.3,326.9 L 288.7,326.9 z" fill="#1f4e9c"/>
+<path d="M 263.2,365.6 L 269.3,355.2 L 274.9,362.7 z" fill="#1f4e9c"/>
+<path d="M 252.0,394.0 L 247.3,382.9 L 256.7,382.9 z" fill="#1f4e9c"/>
+<circle cx="284.0" cy="314.0" r="4" fill="white" stroke="#1f4e9c" stroke-width="2"/>
+<circle cx="252.0" cy="402.0" r="4" fill="#1f4e9c"/>
+<circle cx="348.0" cy="298.0" r="5.5" fill="#c00000"/>
+<text x="357.0" y="298.0" font-size="13" fill="#c00000" text-anchor="start" dominant-baseline="central">start</text>
+<text x="600.0" y="254.0" font-size="15" font-weight="bold" text-anchor="middle">Face towards -Z, cutting towards +X</text>
+<polygon points="484.0,314.0 484.0,402.0 724.0,402.0 724.0,314.0" fill="#fbe3c4" stroke="#4d4d4d" stroke-width="1"/>
+<polygon points="724.0,314.0 524.0,314.0 524.0,350.0 556.0,374.0 556.0,402.0 724.0,402.0" fill="#d4d4d4" stroke="#4d4d4d" stroke-width="1"/>
+<line x1="452.0" y1="282.0" x2="756.0" y2="282.0" stroke="#333333" stroke-width="1" stroke-dasharray="12,3,2,3"/>
+<line x1="492.0" y1="298.0" x2="492.0" y2="402.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 492.0,402.0 L 488.9,394.6 L 495.1,394.6 z" fill="#b35900"/>
+<line x1="500.0" y1="298.0" x2="500.0" y2="402.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 500.0,402.0 L 496.9,394.6 L 503.1,394.6 z" fill="#b35900"/>
+<line x1="508.0" y1="298.0" x2="508.0" y2="402.0" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 508.0,402.0 L 504.9,394.6 L 511.1,394.6 z" fill="#b35900"/>
+<polyline points="524.0,314.0 524.0,350.0 556.0,374.0 556.0,402.0" fill="none" stroke="#1f4e9c" stroke-width="3" stroke-linejoin="round"/>
+<path d="M 524.0,338.0 L 519.3,326.9 L 528.7,326.9 z" fill="#1f4e9c"/>
+<path d="M 544.8,365.6 L 533.1,362.7 L 538.7,355.2 z" fill="#1f4e9c"/>
+<path d="M 556.0,394.0 L 551.3,382.9 L 560.7,382.9 z" fill="#1f4e9c"/>
+<circle cx="524.0" cy="314.0" r="4" fill="white" stroke="#1f4e9c" stroke-width="2"/>
+<circle cx="556.0" cy="402.0" r="4" fill="#1f4e9c"/>
+<circle cx="460.0" cy="298.0" r="5.5" fill="#c00000"/>
+<text x="451.0" y="298.0" font-size="13" fill="#c00000" text-anchor="end" dominant-baseline="central">start</text>
+<line x1="20" y1="482" x2="50" y2="482" stroke="#1f4e9c" stroke-width="3"/>
+<path d="M 54.0,482.0 L 42.9,486.7 L 42.9,477.3 z" fill="#1f4e9c"/>
+<text x="64" y="482" font-size="13" dominant-baseline="central">Path of the profile subroutine Q</text>
+<circle cx="35" cy="508" r="4" fill="white" stroke="#1f4e9c" stroke-width="2"/>
+<text x="64" y="508" font-size="13" dominant-baseline="central">First point of the path</text>
+<circle cx="315" cy="482" r="5.5" fill="#c00000"/>
+<text x="344" y="482" font-size="13" dominant-baseline="central">Start point, X and Z of G72</text>
+<line x1="300" y1="508" x2="328" y2="508" stroke="#b35900" stroke-width="1.5" stroke-dasharray="6,4"/>
+<path d="M 334.0,508.0 L 326.6,511.1 L 326.6,504.9 z" fill="#b35900"/>
+<text x="344" y="508" font-size="13" dominant-baseline="central">Roughing passes</text>
+<rect x="540" y="475" width="30" height="14" fill="#fbe3c4" stroke="#4d4d4d" stroke-width="1"/>
+<text x="584" y="482" font-size="13" dominant-baseline="central">Material removed</text>
+<rect x="540" y="501" width="30" height="14" fill="#d4d4d4" stroke="#4d4d4d" stroke-width="1"/>
+<text x="584" y="508" font-size="13" dominant-baseline="central">Finished part</text>
+<line x1="750" y1="472" x2="772" y2="472" stroke="#333333" stroke-width="1.5"/>
+<path d="M 778.0,472.0 L 770.6,475.1 L 770.6,468.9 z" fill="#333333"/>
+<text x="781" y="472" font-size="12" fill="#333333" dominant-baseline="central">Z</text>
+<line x1="750" y1="472" x2="750" y2="494" stroke="#333333" stroke-width="1.5"/>
+<path d="M 750.0,500.0 L 746.9,492.6 L 753.1,492.6 z" fill="#333333"/>
+<text x="750" y="503" font-size="12" fill="#333333" text-anchor="middle" dominant-baseline="hanging">X</text>
+</svg>

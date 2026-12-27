@@ -1,0 +1,17 @@
+(G72.1 with D and E larger than the profile.  An offset arc ended up)
+(with its end point at its centre, and splitting it at its extreme)
+(points went on forever.  It must end, here with an arc error.)
+G18 G21 G90 G8 F100
+o100 sub
+G1 X0.0000 Z-4.6812
+G1 X11.4970 Z-10.9752 A0.497
+G1 X25.8165 Z-10.9752
+G1 X34.7287 Z-10.9761 A2.072
+G1 X49.6063 Z-10.9761
+G1 X49.6063 Z-23.0231
+G3 X64.4788 Z-23.0237 R7.4363 A4.700
+G2 X64.4788 Z-23.0243 R0.0003
+o100 endsub
+G0 X64.4788 Z-4.4876
+G72.1 Q100 X64.4788 Z-4.4876 D39.8752 E72.1648 I0.9034 R0.8632
+M2
