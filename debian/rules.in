@@ -47,6 +47,7 @@ override_dh_auto_configure:
 	cd src && ./configure \
 	    --prefix=/usr --sysconfdir=/etc \
 	    --mandir=/usr/share/man \
+	    --with-tcl-dir=/usr/lib/tcltk/linuxcnc \
 	    $(configure_realtime_arg) \
 	    $(enable_build_documentation) \
 	    --disable-check-runtime-deps
