@@ -484,6 +484,18 @@ static int mdi_execute_wait = 0;
 // Side queue to store MDI commands
 static NML_INTERP_LIST mdi_execute_queue;
 
+// A move canon refused, because a joint would leave its travel along it,
+// fails the line like an interpreter error: canon has dropped it and every
+// move after it.  On a line stepped over the refusal goes with the rest of
+// its output, its moves read from wherever the machine stands.
+static int canon_refusal(int retval, bool stepped_over)
+{
+    char text[LINELEN];
+
+    if (!CANON_MOVE_REFUSED(text, sizeof(text)) || stepped_over) { return retval; }
+    emcOperatorError("%s", text);
+    return INTERP_ERROR;
+}
 extern int emcTaskMopup();
 
 void readahead_reading(void)
@@ -513,6 +525,7 @@ interpret_again:
 			 }
 		    } else {
 			readRetval = emcTaskPlanRead();
+                        readRetval = canon_refusal(readRetval, _task_skipping);
 			/*! \todo MGS FIXME
 			   This if() actually evaluates to if (readRetval != INTERP_OK)...
 			   *** Need to look at all calls to things that return INTERP_xxx values! ***
@@ -557,6 +570,7 @@ interpret_again:
 			    }
 			    // and execute it
 			    execRetval = emcTaskPlanExecute(NULL);
+                            execRetval = canon_refusal(execRetval, _task_skipping);
 			    // line number may need update after
 			    // returns from subprograms in external
 			    // files
@@ -1765,6 +1779,7 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 	    }
 
 	    execRetval = emcTaskPlanExecute(command, 0);
+            execRetval = canon_refusal(execRetval, false);
 
 	    level = emcTaskPlanLevel();
 
