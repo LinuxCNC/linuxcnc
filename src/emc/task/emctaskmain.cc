@@ -1637,8 +1637,6 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 	// KLUDGE call motion abort before state restore to make absolutely sure no
 	// stray restore commands make it down to motion
 	emcMotionAbort();
-	// Then call state restore to update the interpreter
-	emcTaskStateRestore();
         emcIoAbort(EMC_ABORT::TASK_ABORT);
     for (int s = 0; s < emcStatus->motion.traj.spindles; s++) emcSpindleAbort(s);
 	mdi_execute_abort();
@@ -2149,9 +2147,6 @@ static int emcTaskExecute(void)
 	// clear out pending command
 	emcTaskCommand = NULL;
 	interp_list.clear();
-	// the interpreter read ahead of the move that failed; bring back the
-	// modes of the last executed move, as an operator abort does
-	emcTaskStateRestore();
 	emcAbortCleanup(EMC_ABORT::TASK_EXEC_ERROR);
         emcStatus->task.currentLine = 0;
 
@@ -3150,8 +3145,6 @@ int main(int argc, char *argv[])
 	    interp_list.clear();
 	    emcStatus->task.currentLine = 0;
 
-	    // as for an operator abort, undo the modes read ahead
-	    emcTaskStateRestore();
 	    emcAbortCleanup(EMC_ABORT::MOTION_OR_IO_RCS_ERROR);
 
 	    // clear out the interpreter state

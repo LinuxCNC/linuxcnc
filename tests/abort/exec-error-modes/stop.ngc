@@ -1,0 +1,9 @@
+(the moves start on line 2: a state tag from line 1 is never restored)
+G1 X1 F20
+G1 X0
+G1 X1
+G49
+G56 G19
+T2 M6
+G43
+M2
