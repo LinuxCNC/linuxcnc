@@ -444,6 +444,7 @@ int Interp::check_other_codes(block_pointer block)       //!< pointer to a block
 
   if (motion == G_33 || motion == G_33_1) {
     CHKS((!block->k_flag), NCE_K_WORD_MISSING_WITH_G33);
+    CHKS((block->k_number == 0.0), NCE_ZERO_THREAD_PITCH_USED);
     CHKS((block->f_flag), NCE_F_WORD_USED_WITH_G33);
   }
 
@@ -451,6 +452,7 @@ int Interp::check_other_codes(block_pointer block)       //!< pointer to a block
     // pitch
     CHKS((!block->p_flag), NCE_P_WORD_MISSING_WITH_G76);
     CHKS((block->p_number < 0.0), NCE_NEGATIVE_P_WORD_USED);
+    CHKS((block->p_number == 0.0), NCE_ZERO_THREAD_PITCH_USED);
     CHKS((block->h_flag && block->h_number < 0), NCE_NEGATIVE_H_WORD_USED);
 
     CHKS((!block->i_flag || !block->j_flag || !block->k_flag),
