@@ -84,7 +84,7 @@ be *FALSE*.
 
 """;
 see_also """
-*and*(9),
+*and2*(9),
 *logic*(9),
 *not*(9),
 *or2*(9),
