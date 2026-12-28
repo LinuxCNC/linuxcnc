@@ -2110,6 +2110,9 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
   k = 0;
   index = 0;
   required = required_parameters[index++];
+  // Build the replacement in memory as we read the existing file.
+  // Compare the formatted output byte for byte so values that round
+  // to the same text do not trigger a rewrite.
   // A missing file reads as empty, so only the required parameters are written.
   if (FilePtr infile{fopen(filename.c_str(), "r"), fclose}) {
     have_original = true;
@@ -2128,6 +2131,8 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
       if (len < 0)
         break;
 
+      // Remember where the output for this input line starts. Inserting
+      // missing required parameters can produce several output lines.
       const auto start = output.view().size();
       // try for a variable-value match
       if (sscanf(line.get(), "%d %lf", &variable, &value) == 2) {
@@ -2149,6 +2154,8 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
           }
         }
       }
+      // After the first difference, finish building the replacement
+      // without comparing any more lines.
       if (unchanged)
         unchanged = output.view().substr(start) == std::string_view(line.get(), len);
     }
@@ -2165,6 +2172,7 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
 
   if (!output)
     return report_error("format", EIO);
+  // Skip the write and preserve the previous backup when the files match.
   if (unchanged)
     return INTERP_OK;
 
@@ -2202,6 +2210,8 @@ int Interp::save_parameters(const std::string &filename, //!< name of file to wr
     else if (link(filename.c_str(), bakfile.c_str()) < 0)
       perror("link (updating variable file)");
   }
+  // The replacement is complete and synced. If rename fails, leave
+  // the .new file in place so the new parameter values can be recovered.
   if (rename(tempfile.c_str(), filename.c_str()) < 0)
     return report_error("rename", errno);
   sync_parameter_directory(filename);
