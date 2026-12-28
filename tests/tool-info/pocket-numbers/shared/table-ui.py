@@ -25,9 +25,17 @@ def wait_for(condition, what, timeout=10.0):
     raise RuntimeError("timed out waiting for " + what)
 
 
+# a realtime host may report a late servo period; not this test's error
+def poll():
+    while True:
+        m = e.poll()
+        if not m or "Unexpected realtime delay" not in m[1]:
+            return m
+
+
 def drain():
     while True:
-        msg = e.poll()
+        msg = poll()
         if not msg:
             return
         kind, text = msg
