@@ -13,7 +13,8 @@ run() {
     local hal
     case "$1" in "${ONLY:-}"*) ;; *) return 0 ;; esac
     hal=$(mktemp --suffix=.hal)
-    { printf 'loadrt %s\n' "$1"
+    { if [ -n "${CORE:-}" ]; then printf 'loadrt %s\n' "$CORE"; fi
+      printf 'loadrt %s\n' "$1"
       printf '%s\n' "$2"
       printf 'loadrt jaccheck %s\n' "$3"
     } > "$hal"
@@ -27,7 +28,7 @@ run() {
 run "trivkins coordinates=XYZ" "" "joints=3"
 run "trivkins coordinates=XYZY kinstype=BOTH" "" "joints=4 check=inv"
 run "trivkins coordinates=XYZABCUVW" "" "joints=9 r1=3 r2=5"
-run "userkins" "" "joints=3"
+CORE=kins_single_core run "userkins" "" "joints=3"
 run "millturn" "" "joints=4"
 
 # linear maps and one rotation
