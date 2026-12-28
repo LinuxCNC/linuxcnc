@@ -3,5 +3,10 @@ directory. The interpreter saves at startup and again at exit. An unchanged
 save must preserve the previous backup, including one made earlier in the
 same run.
 
+The last two cases remove directory write permission. Without a .new file,
+creation fails. With a writable .new file, the save reaches rename and
+leaves the completed replacement available for recovery. These cases report
+a skip on stderr if the user can still create files in the directory.
+
 Run with scripts/runtests tests/interp/save-parameters or run ./test here
 with rs274 on PATH and compare its output with expected.

@@ -4,6 +4,7 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 
@@ -25,11 +26,11 @@ with TemporaryDirectory() as tmp:
     new = work / "test.var.new"
     (work / "tool.tbl").touch()
 
-    def save(command=""):
+    def save(command="", stderr=None):
         # M2 lets rs274 finish normally and save any assignment at exit.
         (work / "test.ngc").write_text(command + "\nM2\n")
-        subprocess.run(["rs274", "-g", "-t", "tool.tbl", "-v", var.name, "test.ngc"],
-                       cwd=work, stdout=subprocess.DEVNULL, check=True)
+        return subprocess.run(["rs274", "-g", "-t", "tool.tbl", "-v", var.name, "test.ngc"],
+                              cwd=work, stdout=subprocess.DEVNULL, stderr=stderr, check=True)
 
     def check_files(current, previous):
         if var.read_bytes() != current:
@@ -95,3 +96,45 @@ with TemporaryDirectory() as tmp:
     check_files(changed, previous)
     if not new.is_dir():
         raise AssertionError("Removed the directory blocking the save")
+    new.rmdir()
+
+    def check_read_only_directory(precreate):
+        # Removing directory write permission prevents creation and rename.
+        # Existing files, including test.ngc and a pre-created .new, stay writable.
+        if precreate:
+            new.touch()
+        mode = work.stat().st_mode
+        work.chmod(mode & ~0o222)
+        try:
+            # Privileged users may still be able to create files. Check the
+            # actual restriction and report skips separately from expected stdout.
+            probe = work / "probe"
+            try:
+                probe.touch(exist_ok=False)
+            except PermissionError:
+                pass
+            else:
+                probe.unlink()
+                print("Skipping read-only directory case: creation still allowed", file=sys.stderr)
+                return
+
+            # Resetting #5161 would restore the complete initial file.
+            result = save("#5161 = 0", stderr=subprocess.PIPE)
+        finally:
+            work.chmod(mode)
+
+        check_files(changed, previous)
+        if precreate:
+            # A failed backup unlink also emits a warning. Check specifically
+            # for rename and verify the replacement left for manual recovery.
+            if b"(rename)" not in result.stderr:
+                raise AssertionError(f"Missing rename warning: {result.stderr!r}")
+            if new.read_bytes() != initial:
+                raise AssertionError("Expected the complete replacement in .new")
+        elif new.exists():
+            raise AssertionError("Created .new in a read-only directory")
+
+    print("Keep both files when the directory prevents creating .new")
+    check_read_only_directory(precreate=False)
+    print("Keep the completed .new when the directory prevents renaming it")
+    check_read_only_directory(precreate=True)

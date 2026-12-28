@@ -6,3 +6,5 @@ Restore a missing parameter between records
 Restore a missing parameter at the end
 Restore the final newline
 Keep both files when .new is a directory
+Keep both files when the directory prevents creating .new
+Keep the completed .new when the directory prevents renaming it
