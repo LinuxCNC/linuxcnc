@@ -349,8 +349,13 @@ proc rt_status_items {} {
   # cpu governor: red when not 'performance'
   set gov ""
   catch {set gov [string trim [exec cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor]]}
-  if {$gov eq ""} {set gov "gov?"}
-  if {$gov eq "performance"} {
+  if {$gov eq ""} {
+    if {[file isdirectory "/sys/devices/system/cpu/cpufreq/"]} {
+        lappend items [list "unknown governor" $red]
+    } else {
+        lappend items [list "frequency scaling disabled" ""]
+    }
+  } elseif {$gov eq "performance"} {
     lappend items [list $gov ""]
   } else {
     lappend items [list $gov $red]

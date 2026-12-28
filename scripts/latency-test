@@ -90,8 +90,19 @@ else
     RT_FG="foreground=\"$RED\""
 fi
 GOV=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null)
-[ -z "$GOV" ] && GOV="gov?"
-if [ "$GOV" = performance ]; then GOV_FG=""; else GOV_FG="foreground=\"$RED\""; fi
+if [ -z "$GOV" ]; then
+    if [ -d "/sys/devices/system/cpu/cpufreq/" ]; then
+        GOV="unknown governor";
+        GOV_FG="foreground=\"$RED\"";
+    else
+        GOV="frequency scaling disabled";
+        GOV_FG="";
+    fi
+elif [ "$GOV" = performance ]; then
+    GOV_FG="";
+else
+    GOV_FG="foreground=\"$RED\"";
+fi
 if grep -q 'isolcpus=' /proc/cmdline 2>/dev/null; then
     ISOL_TEXT=$(tr ' ' '\n' < /proc/cmdline | grep '^isolcpus=' | head -1)
 else
