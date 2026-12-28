@@ -2857,6 +2857,7 @@ the Z axis. Peck clearance can be specified by optional D number.
 It is an error if:
 
 * the Q number is negative or zero.
+* the D number, or the G73_PECK_CLEARANCE used without one, is negative.
 * the R number is not specified
 
 [[gcode:g74]]
@@ -3482,6 +3483,7 @@ clearance can be specified by optional D number.
 It is an error if:
 
 * the Q number is negative or zero.
+* the D number, or the G83_PECK_CLEARANCE used without one, is negative.
 
 [[gcode:g84]]
 == G84 Right-hand Tapping Cycle, Dwell(((G84 Right-hand Tapping Cycle Dwell)))
