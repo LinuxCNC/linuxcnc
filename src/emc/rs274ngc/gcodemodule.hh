@@ -322,4 +322,12 @@ static inline void forward(const char *method, A &&...args) {
 double read_external_length_units();
 double read_external_angle_units();
 
+// Where the tool tip stands against the part for a point of the
+// kinematics type the program is in, in inches with the tool offset out as
+// the renderer has its points: the primary type's reading of the joints
+// the slides stand in there. False, and out left alone, where the two are
+// the same: under the primary type, on a machine without one, and where
+// the kinematics cannot be evaluated here.
+bool point_on_part(const Point9 &at, const Point9 &tool, Point9 &out);
+
 #endif  // GCODEMODULE_HH

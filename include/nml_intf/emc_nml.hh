@@ -903,6 +903,8 @@ class EMC_TRAJ_STAT:public EMC_TRAJ_STAT_MSG {
 
     EmcPose position;		// current commanded position
     EmcPose actualPosition;	// current actual position, from forward kins
+    EmcPose part_position;	// commanded joints as the primary type reads
+				// them, the tool against the part
     double tool_frame[3 * 3];	// 3x3 rotation matrix, row major: its
 				// columns are the tool X, Y, Z in the work
 				// frame

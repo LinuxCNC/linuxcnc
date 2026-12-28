@@ -620,6 +620,9 @@ Suggestion: Split this in to an Error and a Status flag register..
 	int carte_pos_cmd_ok;	/* non-zero if command is valid */
 	EmcPose carte_pos_fb;	/* actual Cartesian position */
 	int carte_pos_fb_ok;	/* non-zero if feedback is valid */
+	EmcPose part_pos_cmd;	/* the commanded joints as the primary type
+				   reads them: where the tool stands against
+				   the part, carte_pos_cmd on that type */
 	double tool_frame[3 * 3]; /* 3x3 rotation matrix, row major: its columns
 				   are the tool X, Y, Z in the work frame at
 				   the commanded joints */
