@@ -1,0 +1,5 @@
+# Run the controller before the command handler, so that motion
+# acknowledges a command a whole servo period before the controller
+# acts on it.
+delf motion-command-handler servo-thread
+addf motion-command-handler servo-thread 2

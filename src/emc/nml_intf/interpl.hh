@@ -64,6 +64,9 @@ class InterpList
 
     void clear();
 
+    /// Drop messages from the back until at most n remain.
+    void truncate(int n);
+
     /// Number the next append() gives its message; numbers only grow.
     uint64_t next_number() const { return next_append; }
 
@@ -173,6 +176,20 @@ void InterpList<Msg>::append(InterpList &&other)
         linked_list.push_back(std::move(node));
     }
     other.linked_list.clear();
+}
+
+template <class Msg>
+void InterpList<Msg>::truncate(int n)
+{
+    if (n < 0)
+        n = 0;
+    if (static_cast<size_t>(n) >= linked_list.size())
+        return;
+    if (tracing()) {
+        printf("InterpList(%p)::truncate(%d): discarding %zu items\n",
+               static_cast<const void *>(this), n, linked_list.size() - n);
+    }
+    linked_list.erase(linked_list.begin() + n, linked_list.end());
 }
 
 template <class Msg>
