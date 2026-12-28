@@ -97,6 +97,7 @@ void axis_initialize_external_offsets(void)
         axis_array[n].ext_offset_tp.pos_cmd  = 0;
         axis_array[n].ext_offset_tp.curr_pos = 0;
         axis_array[n].ext_offset_tp.curr_vel = 0;
+        axis_array[n].ext_offset_tp.curr_acc = 0;
     }
 }
 
@@ -381,6 +382,7 @@ bool axis_jog_abort(int axis_num, bool immediate)
     axis->wheel_ajog_active = 0;
     if (immediate) {
         axis->teleop_tp.curr_vel = 0.0;
+        axis->teleop_tp.curr_acc = 0.0;
     }
     return aborted;
 }
@@ -677,6 +679,7 @@ int axis_update_coord_with_bound(double *pcmd_p[], double servo_period)
                 axis->ext_offset_tp.pos_cmd = save_offset_cmd[n];
             }
             axis->ext_offset_tp.curr_vel = 0;
+            axis->ext_offset_tp.curr_acc = 0;
             ans++;
             continue;
         }
@@ -688,6 +691,7 @@ int axis_update_coord_with_bound(double *pcmd_p[], double servo_period)
                 axis->ext_offset_tp.pos_cmd = save_offset_cmd[n];
             }
             axis->ext_offset_tp.curr_vel = 0;
+            axis->ext_offset_tp.curr_acc = 0;
             ans++;
         }
     }
@@ -720,6 +724,7 @@ static int update_teleop_with_check(int axis_num, simple_tp_t *the_tp, double se
         // positive error, restore save_curr_pos
         the_tp->curr_pos = save_curr_pos;
         the_tp->curr_vel = 0;
+        the_tp->curr_acc = 0;
         return 1;
     }
     if  ( (axis->ext_offset_tp.curr_pos + axis->teleop_tp.curr_pos)
@@ -727,6 +732,7 @@ static int update_teleop_with_check(int axis_num, simple_tp_t *the_tp, double se
         // negative error, restore save_curr_pos
         the_tp->curr_pos = save_curr_pos;
         the_tp->curr_vel = 0;
+        the_tp->curr_acc = 0;
         return 1;
     }
     return 0;

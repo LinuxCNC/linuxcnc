@@ -13,19 +13,15 @@
 #include <rtapi_math.h>
 
 #include "simple_tp.h"
-#include "../tp/sp_scurve.h"
 #include "mot_priv.h"
-
-void simple_scurve_tp_update(simple_tp_t *tp, double period);
 
 void simple_tp_update(simple_tp_t *tp, double period)
 {
-    if(tp->max_jerk <= 0.0001 || GET_TRAJ_PLANNER_TYPE() == 0){
+    if(tp->max_jerk <= 0.0001 || tp->max_acc <= 0.0 || GET_TRAJ_PLANNER_TYPE() == 0){
         return simple_tp_update_normal(tp, period);
     }
 	
     simple_scurve_tp_update(tp,period);
-    tp->last_pos_cmd = tp->pos_cmd;
 	return;
 }
 
@@ -90,155 +86,151 @@ void simple_tp_update_normal(simple_tp_t *tp, double period)
     tp->curr_pos += tp->curr_vel * period;
 }
 
-void simple_scurve_tp_update(simple_tp_t *tp, double period){
-    double tiny_dp, pos_err, vel_req;
-    double acc_req;//, vel_acc;
-    int abort;
+typedef struct {
+    double p, v, a;     /* position, speed, acceleration */
+} state_t;
 
-    #define T  period
-    #define J  tp->max_jerk
-    #define Vc tp->curr_vel
-    #define Ac tp->curr_acc
-    #define Am tp->max_acc
-    #define Vm tp->max_vel
+static void advance(state_t *s, double jerk, double t)
+{
+    s->p += t * (s->v + t * (s->a / 2.0 + t * jerk / 6.0));
+    s->v += t * (s->a + t * jerk / 2.0);
+    s->a += t * jerk;
+}
 
-    int dir = 0;
-    tp->active = 0;
-    double curr_acc = Ac;
-    double curr_vel = Vc;
-    double curr_jerk = tp->curr_jerk;
+/* Follow the quickest ramp to the speed vel for a time t, and hold the speed
+   once there. The ramp takes the acceleration to a peak, holds it if the
+   peak is the limit, and takes it back to zero. */
+static void ramp(state_t *s, double vel, double max_acc, double max_jerk, double t)
+{
+    /* the speed reached if the acceleration went straight to zero */
+    double end_vel = s->v + s->a * fabs(s->a) / (2.0 * max_jerk);
+    double dir = vel < end_vel ? -1.0 : 1.0;
+    double sq = dir * max_jerk * (vel - s->v) + s->a * s->a / 2.0;
+    double peak = sq > 0.0 ? sqrt(sq) : 0.0;
+    double jerk, t1, t2 = 0.0, t3;
 
-    /* calculate desired velocity */
-    tiny_dp = TINY_DP(tp->max_acc, period);
-    acc_req = 0;
-    
-    /* planner enabled, request a velocity that tends to drive
-    pos_err to zero, but allows for stopping without position
-    overshoot */
+    if (peak > max_acc) {
+        peak = max_acc;
+        t2 = 1.0;       /* its length follows below */
+    }
+    t3 = peak / max_jerk;
+    peak *= dir;
+    jerk = peak < s->a ? -max_jerk : max_jerk;
+    t1 = (peak - s->a) / jerk;
+    if (t2 > 0.0) {
+        t2 = (vel - s->v - t1 * (s->a + peak) / 2.0) / peak - t3 / 2.0;
+        if (t2 < 0.0) t2 = 0.0;
+    }
+
+    if (t <= t1) {
+        advance(s, jerk, t);
+        return;
+    }
+    advance(s, jerk, t1);
+    s->a = peak;
+    t -= t1;
+    if (t <= t2) {
+        advance(s, 0.0, t);
+        return;
+    }
+    advance(s, 0.0, t2);
+    t -= t2;
+    if (t < t3) {
+        advance(s, -dir * max_jerk, t);
+        return;
+    }
+    advance(s, -dir * max_jerk, t3);
+    s->v = vel;
+    s->a = 0.0;
+    s->p += vel * (t - t3);
+}
+
+/* the position where a stop begun in state s comes to rest */
+static double rest_pos(state_t s, double max_acc, double max_jerk)
+{
+    ramp(&s, 0.0, max_acc, max_jerk, 1e9);
+    return s.p;
+}
+
+/* Where would a stop begun now come to rest? Short of the target: ramp to
+   max_vel towards it. Past the target: ramp the other way. On it: stop.
+   When the time to stop falls inside the period, the period is split there,
+   so the axis lands on the target within the acceleration and jerk limits. */
+void simple_scurve_tp_update(simple_tp_t *tp, double period)
+{
+    const double max_acc = tp->max_acc, max_jerk = tp->max_jerk;
+    const double tiny_dp = TINY_DP(max_acc, period);
+    const state_t now = {0.0, tp->curr_vel, tp->curr_acc};
+    state_t next = now;
+    double pos_err, left;
+
+    if (!tp->enable) {
+        /* stop, and stay there when next enabled */
+        tp->pos_cmd = tp->curr_pos;
+    }
     pos_err = tp->pos_cmd - tp->curr_pos;
-    
-    if (tp->enable) {
-        /* positive and negative errors require some sign flipping to
-        avoid sqrt(negative) */
-        if (fabs(pos_err) > tiny_dp) {
-            abort = 0;
-            tp->active = 1;
-        } else {
-            abort = 1;
-        }
+    if (now.v == 0.0 && now.a == 0.0 && fabs(pos_err) <= tiny_dp) {
+        tp->active = 0;
+        tp->curr_jerk = 0.0;
+        return;
+    }
+
+    /* aim inside tiny_dp, short of the target: a position on a soft limit
+       counts as over it */
+    if (pos_err > 0.0) {
+        pos_err -= 0.5 * tiny_dp;
+    } else if (pos_err < 0.0) {
+        pos_err += 0.5 * tiny_dp;
+    }
+
+    left = tp->enable ? pos_err - rest_pos(now, max_acc, max_jerk) : 0.0;
+    if (fabs(left) <= 0.01 * tiny_dp) {
+        ramp(&next, 0.0, max_acc, max_jerk, period);
     } else {
-        /* planner disabled, request zero velocity */
-        if (fabs(Vc) < tiny_dp){
-            tp->enable = 0;
-            simple_tp_update_normal(tp, T);
-            return;
-        }
-        abort = 1;
-    }
+        const double vel = left > 0.0 ? tp->max_vel : -tp->max_vel;
+        double left_end;
 
-    if(fabs(tp->last_pos_cmd - tp->pos_cmd) > tiny_dp) {
-        tp->status = 0;
-        tp->last_move_length = 0;
-    }
+        ramp(&next, vel, max_acc, max_jerk, period);
+        left_end = pos_err - rest_pos(next, max_acc, max_jerk);
+        if (left * left_end < 0.0) {
+            /* the stop is due at t, between lo and hi: false position,
+               halving the weight of an end that stays (Illinois) */
+            double lo = 0.0, hi = period, at_lo = left, at_hi = left_end;
+            double t = 0.0;
+            int i, side = 0;
 
-    if (pos_err > tiny_dp)  dir = 1;
-    else if (pos_err < -tiny_dp)  dir = -1;
-    else dir = 0;
-
-    if(dir != 0){
-        double decLen =  stoppingDist(Vc, Ac, Am, J) ;
-        nextSpeed(Vc, Ac, period, Vm * dir , Am, tp->max_jerk, &vel_req, &acc_req, &tp->curr_jerk);
-        double moveL = sc_distance(T, curr_vel, curr_acc, curr_jerk);
-        double decLen2 = stoppingDist(vel_req, acc_req, Am, J);
-       
-        if(abort == 1 ){
-            nextSpeed(Vc, Ac, period, 0 , Am, tp->max_jerk, &vel_req, &acc_req, &tp->curr_jerk);
-
-        }else if(tp->status == 2){
-            simple_tp_update_normal(tp, T);
-            return;
-        }else if(fabs(fabs(pos_err) - decLen) <= 0.000001 || fabs(pos_err) - moveL * dir <= decLen2 || fabs(pos_err) <= decLen || tp->status == 1){
-            nextSpeed(Vc, Ac, T, 0 * dir , Am, tp->max_jerk, &vel_req, &acc_req, &tp->curr_jerk);
-            double move = sc_distance(T, curr_vel, curr_acc, tp->curr_jerk);
-            double error = fabs(pos_err) - decLen;
-
-            if (error > 0 && (error < tp->last_move_length * dir && error > move * dir))
-            {   
-                tp->curr_acc = curr_acc;
-                tp->curr_vel = curr_vel;
-                tp->curr_jerk = curr_jerk;
-                tp->curr_pos += error * dir;
-                return;
-            }else if(error < 0){
+            for (i = 0; i < 20; i++) {
+                double at_t;
+                t = (lo * at_hi - hi * at_lo) / (at_hi - at_lo);
+                next = now;
+                ramp(&next, vel, max_acc, max_jerk, t);
+                at_t = pos_err - rest_pos(next, max_acc, max_jerk);
+                if (fabs(at_t) <= 0.001 * tiny_dp) {
+                    break;
+                }
+                if (at_t * left > 0.0) {
+                    lo = t;
+                    at_lo = at_t;
+                    if (side > 0) at_hi /= 2.0;
+                    side = 1;
+                } else {
+                    hi = t;
+                    at_hi = at_t;
+                    if (side < 0) at_lo /= 2.0;
+                    side = -1;
+                }
             }
-            
-            if (fabs(move) > fabs(pos_err))
-            {
-                tp->status = 2;
-                simple_tp_update_normal(tp, T);
-                return;
-            }
-            else if (vel_req == 0 && fabs(pos_err) > tiny_dp)
-            {
-                tp->status = 2;
-                simple_tp_update_normal(tp, T);
-                return;
-            }
-            else if (fabs(vel_req) < tiny_dp)
-            {
-                tp->status = 2;
-                simple_tp_update_normal(tp, T); 
-                return;
-            }
-        }else{
-            nextSpeed(Vc, Ac, period, Vm * dir , Am, tp->max_jerk, &vel_req, &acc_req, &tp->curr_jerk);
-            double move = sc_distance(T, curr_vel, curr_acc, tp->curr_jerk);
-            double error = fabs(pos_err) - decLen;
-            if (error > 0 && (error < tp->last_move_length * dir && error > move * dir))
-            {
-                tp->curr_acc = curr_acc;
-                tp->curr_vel = curr_vel;
-                tp->curr_jerk = curr_jerk;
-                tp->curr_pos += error * dir;
-                return;
-            }else if(error < 0){
-            }
-        } 
-    }else{
-        /* at the target: stop here, without the step the last cycle's
-           speed would still take, which would put it back outside */
-        vel_req = 0.0;
-        tp->curr_jerk = 0;
-        curr_vel = 0.0;
-        curr_acc = 0.0;
-    }
-
-    /* a max_vel lowered under the current speed is reached by the ramp
-       above, within the acceleration and jerk limits, not in one step */
-    if (fabs(curr_vel) <= tp->max_vel) {
-        if (vel_req > tp->max_vel) {
-            vel_req = tp->max_vel;
-        } else if (vel_req < -tp->max_vel) {
-            vel_req = -tp->max_vel;
+            ramp(&next, 0.0, max_acc, max_jerk, period - t);
         }
     }
 
-    tp->curr_acc = acc_req;
-    tp->curr_vel = vel_req;
-
-
-    if (tp->curr_vel != 0.0){
-	    tp->active = 1;         
-    } else {
-        tp->curr_vel = 0;
-	    tp->active = 0;
+    tp->curr_jerk = (next.a - tp->curr_acc) / period;
+    tp->curr_acc = next.a;
+    tp->curr_vel = next.v;
+    tp->curr_pos += next.p;
+    if (!tp->enable) {
+        tp->pos_cmd = tp->curr_pos;
     }
-    tp->last_move_length = curr_vel * period + 0.5 * curr_acc * period * period + (tp->curr_jerk * period * period * period) / 6;
-    tp->curr_pos += tp->last_move_length;
-#undef Vc
-#undef Ac
-#undef Am
-#undef Vm
-#undef T
-#undef J
+    tp->active = next.v != 0.0 || next.a != 0.0
+                 || fabs(tp->pos_cmd - tp->curr_pos) > tiny_dp;
 }
