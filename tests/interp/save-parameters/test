@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Check the files left by rs274 after saving interpreter parameters."""
+
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+
+def defaults():
+    # G28 and G30 positions, G92 state and the selected coordinate system.
+    numbers = [*range(5161, 5170), *range(5181, 5190), *range(5210, 5221)]
+    # Each of the nine work coordinate systems has nine offsets and a rotation.
+    for system in range(9):
+        first = 5221 + 20 * system
+        numbers.extend(range(first, first + 10))
+    # A new file selects G54 (#5220 = 1). All other values start at zero.
+    return "".join(f"{n}\t{1 if n == 5220 else 0:.6f}\n" for n in numbers).encode()
+
+
+with TemporaryDirectory() as tmp:
+    work = Path(tmp)
+    var = work / "test.var"
+    bak = work / "test.var.bak"
+    new = work / "test.var.new"
+    (work / "tool.tbl").touch()
+
+    def save(command=""):
+        # M2 lets rs274 finish normally and save any assignment at exit.
+        (work / "test.ngc").write_text(command + "\nM2\n")
+        subprocess.run(["rs274", "-g", "-t", "tool.tbl", "-v", var.name, "test.ngc"],
+                       cwd=work, stdout=subprocess.DEVNULL, check=True)
+
+    def check_files(current, previous):
+        if var.read_bytes() != current:
+            raise AssertionError("Unexpected parameter file contents")
+        if bak.read_bytes() != previous:
+            raise AssertionError("Unexpected backup contents")
+
+    print("Create the parameter file and preserve an existing backup")
+    initial = defaults()
+    bak.write_bytes(b"older backup\n")
+    save()
+    check_files(initial, b"older backup\n")
+
+    print("Save a changed parameter and back up the original")
+    # Assigning the saved G28 X position (#5161) requires no motion.
+    changed = initial.replace(b"5161\t0.000000\n", b"5161\t1.000000\n")
+    save("#5161 = 1")
+    check_files(changed, initial)
+
+    # A hard link detects replacement even when bytes and timestamps match.
+    # An unchanged save must also leave any recoverable .new file intact.
+    original = work / "original"
+    os.link(var, original)
+    new.write_bytes(b"saved for recovery\n")
+    for description, command in [
+        ("Leave an unchanged file alone", ""),
+        ("Leave a value that rounds to the same six decimals alone", "#5161 = 1.0000001"),
+    ]:
+        print(description)
+        save(command)
+        check_files(changed, initial)
+        if not var.samefile(original):
+            raise AssertionError("Replaced an unchanged parameter file")
+        if new.read_bytes() != b"saved for recovery\n":
+            raise AssertionError("Overwrote .new for an unchanged save")
+    original.unlink()
+    new.unlink()
+
+    def check_repair(incomplete):
+        # Startup should repair the file. The save at exit must leave the
+        # incomplete original in .bak instead of backing up the repair.
+        var.write_bytes(incomplete)
+        save()
+        check_files(changed, incomplete)
+
+    # The read loop fills gaps between records. A separate loop supplies
+    # required parameters after EOF. Exercise each path in isolation.
+    print("Restore a missing parameter between records")
+    check_repair(changed.replace(b"5162\t0.000000\n", b""))
+    print("Restore a missing parameter at the end")
+    check_repair(changed.replace(b"5390\t0.000000\n", b""))
+
+    # The numeric values still match, but the file differs by one byte.
+    print("Restore the final newline")
+    check_repair(changed[:-1])
+
+    print("Keep both files when .new is a directory")
+    # A directory reliably prevents fopen("w") even when running as root.
+    # The interpreter ignores the save result, so check both files directly.
+    previous = bak.read_bytes()
+    new.mkdir()
+    save("#5161 = 2")
+    check_files(changed, previous)
+    if not new.is_dir():
+        raise AssertionError("Removed the directory blocking the save")
