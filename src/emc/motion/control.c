@@ -1580,7 +1580,12 @@ static void get_pos_cmds(long period)
 	        continue;
             }
             // extra joint is not managed herein after homing:
-            if (IS_EXTRA_JOINT(joint_num) && get_homed(joint_num)) continue;
+            if (IS_EXTRA_JOINT(joint_num) && get_homed(joint_num)) {
+                // else the end of homing stays on the pins
+                joint->acc_cmd = 0.0;
+                joint->jerk_cmd = 0.0;
+                continue;
+            }
 
 	    if(joint->acc_limit > emcmotStatus->acc)
 		joint->acc_limit = emcmotStatus->acc;
@@ -1625,10 +1630,7 @@ static void get_pos_cmds(long period)
             joint->jerk_cmd = joint->free_tp.curr_jerk;
             joint->pos_cmd = joint->free_tp.curr_pos;
             joint->vel_cmd = joint->free_tp.curr_vel;
-            //no acceleration output form simple_tp, but the pin will
-            //still show the acceleration from the interpolation.
-            //it's delayed, but that's ok during jogging or homing.
-            joint->acc_cmd = 0.0;
+            joint->acc_cmd = joint->free_tp.curr_acc;
             joint->coarse_pos = joint->free_tp.curr_pos;
             /* update joint status flag and overall status flag */
             if ( joint->free_tp.active ) {

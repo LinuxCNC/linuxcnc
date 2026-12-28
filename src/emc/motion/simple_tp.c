@@ -28,6 +28,7 @@ void simple_tp_update(simple_tp_t *tp, double period)
 void simple_tp_update_normal(simple_tp_t *tp, double period)
 {
     double max_dv, tiny_dp, pos_err, vel_req;
+    const double old_vel = tp->curr_vel;
 
     tp->active = 0;
     /* compute max change in velocity per servo period */
@@ -77,6 +78,7 @@ void simple_tp_update_normal(simple_tp_t *tp, double period)
     } else {
 	tp->curr_vel = vel_req;
     }
+    tp->curr_acc = (tp->curr_vel - old_vel) / period;
     /* check for still moving */
     if (tp->curr_vel != 0.0) {
 	/* yes, mark planner active */
