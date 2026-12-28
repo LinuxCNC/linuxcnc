@@ -444,7 +444,7 @@ Suggestion: Split this in to an Error and a Status flag register..
 #define FS_ENABLED 0x02
 #define AF_ENABLED 0x04
 #define FH_ENABLED 0x08
-#define SS_LOCKED  0x10
+#define SS_LOCKED  0x10	/* inside a G74, G76 or G84 cycle */
 
 /* This structure contains all of the data associated with
    a single joint.  Note that this structure does not need
@@ -611,6 +611,7 @@ Suggestion: Split this in to an Error and a Status flag register..
 		/* the above set is the enables in effect for new moves */
 	/* the rest are updated every cycle */
 	double net_feed_scale;	/* net scale factor for all motion */
+	int feed_inhibited;	/* motion.feed-inhibit is in effect */
 	unsigned char enables_queued;	/* flags for FS, SS, etc */
 		/* the above set is the enables in effect for the
 		   currently executing move */

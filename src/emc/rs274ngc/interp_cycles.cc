@@ -299,6 +299,7 @@ int Interp::convert_cycle_g74_g84(block_pointer block,
     case CANON_PLANE::XY:
        DISABLE_FEED_OVERRIDE();
        DISABLE_SPEED_OVERRIDE(spindle);
+       LOCK_SPEED_OVERRIDE(spindle); // marks the cycle for the inhibit pins
        cycle_feed(block, plane, x, y, bottom_z);
        STOP_SPINDLE_TURNING(spindle);
        // the zero parameter suppresses the wait for at-speed on next feed
@@ -318,6 +319,7 @@ int Interp::convert_cycle_g74_g84(block_pointer block,
     case CANON_PLANE::YZ:
        DISABLE_FEED_OVERRIDE();
        DISABLE_SPEED_OVERRIDE(spindle);
+       LOCK_SPEED_OVERRIDE(spindle); // marks the cycle for the inhibit pins
        cycle_feed(block, plane, bottom_z, x, y);
        STOP_SPINDLE_TURNING(spindle);
        if (motion == G_84)
@@ -336,6 +338,7 @@ int Interp::convert_cycle_g74_g84(block_pointer block,
     case CANON_PLANE::XZ:
        DISABLE_FEED_OVERRIDE();
        DISABLE_SPEED_OVERRIDE(spindle);
+       LOCK_SPEED_OVERRIDE(spindle); // marks the cycle for the inhibit pins
        cycle_feed(block, plane, y, bottom_z, x);
        STOP_SPINDLE_TURNING(spindle);
        if (motion == G_84)
@@ -359,6 +362,8 @@ int Interp::convert_cycle_g74_g84(block_pointer block,
     ENABLE_FEED_OVERRIDE();
    if(save_spindle_override_enable)
     ENABLE_SPEED_OVERRIDE(spindle);
+   else
+    DISABLE_SPEED_OVERRIDE(spindle); // clears the lock
 
    return INTERP_OK;
 

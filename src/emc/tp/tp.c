@@ -3773,6 +3773,12 @@ STATIC tp_err_t tpActivateSegment(TP_STRUCT * const tp, TC_STRUCT * const tc) {
         tc->accel_mode = TC_ACCEL_RAMP;
     }
 
+    // A thread cannot be held once it is started, so hold it here
+    if (tc->synchronized == TC_SYNC_POSITION && !emcmotStatus->spindleSync
+            && emcmotStatus->feed_inhibited) {
+        return TP_ERR_WAITING;
+    }
+
     // Do at speed checks that only happen once
     int needs_atspeed = tc->atspeed ||
         (tc->synchronized == TC_SYNC_POSITION && !(emcmotStatus->spindleSync));
@@ -4663,6 +4669,7 @@ int tpRunCycle(TP_STRUCT * const tp, long period)
             break;
         case TC_SYNC_VELOCITY:
             tp_debug_print("sync velocity\n");
+            emcmotStatus->spindleSync = 0;
             tpSyncVelocityMode(tp, tc, nexttc);
             break;
         case TC_SYNC_POSITION:

@@ -159,7 +159,8 @@ Note: feed-hold applies to G-code commands -- not jogs.
 If the machine is performing a spindle synchronized move when this pin
 goes TRUE, the spindle synchronized motion will finish, and any
 following moves will be inhibited (this is to prevent damage to the
-machine, the tool, or the work piece).
+machine, the tool, or the work piece). A G74 or G84 tapping cycle
+likewise finishes its retract first.
 
 If the machine is in the middle of a (non-spindle synchronized) move
 when this pin goes TRUE, the machine will decelerate to a stop at the
@@ -519,6 +520,8 @@ Example: loadrt motmod ... **unlock_joints_mask=**0x38 creates unlock pins for j
   be hooked to the index-enable pin of the spindle encoder.
 **spindle.**_M_**.inhibit** IN BOOL::
   When TRUE, the spindle speed is set and held to 0.
+  If this pin goes TRUE during a spindle synchronized move or a G74 or G84
+  tapping cycle, the spindle stops when that move or cycle has finished.
 **spindle.**_M_**.is-oriented** IN BOOL::
   Acknowledge pin for spindle-orient. Completes orient cycle.
   If spindle-orient was true when spindle-is-oriented was asserted,
