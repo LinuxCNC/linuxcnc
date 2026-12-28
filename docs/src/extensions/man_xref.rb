@@ -36,7 +36,8 @@ module LinuxCNCDocs
 
     # One  name(section)  token.  Name starts with a letter/underscore so
     # version-like "3.5(1)" never matches; the section is a single digit.
-    TOKEN = /\b([A-Za-z_][A-Za-z0-9_.\-]*)\((\d)\)/.freeze
+    # The name may be bold, "*name*(section)", the usual man page style.
+    TOKEN = /(\*{0,2})\b([A-Za-z_][A-Za-z0-9_.\-]*)\1\((\d)\)/.freeze
 
     # Inline source spans that must never be rewritten.  Note compat-mode
     # legacy 'quotes' are emphasis (<em>), not code, so they stay linkable.
@@ -148,8 +149,8 @@ module LinuxCNCDocs
 
     def link_token(match, ctx)
       whole = match[0]
-      return whole if match[1].downcase == ctx[:self_name] && match[2] == ctx[:self_vol]
-      href = ctx[:idx]["#{match[1].downcase}\t#{match[2]}"]
+      return whole if match[2].downcase == ctx[:self_name] && match[3] == ctx[:self_vol]
+      href = ctx[:idx]["#{match[2].downcase}\t#{match[3]}"]
       # compat-mode swallows link-macro attributes; put the styling role
       # on a wrapping span instead of on the anchor.
       href ? %([.man-xref]#link:#{ctx[:base]}#{href}[#{whole}]#) : whole
