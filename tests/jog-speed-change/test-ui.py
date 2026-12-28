@@ -145,7 +145,7 @@ with open(LOG) as f:
 samples = []
 for line in lines[:-1]:
     v = line.split()
-    if len(v) == 4:
+    if len(v) == 5:
         samples.append([float(x) for x in v[1:]])
 print("%d samples" % len(samples))
 for i, what in enumerate(("joint 0", "axis X")):
@@ -166,6 +166,13 @@ for i, what in enumerate(("joint 0", "axis X")):
     back = sum(1 for v in samples if v[i] < 0 and (i == 1 or not v[2]))
     if back:
         error("%s ran backwards in %d servo cycles" % (what, back))
+# in free mode joint.0.acc-cmd is the change of the speed; the S-curve planner
+# gives the acceleration at the end of the cycle, not its mean
+off = max((abs(b[3] - (b[0] - a[0]) / SERVO)
+           for a, b in zip(samples, samples[1:]) if not a[2] and not b[2]), default=0.0)
+print("joint 0: acc-cmd within %.3f of the change of the speed" % off)
+if off > JERK * SERVO + 0.01:
+    error("joint.0.acc-cmd is off by %.2f from the change of the speed" % off)
 if not samples:
     error("no samples")
 overruns = int(hal.get_value("sampler.0.overruns"))
