@@ -61,7 +61,10 @@ int setbits(hm2_sserial_remote_t *chan, rtapi_u64 *val, int start, int len){
     return start + len;
 }
 
-int hm2_sserial_wait(hostmot2_t *hm2, hm2_sserial_instance_t *inst, long period){
+// chan_mask: the channels the command addressed, whose error bits in the data
+// register to check once it has cleared (0: none, e.g. after a stop)
+int hm2_sserial_wait(hostmot2_t *hm2, hm2_sserial_instance_t *inst,
+                     rtapi_u32 chan_mask, long period){
     // real-time wait function (relies on process data)
     *inst->command_reg_write = 0x80000000; // mask pointless writes
     inst->timer -= period;
@@ -74,8 +77,11 @@ int hm2_sserial_wait(hostmot2_t *hm2, hm2_sserial_instance_t *inst, long period)
                 "Timeout waiting for CMD to clear\n");
         return -1;
     }
-    if (*(inst->data_reg_read) & (1 << inst->remotes[inst->r_index].index)){
-        HM2_ERR("Error after doit clear\n");
+    // not remotes[r_index]: r_index is update_params' loop counter, and
+    // num_remotes (past the array) once its scan is done
+    if (*inst->data_reg_read & chan_mask){
+        HM2_ERR("Error after doit clear (channels 0x%x, data 0x%x)\n",
+                chan_mask, *inst->data_reg_read);
         return -1;
     }
     return 0;
@@ -1458,7 +1464,7 @@ fail1:
                     *inst->command_reg_write = 0x800; // stop all
                     break;
                  case 1:
-                    ret = hm2_sserial_wait(hm2, inst, period);
+                    ret = hm2_sserial_wait(hm2, inst, 0, period);
                     if (ret > 0) break;
                     // FIXME: Assigns 100 to state3 and then unconditionally assigns 2
                     if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
@@ -1467,7 +1473,7 @@ fail1:
                     *inst->command_reg_write = 0xF00 | (1 << r->index); // channel in setup mode
                     break;
                 case 2: // Unlock Nonvol access
-                    ret = hm2_sserial_wait(hm2, inst, period);
+                    ret = hm2_sserial_wait(hm2, inst, 1 << r->index, period);
                     if (ret > 0) break;
                     // FIXME: Assigns 100 to state3 and then 3 or 4 inside the if/else.
                     if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
@@ -1486,7 +1492,7 @@ fail1:
                     }
                     break;
                 case 3: // wait for doit clear
-                    ret = hm2_sserial_wait(hm2, inst, period);
+                    ret = hm2_sserial_wait(hm2, inst, 1 << r->index, period);
                     if (ret > 0) break;
                     // FIXME: Assigns 100 to state3 and then unconditionally assigns 4
                     if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
@@ -1539,7 +1545,7 @@ fail1:
                     hal_set_ui32(inst->state3, 5);
                     break;
                 case 5: // wait for doit clear
-                    ret = hm2_sserial_wait(hm2, inst, period);
+                    ret = hm2_sserial_wait(hm2, inst, 1 << r->index, period);
                     if (ret > 0) break;
                     // FIXME: Assigns 100 to state3 and then 7 or 8 inside the if/else.
                     if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
@@ -1577,7 +1583,7 @@ fail1:
                     }
                     break;
                 case 7: // wait for doit clear
-                    ret = hm2_sserial_wait(hm2, inst, period);
+                    ret = hm2_sserial_wait(hm2, inst, 1 << r->index, period);
                     if (ret > 0) break;
                     // FIXME: Assigns 100 to state3 and then unconditionally assigns 8
                     if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
@@ -1591,7 +1597,7 @@ fail1:
                     hal_set_ui32(inst->state3, 9);
                     break;
                 case 9: //wait for final stop-all
-                    ret = hm2_sserial_wait(hm2, inst, period);
+                    ret = hm2_sserial_wait(hm2, inst, 0, period);
                     if (ret > 0) break;
                     // FIXME: Assigns 100 to state3 and then unconditionally assigns 0
                     if (ret < 0) hal_set_ui32(inst->state3, 100); // quit and tidy up
@@ -1778,7 +1784,7 @@ void hm2_sserial_prepare_tram_write(hostmot2_t *hm2, long period){
         switch (hal_get_ui32(inst->state) & 0xFF){
 
             case 0: // Idle
-                if (! hal_get_bool(inst->run)){ break; }
+                if (! hal_get_bool(inst->run)){ inst->start_fails = 0; break; }
                 // Check for any changed parameters
                 if (hm2_sserial_update_params(hm2, inst, period) > 0) break;
                 //set the modes for the cards
@@ -1787,11 +1793,35 @@ void hm2_sserial_prepare_tram_write(hostmot2_t *hm2, long period){
                 HM2_DBG("Enabled Remotes tag = = %x\n", inst->tag);
                 hal_set_ui32(inst->fault_count, 0);
                 inst->doit_err_count = 0;
+                inst->pd_ready = false;
                 inst->timer = 2100000000;
                 hal_set_ui32(inst->state, 2);
                 break;
             case 2: // just transitioning to running
-                if (hm2_sserial_wait(hm2, inst, period) > 0) break;
+                {
+                    int r = hm2_sserial_wait(hm2, inst, inst->tag, period);
+                    if (r > 0) break;
+                    if (r < 0) {
+                        // a channel didn't start. Going on to state 3 ran DoIts
+                        // on a channel that wasn't running: no error bit, no
+                        // fault count, and the pins read 0.000 until the next
+                        // restart. Stop and start again; after 3 tries stay
+                        // stopped (state 10, the run pin must cycle)
+                        if (++inst->start_fails <= 3) {
+                            HM2_ERR("Smart Serial port %i: a remote didn't start, "
+                                    "starting again (%i)\n", inst->index, inst->start_fails);
+                            hal_set_ui32(inst->state, 4);
+                        } else {
+                            HM2_ERR("Smart Serial port %i: a remote didn't start "
+                                    "after 3 tries: port stopped (cycle its run pin)\n", inst->index);
+                            *inst->command_reg_write = 0x800;
+                            hal_set_ui32(inst->state, 10);
+                        }
+                        break;
+                    }
+                }
+                inst->start_fails = 0;
+                inst->pd_ready = false;
                 hal_set_ui32(inst->state, 3);
                 break;
             case 3: // normal running
@@ -1800,6 +1830,8 @@ void hm2_sserial_prepare_tram_write(hostmot2_t *hm2, long period){
                     break;
                 }
                 hm2_sserial_write_pins(hm2, inst);
+                // the next read has a process-data transfer to read
+                inst->pd_ready = true;
                 break;
             case 4: // run to stop transition
                 *inst->command_reg_write = 0x800;
@@ -1807,7 +1839,7 @@ void hm2_sserial_prepare_tram_write(hostmot2_t *hm2, long period){
                 hal_set_ui32(inst->state, 5);
                 break;
             case 5:
-                if (hm2_sserial_wait(hm2, inst, period) > 0) break;
+                if (hm2_sserial_wait(hm2, inst, 0, period) > 0) break;
                 hal_set_ui32(inst->state, 0);
                 break;
             case 10:// Do-nothing state for serious errors. require run pin to cycle
@@ -2015,8 +2047,15 @@ void hm2_sserial_process_tram_read(hostmot2_t *hm2, long period){
         hm2_sserial_instance_t *inst = &hm2->sserial.instance[i];
         inst->ever_read = true;
         if (hal_get_ui32(inst->state) != 3) continue ; // Only work on running instances
+        // no process-data DoIt yet since the start: the registers hold the
+        // setup exchange's bytes
+        if (!inst->pd_ready) continue;
+        // the previous DoIt not finished: a partial transfer
+        if (*inst->command_reg_read) continue;
         for (c = 0 ; c < inst->num_remotes ; c++ ) {
             hm2_sserial_remote_t *chan = &inst->remotes[c];
+            // only from a transfer that didn't fail, as the write side does
+            if (*inst->data_reg_read & (1 << chan->index)) continue;
             hm2_sserial_read_pins(chan);
         }
     }
