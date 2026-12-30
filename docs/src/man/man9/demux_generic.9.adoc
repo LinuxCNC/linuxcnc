@@ -89,7 +89,7 @@ separately.
 
 == SEE ALSO
 
-mux_generic(9)
+*mux_generic*(9)
 
 == AUTHOR
 

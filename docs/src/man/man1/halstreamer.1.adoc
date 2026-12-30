@@ -71,7 +71,7 @@ If it is terminated before the input ends, it returns failure.
 
 == SEE ALSO
 
-streamer(9), sampler(9), halsampler(1)
+*streamer*(9), *sampler*(9), *halsampler*(1)
 
 
 == AUTHOR

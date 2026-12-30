@@ -44,26 +44,26 @@ of *<limits.h>* because that header file is not available to kernel modules.
 === Non-realtime code
 
 Certain functions are not available in non-realtime code.
-This includes functions that perform direct device access such as *rtapi_inb(3)*.
+This includes functions that perform direct device access such as *rtapi_inb*(3).
 
 === Init/cleanup code
 
 Certain functions may only be called from realtime init/cleanup code.
-This includes functions that perform memory allocation, such as *rtapi_shmem_new(3)*.
+This includes functions that perform memory allocation, such as *rtapi_shmem_new*(3).
 
 === Realtime code
 
 Only a few functions may be called from realtime code.
-This includes functions that perform direct device access such as *rtapi_inb(3)*.
-It excludes most Linux kernel APIs such as do_gettimeofday(3)
-and many rtapi APIs such as rtapi_shmem_new(3).
+This includes functions that perform direct device access such as *rtapi_inb*(3).
+It excludes most Linux kernel APIs such as *do_gettimeofday*(3)
+and many rtapi APIs such as *rtapi_shmem_new*(3).
 
 === Simulator
 
 For an RTAPI module to be buildable in the "sim" environment
 (fake realtime system without special privileges),
 it must not use *any* linux kernel APIs,
-and must not use the RTAPI APIs for direct device access such as *rtapi_inb(3)*.
+and must not use the RTAPI APIs for direct device access such as *rtapi_inb*(3).
 This automatically includes any hardware device drivers,
 and also devices which use Linux kernel APIs to do things like
 create special devices or entries in the */proc* filesystem.

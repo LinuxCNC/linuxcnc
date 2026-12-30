@@ -11,7 +11,7 @@ melfagui - Vismach Virtual Machine GUI
 
 == SEE ALSO
 
-*linuxcnc(1)*
+*linuxcnc*(1)
 
 https://linuxcnc.org/docs/html/gui/vismach.html
 

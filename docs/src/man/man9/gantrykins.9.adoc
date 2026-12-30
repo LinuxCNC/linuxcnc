@@ -13,4 +13,4 @@ kinstype parameter set for KINEMATICS_BOTH. Example:
 
 == SEE ALSO
 
-trivkins(9)
+*trivkins*(9)

@@ -12,7 +12,7 @@ inivar - Query an INI file
 
 == DESCRIPTION
 
-This program has been superseded by **inivalue**(1). The *inivar* program is
+This program has been superseded by *inivalue*(1). The *inivar* program is
 now a script that translates the options and invokes inivalue.
 
 Prints to stdout the INI file result of a variable-in-section search, useful for scripts that want

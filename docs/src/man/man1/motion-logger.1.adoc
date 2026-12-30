@@ -17,7 +17,7 @@ It is largely used by the regression tests and is poorly documented.
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 Much more information about LinuxCNC and HAL is available in the
 LinuxCNC and HAL User Manuals, found at /usr/share/doc/LinuxCNC/.

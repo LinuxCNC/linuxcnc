@@ -42,7 +42,7 @@ As in Linux.
 
 == SEE ALSO
 
-inb(3), inw(3), inl(3), outb(3), outw(3), outl(3), ioperm(3)
+*inb*(3), *inw*(3), *inl*(3), *outb*(3), *outw*(3), *outl*(3), *ioperm*(3)
 
 == AUTHOR
 

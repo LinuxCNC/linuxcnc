@@ -90,6 +90,6 @@ int print_sigs(const char *pattern)
 
 == SEE ALSO
 
-hal_query_t(3),
-hal_list_p(3), hal_list_p_s(3),
-hal_get_s(3)
+*hal_query_t*(3),
+*hal_list_p*(3), *hal_list_p_s*(3),
+*hal_get_s*(3)

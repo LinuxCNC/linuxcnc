@@ -8,7 +8,7 @@ hal_parport - portable access to PC-style parallel ports
 
 == SYNOPSIS
 
-Obsolete: Please use the rtapi_parport(3) interface instead.
+Obsolete: Please use the *rtapi_parport*(3) interface instead.
 
 [source,c]
 ----
@@ -21,7 +21,7 @@ void hal_parport_release(hal_parport_t *port);
 == ARGUMENTS
 
 comp_id::
-  A HAL component identifier returned by an earlier call to hal_init(3).
+  A HAL component identifier returned by an earlier call to *hal_init*(3).
 port::
   A pointer to a hal_parport_t structure.
 base::
@@ -39,7 +39,7 @@ modes::
 == DESCRIPTION
 
 *hal_parport_get* allocates a parallel port for exclusive use of the named HAL component.
-The port must be released with *hal_parport_release()* before the component exits with hal_exit(3).
+The port must be released with *hal_parport_release()* before the component exits with *hal_exit*(3).
 
 == HIGH ADDRESS PROBING
 

@@ -35,4 +35,4 @@ typedef enum *hal_pdir_t*;::
 
 == SEE ALSO
 
-hal_pin_new(3), hal_param_new(3)
+*hal_pin_new*(3), *hal_param_new*(3)

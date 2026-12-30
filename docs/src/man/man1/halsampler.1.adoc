@@ -10,7 +10,7 @@ halsampler - sample data from HAL in realtime
 
 == DESCRIPTION
 
-**sampler**(9) and *halsampler* are used together to sample HAL data in
+*sampler*(9) and *halsampler* are used together to sample HAL data in
 real time and store it in a file. *sampler* is a realtime HAL component
 that exports HAL pins and creates a FIFO in shared memory. It then
 begins sampling data from the HAL and storing it to the FIFO.
@@ -35,7 +35,7 @@ _FILENAME_::
 
 == USAGE
 
-A FIFO must first be created by loading **sampler**(9) with *halcmd loadrt* or a *loadrt* command in a HAL file.
+A FIFO must first be created by loading *sampler*(9) with *halcmd loadrt* or a *loadrt* command in a HAL file.
 Then *halsampler* can be invoked to begin printing data from the FIFO to stdout.
 
 Data is printed one line per sample. If *-t* was specified, the sample
@@ -61,7 +61,7 @@ gap in the sampled data. If *-t* was specified, gaps in the sequential
 sample numbers in the first column can be used to determine exactly how
 many samples were lost.
 
-The data format for *halsampler* output is the same as for **halstreamer**(1)
+The data format for *halsampler* output is the same as for *halstreamer*(1)
 input, so 'waveforms' captured with *halsampler* can be replayed using *halstreamer*.
 The *-t* option should not be used in this case.
 
@@ -77,7 +77,7 @@ specified, it will always return failure when terminated.
 
 == SEE ALSO
 
-sampler(9), streamer(9), halstreamer(1)
+*sampler*(9), *streamer*(9), *halstreamer*(1)
 
 == AUTHOR
 

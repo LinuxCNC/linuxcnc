@@ -85,7 +85,7 @@ In systems with userspace-based realtime support (e.g. Preempt-RT) and
 in systems without realtime support *halcmd* calls the *rtapi_app* which
 creates the realtime environment (simulated realtime, on systems with no
 userspace realtime support) if it did not yet exist, and then loads the
-requested component with a call to *dlopen(3)*.
+requested component with a call to *dlopen*(3).
 
 *unloadrt* _modname_::
   (_unload_ __r__eal__t__ime module) Unloads a realtime HAL module
@@ -343,6 +343,6 @@ PURPOSE.
 
 == SEE ALSO
 
-halrun(1) -- a convenience script to start a realtime environment,
+*halrun*(1) -- a convenience script to start a realtime environment,
 process a HAL or a .tcl file, and optionally start an interactive
-command session using *halcmd* (described here) or haltcl(1).
+command session using *halcmd* (described here) or *haltcl*(1).

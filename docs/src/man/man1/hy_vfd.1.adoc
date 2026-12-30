@@ -157,7 +157,7 @@ You will need to log out and back in again for this to take effect.
   been set true) so to set more than ten parameters it is possible to
   repeatedly load the driver with a set of registers to set then enable
   (setp hy_vfd.enable 1) and unload (unload hy_vfd) the driver at a
-  halrun(1) prompt. For example: +
+  *halrun*(1) prompt. For example: +
   `loadusr -W hy_vfd -d /ttyUSB0 --register PD014=30 --register PD015=30`
   +
   Will set both ramp1 times to 3 seconds. The values should be scaled

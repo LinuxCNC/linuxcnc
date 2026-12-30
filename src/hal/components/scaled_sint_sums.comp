@@ -1,5 +1,5 @@
 component scaled_sint_sums "Sum of four inputs (each with a scale)";
-see_also "sum2(9), weighted_sum(9)";
+see_also "*sum2*(9), *weighted_sum*(9)";
 pin in sint in0;
 pin in sint in1;
 pin in sint in2;

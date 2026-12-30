@@ -6,7 +6,7 @@ option period no;
 function _;
 license "GPL";
 author "John Kasunich";
-see_also " invert(9), div2(9) ";
+see_also "*invert*(9), *div2*(9)";
 
 ;;
 FUNCTION(_) {

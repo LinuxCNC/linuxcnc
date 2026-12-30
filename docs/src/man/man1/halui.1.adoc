@@ -434,7 +434,7 @@ _L_ = axis letter (xyzabcuvw)
 
 == SEE ALSO
 
-axis(1), iocontrol(1)
+*axis*(1), *iocontrol*(1)
 
 == BUGS
 

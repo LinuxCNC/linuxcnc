@@ -191,8 +191,8 @@ This driver has been superseded for most purposes by the hm2_spix driver.
 
 == SEE ALSO
 
-hostmot2(9)
-hm2_spix(9)
+*hostmot2*(9)
+*hm2_spix*(9)
 
 == LICENSE
 

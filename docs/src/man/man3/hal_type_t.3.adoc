@@ -39,6 +39,6 @@ There are 32-bit compatibility getters and setters to handle smaller coding type
 
 == SEE ALSO
 
-hal_pin_new(3), hal_param_new(3),
-hal_query_t(3),
-hal_setter(3), hal_getter(3)
+*hal_pin_new*(3), *hal_param_new*(3),
+*hal_query_t*(3),
+*hal_setter*(3), *hal_getter*(3)

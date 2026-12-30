@@ -16,7 +16,7 @@ Use *latency-test --help* for a description of available options.
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 https://linuxcnc.org/docs/html/install/latency-test.html
 

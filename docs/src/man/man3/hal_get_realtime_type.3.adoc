@@ -31,4 +31,4 @@ Returns the type of the running realtime system. Returns *-EFAULT* if HAL is not
 
 == SEE ALSO
 
-rtapi(3)
+*rtapi*(3)

@@ -40,7 +40,7 @@ interactive session is started for *halcmd* or *haltcl* according to the *-I* or
 
 *halcmd_opts*::
   When a .hal file is specified, the *halcmd_opts* are passed to *halcmd*.
-  See the man page for **halcmd**(1).
+  See the man page for *halcmd*(1).
   When a .tcl file is specified, the only valid options are: -i <INI file> -f <filename[.tcl|.hal]> (alternate means of specifying a file).
 *-I*::
   Run an interactive *halcmd* session
@@ -77,4 +77,4 @@ PURPOSE.
 
 == SEE ALSO
 
-halcmd(1), haltcl(1)
+*halcmd*(1), *haltcl*(1)

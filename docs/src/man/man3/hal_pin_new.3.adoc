@@ -22,7 +22,7 @@ int hal_pin_new_port(int comp_id, hal_pdir_t dir, hal_port_t *pin_ptr, const cha
 == ARGUMENTS
 
 comp_id::
-  HAL component identifier returned by an earlier call to hal_init(3).
+  HAL component identifier returned by an earlier call to *hal_init*(3).
 dir::
   The direction of the pin, from the viewpoint of the component.
   It may be one of `HAL_IN`, `HAL_OUT`, or `HAL_IO`.
@@ -31,7 +31,7 @@ dir::
   A component may assign a value to a pin that is `HAL_OUT` or `HAL_IO`.
   Components may not assign a value to a pin that is `HAL_IN`.
 pin_ptr::
-  The address of the opaque pin data storage reference, which must lie within memory allocated by hal_malloc(3).
+  The address of the opaque pin data storage reference, which must lie within memory allocated by *hal_malloc*(3).
 dflt::
   The default assigned pin value when the pin is created.
 fmt, ...::
@@ -40,8 +40,8 @@ fmt, ...::
 == DESCRIPTION
 
 The **hal_pin_new_*()** family of functions create a new _pin_ object.
-The type of the pin corresponds to one of the hal_type_t(3) types.
-Once a pin has been created, it can be linked to a signal object using hal_link(3).
+The type of the pin corresponds to one of the *hal_type_t*(3) types.
+Once a pin has been created, it can be linked to a signal object using *hal_link*(3).
 A pin contains an opaque reference, which can be dereferenced the appropriate getter/setter.
 Pins of type `HAL_IN` only can use the appropriate getter **hal_get_*()**.
 Pins of type `HAL_OUT` and `HAL_IO` and use the getter and the setter **hal_set_*()**.
@@ -53,8 +53,8 @@ Pins may only be linked to signals of the same type.
 
 The *hal_pin_new_port()* functions is special in that it does not have a default.
 Exact two `HAL_PORT` port pins, one `HAL_IN` and one `HAL_OUT`, must be connected to a `HAL_PORT` type signal.
-You cannot call hal_set_p(3) or hal_get_p(3) on a `HAL_PORT` pin.
-A call to hal_set_s(3) on the port signal will set the queue size.
+You cannot call *hal_set_p*(3) or *hal_get_p*(3) on a `HAL_PORT` pin.
+A call to *hal_set_s*(3) on the port signal will set the queue size.
 
 == RETURN VALUE
 
@@ -62,7 +62,7 @@ Returns zero (0) on success, or a negative errno value on failure.
 
 == SEE ALSO
 
-hal_param_new(3),
-hal_getter(3), hal_setter(3),
-hal_type_t(3), hal_pdir_t(3),
-hal_link(3)
+*hal_param_new*(3),
+*hal_getter*(3), *hal_setter*(3),
+*hal_type_t*(3), *hal_pdir_t*(3),
+*hal_link*(3)

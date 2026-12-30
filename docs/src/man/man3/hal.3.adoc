@@ -69,7 +69,7 @@ so that realtime components and non-realtime programs can access the data.
 
 == REALTIME CONSIDERATIONS
 
-For an explanation of realtime considerations, see rtapi(3).
+For an explanation of realtime considerations, see *rtapi*(3).
 
 == HAL STATUS CODES
 
@@ -168,4 +168,4 @@ void rtapi_app_exit(void)
 
 == SEE ALSO
 
-rtapi(3)
+*rtapi*(3)

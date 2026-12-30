@@ -12,10 +12,10 @@ linuxcncrsh - text-mode interface for commanding LinuxCNC over the network
 
 The command *linuxcncrsh* is a fully-functional text-based user
 interface for LinuxCNC.
-Instead of popping up a GUI window like AXIS(1) and Touchy(1) do, it
+Instead of popping up a GUI window like *AXIS*(1) and *Touchy*(1) do, it
 processes text-mode commands that it receives via the network.
-A human (or a program) can interface with *linuxcncrsh* using telnet(1),
-nc(1) or similar programs.
+A human (or a program) can interface with *linuxcncrsh* using *telnet*(1),
+*nc*(1) or similar programs.
 
 It cannot be stressed enough that all features of LinuxCNC are available
 via the *linuxcncrsh* interface. It can substitute a graphical UI or be

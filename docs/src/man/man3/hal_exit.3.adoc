@@ -23,11 +23,11 @@ comp_id::
 == DESCRIPTION
 
 The function *hal_exit()* shuts down and cleans up HAL and RTAPI.
-It must be called prior to exit by any module that called hal_init(3).
+It must be called prior to exit by any module that called *hal_init*(3).
 
-Each hal_init(3) call must be matched with a *hal_exit()* call.
+Each *hal_init*(3) call must be matched with a *hal_exit()* call.
 Failing to do so will leak resources in HAL memory and may hamper proper shutdown.
-Usually you'd call *hal_exit()* in rtapi_app_exit(3).
+Usually you'd call *hal_exit()* in *rtapi_app_exit*(3).
 
 == REALTIME CONSIDERATIONS
 
@@ -43,5 +43,5 @@ Returns zero (0) on success or a HAL status code:
 
 == SEE ALSO
 
-hal_init(3),
-rtapi_app_exit(3)
+*hal_init*(3),
+*rtapi_app_exit*(3)

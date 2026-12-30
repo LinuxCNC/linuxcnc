@@ -15,7 +15,7 @@ https://linuxcnc.org/docs/html/gui/ngcgui.html
 
 == SEE ALSO
 
-ngcgui(1), linuxcnc(1)
+*ngcgui*(1), *linuxcnc*(1)
 
 Much more information about LinuxCNC and HAL is available in the
 LinuxCNC and HAL User Manuals, found at /usr/share/doc/LinuxCNC/.

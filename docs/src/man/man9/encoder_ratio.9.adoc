@@ -76,4 +76,4 @@ The *encoder-ratio.N.* format is shown in the following descriptions.
 
 == SEE ALSO
 
-encoder(9)
+*encoder*(9)

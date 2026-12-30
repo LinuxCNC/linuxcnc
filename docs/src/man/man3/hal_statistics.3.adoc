@@ -71,4 +71,4 @@ Returns zero (0) on success or a negative errno code:
 
 == SEE ALSO
 
-hal_query_t(3)
+*hal_query_t*(3)

@@ -26,4 +26,4 @@ None
 
 == SEE ALSO
 
-rtapi_task_start(3), rtapi_task_pause(3)
+*rtapi_task_start*(3), *rtapi_task_pause*(3)

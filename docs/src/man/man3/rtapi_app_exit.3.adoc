@@ -36,4 +36,4 @@ Called automatically by the rtapi infrastructure in an initialization (not realt
 
 == SEE ALSO
 
-rtapi_app_main(3), rtapi_exit(3), hal_exit(3)
+*rtapi_app_main*(3), *rtapi_exit*(3), *hal_exit*(3)

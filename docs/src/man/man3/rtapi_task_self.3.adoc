@@ -26,4 +26,4 @@ The task number previously returned by *rtapi_task_new* or -EINVAL.
 
 == SEE ALSO
 
-rtapi_task_new(3)
+*rtapi_task_new*(3)

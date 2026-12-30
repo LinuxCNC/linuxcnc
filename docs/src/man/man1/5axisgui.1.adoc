@@ -10,7 +10,7 @@
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 See the main LinuxCNC documentation for more details at
 https://linuxcnc.org/docs/html/gui/vismach.html.

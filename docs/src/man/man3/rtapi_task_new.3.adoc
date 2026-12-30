@@ -23,7 +23,7 @@ arg::
 prio::
   A task priority value returned by *rtapi_prio_xxxx*
 owner::
-  The module ID from rtapi_init(3).
+  The module ID from *rtapi_init*(3).
 task_id::
   A task ID returned by a previous call to *rtapi_task_new*
 
@@ -46,5 +46,5 @@ On failure, returns an RTAPI status code.
 
 == SEE ALSO
 
-rtapi_prio(3), rtapi_task_start(3), rtapi_task_wait(3),
-rtapi_task_resume(3)
+*rtapi_prio*(3), *rtapi_task_start*(3), *rtapi_task_wait*(3),
+*rtapi_task_resume*(3)

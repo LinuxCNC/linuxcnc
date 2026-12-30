@@ -86,4 +86,4 @@ int print_comps(const char *pattern)
 
 == SEE ALSO
 
-hal_query_t(3)
+*hal_query_t*(3)

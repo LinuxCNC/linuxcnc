@@ -48,4 +48,4 @@ On failure, returns a negative errno value:
 
 == SEE ALSO
 
-hal_exit(3)
+*hal_exit*(3)

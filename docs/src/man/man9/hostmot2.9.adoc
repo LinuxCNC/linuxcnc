@@ -218,7 +218,7 @@ reasonable to load these cards with no config string at all.
  Unconnected channels will default to GPIO, but the pin values will
  vary semi-randomly during boot when card-detection runs, to it is best
  to actively disable any channel that is to be used for GPIO. See
- sserial(9) for more information.
+ *sserial*(9) for more information.
 *num_bspis* [optional, default: -1]::
  Only enable the first N Buffered SPI drivers. If N is -1 then all the
  drivers are enabled. Each BSPI driver can address 16 devices.
@@ -1029,7 +1029,7 @@ Each stepgen instance has the following pins and parameters:
  .dirhold (uint, rw)::
  Minimum duration of stable Direction signal after a step ends, in nanoseconds.
  .step_type (uint, rw)::
- Output format, like the step_type modparam to the software stepgen(9)
+ Output format, like the step_type modparam to the software *stepgen*(9)
  component: 0 = Step/Dir, 1 = Up/Down, 2 = Quadrature, 3+ = table-lookup mode.
  In this mode the step_type parameter determines how long the step sequence is.
  Additionally the stepgen_width parameter in the loadrt config string
@@ -1081,7 +1081,7 @@ Mesa 8i20 2.2 kW 3-phase drive or 7I64 48-way I/O cards to be connected to a sin
 The driver auto-detects the connected hardware port, channel and device type.
 Devices can be connected in any order to any active channel of an active port (see the config modparam definition above).
 
-For full details of the smart-serial devices see sserial(9).
+For full details of the smart-serial devices see *sserial*(9).
 
 === BSPI
 
@@ -1090,9 +1090,9 @@ Instead the driver exports a set of functions that can be used by a sub-driver f
 Typically, these would be written in the "comp".
 
 Pre-processing language: see https://linuxcnc.org/docs/html/hal/comp.html or man halcompile for further details.
-See mesa_7i65(9) and the source of mesa_7i65.comp for details of a typical sub-driver.
-See hm2_bspi_setup_chan(3), hm2_bspi_write_chan(3), hm2_tram_add_bspi_frame(3), hm2_allocate_bspi_tram(3),
-hm2_bspi_set_read_function(3) and hm2_bspi_set_write_function(3) for the exported functions.
+See *mesa_7i65*(9) and the source of mesa_7i65.comp for details of a typical sub-driver.
+See *hm2_bspi_setup_chan*(3), *hm2_bspi_write_chan*(3), *hm2_tram_add_bspi_frame*(3), *hm2_allocate_bspi_tram*(3),
+*hm2_bspi_set_read_function*(3) and *hm2_bspi_set_write_function*(3) for the exported functions.
 
 The names of the available channels are printed to standard output
 during the driver loading process and take the form
@@ -1104,8 +1104,8 @@ The UART driver also does not create any HAL pins, instead it declares two simpl
 read/write functions and a setup function to be utilised by user-written code.
 Typically this would be written in the "comp" pre-processing language:
 see https://linuxcnc.org/docs/html/hal/comp.html or man halcompile for further details.
-See mesa_uart(9) and the source of mesa_uart.comp for details of a typical sub-driver.
-See hm2_uart_setup_chan(3), hm2_uart_send(3), hm2_uart_read(3) and hm2_uart_setup(3).
+See *mesa_uart*(9) and the source of mesa_uart.comp for details of a typical sub-driver.
+See *hm2_uart_setup_chan*(3), *hm2_uart_send*(3), *hm2_uart_read*(3) and *hm2_uart_setup*(3).
 
 The names of the available uart channels are printed to standard output
 during the driver loading process and take the form **hm2_**__<board name>__**.**__<board index>__**.uart.**__<index>__, e.g., `hm2_5i23.0.uart.0`.
@@ -1404,7 +1404,7 @@ and may dump the internal state of the hostmot2 driver to the syslog.
 
 === Setting up Smart Serial devices
 
-See setsserial(9) for the current way to set smart-serial eeprom parameters.
+See *setsserial*(9) for the current way to set smart-serial eeprom parameters.
 
 == FUNCTIONS
 
@@ -1457,7 +1457,7 @@ the response to the read request to arrive from board 0.
 
 == SEE ALSO
 
-sserial(9), hm2_pci(9), hm2_eth(9), hm2_spi(9), hm2_rpspi(9), hm2_7i43(9), hm2_7i90(9)
+*sserial*(9), *hm2_pci*(9), *hm2_eth*(9), *hm2_spi*(9), *hm2_rpspi*(9), *hm2_7i43*(9), *hm2_7i90*(9)
 
 Mesa's documentation for the Anything I/O boards, at https://www.mesanet.com.
 

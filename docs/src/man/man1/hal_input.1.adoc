@@ -144,7 +144,7 @@ By default, the input devices may not be accessible to regular users -- *hal_inp
 
 Different versions of udev have slightly different, incompatible syntaxes.
 For this reason, it is not possible for this manual page to give an accurate example.
-The *udev(7)* manual page documents the syntax used on your Linux distribution.
+The *udev*(7) manual page documents the syntax used on your Linux distribution.
 To view it in a terminal, the command is `man 7 udev`.
 
 == BUGS
@@ -154,4 +154,4 @@ until an event is received for that key, button, or axis.
 
 == SEE ALSO
 
-udev(8), udev(7)
+*udev*(8), *udev*(7)

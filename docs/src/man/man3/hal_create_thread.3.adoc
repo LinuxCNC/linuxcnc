@@ -55,4 +55,4 @@ Returns a HAL status code.
 
 == SEE ALSO
 
-hal_export_funct(3)
+*hal_export_funct*(3)

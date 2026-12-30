@@ -241,7 +241,7 @@ mind when setting up the system. https://w.wiki/NcY
 === matrixkins - Calibrated kinematics for 3-axis cartesian machines
 
 Similar to trivkins, but allows calibrating out small imperfections in axis alignment.
-See matrixkins(9) man page for detailed instructions.
+See *matrixkins*(9) man page for detailed instructions.
 
 === maxkins - 5-axis kinematics example
 

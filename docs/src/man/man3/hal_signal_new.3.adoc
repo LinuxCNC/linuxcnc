@@ -26,7 +26,7 @@ signal_name::
 pin_name::
   The name of the pin.
 type::
-  The type of the signal, as specified in *hal_type_t(3)*.
+  The type of the signal, as specified in *hal_type_t*(3).
 
 == DESCRIPTION
 
@@ -56,4 +56,4 @@ Returns a HAL status code.
 
 == SEE ALSO
 
-hal_type_t(3)
+*hal_type_t*(3)

@@ -590,4 +590,4 @@ Identification of pins categorized with *(DEBUG)* is dubious.
 
 == SEE ALSO
 
-iocontrol(1), milltask(1), spindle(9)
+*iocontrol*(1), *milltask*(1), *spindle*(9)

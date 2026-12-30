@@ -31,6 +31,6 @@ Returns the number of bytes sent on success and -1 on failure.
 
 == SEE ALSO
 
-hm2_uart_setup(3), hm2_uart_read(3)
+*hm2_uart_setup*(3), *hm2_uart_read*(3)
 
 See src/hal/drivers mesa_uart.comp for an example usage.

@@ -33,4 +33,4 @@ Returns an RTAPI status code.
 
 == SEE ALSO
 
-rtapi_task_new(3), rtapi_task_pause(3), rtapi_task_resume(3)
+*rtapi_task_new*(3), *rtapi_task_pause*(3), *rtapi_task_resume*(3)

@@ -45,9 +45,9 @@ and a data structure specified by _typestring_.
 They must also agree which component (the first one loaded) will *hal_stream_create* the stream,
 and which component (the second one loaded) will *hal_stream_attach* to the already-created stream.
 
-The non-realtime part can be halstreamer(1) or halsampler(1).
-In the case of halstreamer(1) the key is 0x48535430 plus the channel number.
-In the case of halsampler(1)* the key is 0x48534130 plus the channel number.
+The non-realtime part can be *halstreamer*(1) or *halsampler*(1).
+In the case of *halstreamer*(1) the key is 0x48535430 plus the channel number.
+In the case of *halsampler*(1)* the key is 0x48534130 plus the channel number.
 
 hal_stream_create()::
   Create the given stream, initializing the _stream_ which is passed by reference.
@@ -120,7 +120,7 @@ stream::
   it must be a stream created or attached by an earlier call and not yet
   detached or destroyed.
 hal_id::
-  An HAL component identifier returned by an earlier call to hal_init(3).
+  An HAL component identifier returned by an earlier call to *hal_init*(3).
 key::
   The key for the shared memory segment.
 depth::
@@ -177,4 +177,4 @@ However, for modest stream sizes this overhead is not important.
 
 == SEE ALSO
 
-sampler(9), streamer(9), halsampler(1), halstreamer(1)
+*sampler*(9), *streamer*(9), *halsampler*(1), *halstreamer*(1)

@@ -17,7 +17,7 @@ to the new HAL API, where pins and params are declared with the types
 *real*, *bool*, *si32*, *ui32*, *sint* and *uint* and written with the
 generated *<name>_set(value)* accessor.
 
-halcompile(1) still accepts the legacy declaration types with a warning,
+*halcompile*(1) still accepts the legacy declaration types with a warning,
 but plain C assignment to a pin or parameter no longer compiles.
 
 The following transformations are applied:
