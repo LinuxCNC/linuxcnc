@@ -16,7 +16,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: emc-developers@lists.sourceforge.net\n"
 "POT-Creation-Date: 2026-01-29 16:34+0000\n"
-"PO-Revision-Date: 2026-12-02 06:07+0000\n"
+"PO-Revision-Date: 2026-12-30 15:52+0000\n"
 "Last-Translator: Salvador Peña <sal@users.noreply.hosted.weblate.org>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: es\n"
@@ -24,7 +24,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.12.1.dev0\n"
+"X-Generator: Weblate 2027.1.0.dev0\n"
 
 #.  vim: set syntax=asciidoc:
 #. type: Attribute :lang:
@@ -2854,7 +2854,7 @@ msgstr "Códigos M"
 #: help/tklinuxcnc.adoc:340 src/gcode/m-code.adoc:45
 #, no-wrap
 msgid "M0"
-msgstr ""
+msgstr "M0"
 
 #. type: Table
 #: help/tklinuxcnc.adoc:341
@@ -2890,7 +2890,7 @@ msgstr "fin del programa"
 #: help/tklinuxcnc.adoc:343 src/gcode/m-code.adoc:103
 #, no-wrap
 msgid "M3"
-msgstr ""
+msgstr "M3"
 
 #. type: Table
 #: help/tklinuxcnc.adoc:344
@@ -2902,7 +2902,7 @@ msgstr ""
 #: help/tklinuxcnc.adoc:344 src/gcode/m-code.adoc:103
 #, no-wrap
 msgid "M4"
-msgstr ""
+msgstr "M4"
 
 #. type: Table
 #: help/tklinuxcnc.adoc:345
@@ -2938,7 +2938,7 @@ msgstr ""
 #: help/tklinuxcnc.adoc:347 src/gcode/m-code.adoc:202
 #, no-wrap
 msgid "M7"
-msgstr ""
+msgstr "M7"
 
 #. type: Table
 #: help/tklinuxcnc.adoc:348
@@ -2950,7 +2950,7 @@ msgstr "enfriador de niebla encendido"
 #: help/tklinuxcnc.adoc:348 src/gcode/m-code.adoc:202
 #, no-wrap
 msgid "M8"
-msgstr ""
+msgstr "M8"
 
 #. type: Table
 #: help/tklinuxcnc.adoc:349
@@ -2974,7 +2974,7 @@ msgstr ""
 #: help/tklinuxcnc.adoc:350 src/gcode/m-code.adoc:267
 #, no-wrap
 msgid "M48"
-msgstr ""
+msgstr "M48"
 
 #. type: Table
 #: help/tklinuxcnc.adoc:351
@@ -5574,9 +5574,9 @@ msgstr ""
 "El comando ABORT simplemente detiene todo movimiento. Se puede emitir en "
 "cualquier momento y siempre será aceptado. No deshabilita el controlador de "
 "movimiento ni cambia ninguna información de estado; simplemente cancela "
-"cualquier movimiento que esté actualmente en progreso. Nota al pie:[Parece "
-"que el código de nivel superior (TASK y superior) también usa ABORT para "
-"borrar fallos.  Siempre que haya un fallo persistente (como estar fuera de "
+"cualquier movimiento que esté actualmente en progreso. footnote:[Parece que "
+"el código de nivel superior (TASK y superior) también usa ABORT para borrar "
+"fallos.  Siempre que haya un fallo persistente (como estar fuera de "
 "interruptores hardware de límite), el código de nivel superior envía un "
 "flujo constante de ABORTs al controlador de movimiento en su intento de "
 "sobrepasar el fallo. Miles de ellos ... Eso significa que el controlador de "
@@ -7786,8 +7786,8 @@ msgid ""
 "LinuxCNC keeps track of tools in a file called the <<sec:tool-table,tool "
 "table>>.  The tool table records the following information for each tool:"
 msgstr ""
-"LinuxCNC realiza un seguimiento de las herramientas en un archivo llamado << "
-"sec:tool-table,tabla de herramientas>>.  La tabla de herramientas registra "
+"LinuxCNC realiza un seguimiento de las herramientas en un archivo llamado "
+"<<sec:tool-table,tabla de herramientas>>.  La tabla de herramientas registra "
 "la siguiente información para cada herramienta:"
 
 #. type: Labeled list
@@ -8902,7 +8902,7 @@ msgid ""
 "Via IRC, at irc://irc.libera.chat/#linuxcnc-devel[#linuxcnc-devel] on "
 "https://libera.chat/[Libera.chat]."
 msgstr ""
-"Via IRC, en irc://irc.libera.chat/%23linuxcnc-devel[#linuxcnc-devel] en "
+"Via IRC, en irc://irc.libera.chat/#linuxcnc-devel[#linuxcnc-devel] en "
 "https://libera.chat/[Libera.chat]."
 
 #. type: Plain text
@@ -18134,7 +18134,7 @@ msgid ""
 "<<cha:pyvcp,PyVCP Chapter>>for more information."
 msgstr ""
 "`PYVCP = /archivo.xml` - El archivo de descripción del panel PyVCP.  Ver el "
-"<< cha:pyvcp,capítulo PyVCP >> para más información."
+"<<cha:pyvcp,capítulo PyVCP >> para más información."
 
 #. type: Plain text
 #: src/config/ini-config.adoc:344
@@ -18146,8 +18146,8 @@ msgid ""
 msgstr ""
 "`PYVCP_POSITION = BOTTOM` - La ubicación del panel PyVCP en la interfaz de "
 "usuario AXIS. Si se omite esta variable, el panel pasará por defecto al lado "
-"derecho. La única alternativa valida es `BOTTOM`. Ver el << "
-"cha:pyvcp,Capítulo PyVCP >> para más información."
+"derecho. La única alternativa valida es `BOTTOM`. Ver el "
+"<<cha:pyvcp,Capítulo PyVCP >> para más información."
 
 #. type: Plain text
 #: src/config/ini-config.adoc:345
@@ -31779,7 +31779,7 @@ msgid ""
 "Stepper_Drive_Timing[Stepper Drive Timing]."
 msgstr ""
 "En la página wiki de LinuxCNC.org puede ser consultada una lista de "
-"controladores populares, así como sus tiempos, en http://wiki.linuxcnc.org/"
+"controladores populares, así como sus tiempos, en https://wiki.linuxcnc.org/"
 "cgi-bin/wiki.pl?Stepper_Drive_Timing[Tiempos de controladores de pasos]."
 
 #. type: Plain text
@@ -51495,8 +51495,8 @@ msgid ""
 "https://wiki.linuxcnc.org/cgi-bin/wiki.pl?NURBS[https://wiki.linuxcnc.org/"
 "cgi-bin/wiki.pl?NURBS]"
 msgstr ""
-"http://wiki.linuxcnc.org/cgi-bin/wiki.pl?NURBS[http://wiki.linuxcnc.org/cgi-"
-"bin/wiki.pl?NURBS]"
+"https://wiki.linuxcnc.org/cgi-bin/wiki.pl?NURBS[https://wiki.linuxcnc.org/"
+"cgi-bin/wiki.pl?NURBS]"
 
 #. type: Title ==
 #: src/gcode/g-code.adoc:670
@@ -59186,13 +59186,13 @@ msgstr "G28 Home Y"
 
 #. type: Title =
 #: src/gcode/m-code.adoc:5
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M-Codes"
 msgstr "Códigos M"
 
 #. type: Title ==
 #: src/gcode/m-code.adoc:11
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M-Code Quick Reference Table"
 msgstr "Tabla de referencia rápida de códigos M"
 
@@ -59200,103 +59200,103 @@ msgstr "Tabla de referencia rápida de códigos M"
 #: src/gcode/m-code.adoc:16
 #, no-wrap
 msgid "<<mcode:m0-m1,M0 M1>>"
-msgstr ""
+msgstr "<<mcode:m0-m1,M0 M1>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:17
 #, no-wrap
 msgid "<<mcode:m2-m30,M2 M30>>"
-msgstr ""
+msgstr "<<mcode:m2-m30,M2 M30>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:18
 #, no-wrap
 msgid "<<mcode:m60, M60>>"
-msgstr ""
+msgstr "<<mcode:m60, M60>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:19
 #, no-wrap
 msgid "<<mcode:m3-m4-m5,M3 M4 M5>>"
-msgstr ""
+msgstr "<<mcode:m3-m4-m5,M3 M4 M5>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:20
 #, no-wrap
 msgid "<<mcode:m6,M6>>"
-msgstr ""
+msgstr "<<mcode:m6,M6>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:21
 #, no-wrap
 msgid "<<mcode:m7-m8-m9,M7 M8 M9>>"
-msgstr ""
+msgstr "<<mcode:m7-m8-m9,M7 M8 M9>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:22
 #, no-wrap
 msgid "<<mcode:m19,M19>>"
-msgstr ""
+msgstr "<<mcode:m19,M19>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:23
 #, no-wrap
 msgid "<<mcode:m48-m49,M48 M49>>"
-msgstr ""
+msgstr "<<mcode:m48-m49,M48 M49>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:24
 #, no-wrap
 msgid "Feed & Spindle Overrides Enable/Disable"
-msgstr ""
+msgstr "Activar/Desactivar porcentajes de avance y velocidad del husillo"
 
 #. type: Table
 #: src/gcode/m-code.adoc:24
 #, no-wrap
 msgid "<<mcode:m50,M50>>"
-msgstr ""
+msgstr "<<mcode:m50,M50>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:25
 #, no-wrap
 msgid "<<mcode:m51,M51>>"
-msgstr ""
+msgstr "<<mcode:m51,M51>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:26
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Spindle Override Control"
-msgstr "Control de husillo(((0-10v Spindle Speed Example)))"
+msgstr "Control del porcentaje de velocidad del husillo"
 
 #. type: Table
 #: src/gcode/m-code.adoc:26
 #, no-wrap
 msgid "<<mcode:m52,M52>>"
-msgstr ""
+msgstr "<<mcode:m52,M52>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:27
 #, no-wrap
 msgid "<<mcode:m53,M53>>"
-msgstr ""
+msgstr "<<mcode:m53,M53>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:28
 #, no-wrap
 msgid "<<mcode:m61,M61>>"
-msgstr ""
+msgstr "<<mcode:m61,M61>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:29
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Set Current Tool Number"
-msgstr "M61 (Establecer número de herramienta)"
+msgstr "Establecer número de herramienta"
 
 #. type: Table
 #: src/gcode/m-code.adoc:29
 #, no-wrap
 msgid "<<mcode:m62-m65,m62-m65>>"
-msgstr ""
+msgstr "<<mcode:m62-m65,m62-m65>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:30
@@ -59308,11 +59308,11 @@ msgstr "Control de salida"
 #: src/gcode/m-code.adoc:30
 #, no-wrap
 msgid "<<mcode:m66,M66>>"
-msgstr ""
+msgstr "<<mcode:m66,M66>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:31
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Input Control"
 msgstr "Control manual"
 
@@ -59320,133 +59320,127 @@ msgstr "Control manual"
 #: src/gcode/m-code.adoc:31
 #, no-wrap
 msgid "<<mcode:m67,M67>>"
-msgstr ""
+msgstr "<<mcode:m67,M67>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:32 src/gcode/m-code.adoc:33
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Analog Output Control"
-msgstr "Control manual"
+msgstr "Control de salida analógica"
 
 #. type: Table
 #: src/gcode/m-code.adoc:32
 #, no-wrap
 msgid "<<mcode:m68,M68>>"
-msgstr ""
+msgstr "<<mcode:m68,M68>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:33
 #, no-wrap
 msgid "<<mcode:m70,M70>>"
-msgstr ""
+msgstr "<<mcode:m70,M70>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:34
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Save Modal State"
-msgstr "Restauración selectiva del estado modal"
+msgstr "Guardar estado modal"
 
 #. type: Table
 #: src/gcode/m-code.adoc:34
 #, no-wrap
 msgid "<<mcode:m71,M71>>"
-msgstr ""
+msgstr "<<mcode:m71,M71>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:35
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Invalidate Stored Modal State"
-msgstr "Restauración selectiva del estado modal"
+msgstr "Invalidar estado modal guardado"
 
 #. type: Table
 #: src/gcode/m-code.adoc:35
 #, no-wrap
 msgid "<<mcode:m72,M72>>"
-msgstr ""
+msgstr "<<mcode:m72,M72>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:36
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Restore Modal State"
-msgstr "Restauración selectiva del estado modal"
+msgstr "Restauración del estado modal"
 
 #. type: Table
 #: src/gcode/m-code.adoc:36
 #, no-wrap
 msgid "<<mcode:m73,M73>>"
-msgstr ""
+msgstr "<<mcode:m73,M73>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:37
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Save Autorestore Modal State"
-msgstr "Restauración selectiva del estado modal"
+msgstr "Guardar restauración automática del estado modal"
 
 #. type: Table
 #: src/gcode/m-code.adoc:37
 #, no-wrap
 msgid "<<mcode:m98-m99,M98 M99>>"
-msgstr ""
+msgstr "<<mcode:m98-m99,M98 M99>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:38
 #, no-wrap
 msgid "Call and Return From Subprogram"
-msgstr ""
+msgstr "Llamada y retorno desde subprograma"
 
 #. type: Table
 #: src/gcode/m-code.adoc:38
 #, no-wrap
 msgid "<<mcode:m100-m199,M100-M199>>"
-msgstr ""
+msgstr "<<mcode:m100-m199,M100-M199>>"
 
 #. type: Table
 #: src/gcode/m-code.adoc:39
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "User Defined M-Codes"
-msgstr "Use of O-codes"
+msgstr "Códigos M definidos por el usuario"
 
 #. type: Title ==
 #: src/gcode/m-code.adoc:42
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M0, M1 Program Pause"
-msgstr "Dimensiones (fisicas necesarias) del programa"
+msgstr "M0, M1 Pausar programa"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:45
-#, fuzzy
 msgid "M1 Program Pause"
-msgstr "Dimensiones (fisicas necesarias) del programa"
+msgstr "M1 Pausar programa"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:45
-#, fuzzy
 msgid "M0 Mandatory Program Pause"
-msgstr "Dimensiones (fisicas necesarias) del programa"
+msgstr "M0 Pausa obligatoria del programa"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:45
-#, fuzzy
-#| msgid "optional program stop"
 msgid "M1 Optional Program Pause"
-msgstr "parada opcional del programa"
+msgstr "M1 Parada opcional del programa"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:48
-#, fuzzy
 msgid ""
 "'M0' - pause a running program temporarily. LinuxCNC remains in the Auto "
 "Mode so MDI and other manual actions are not enabled. Pressing the resume "
 "button will restart the program at the following line."
 msgstr ""
 "'M0' - pausa temporalmente un programa en ejecución. LinuxCNC permanece en "
-"el modo automático y MDI y otras acciones manuales no están habilitadas. "
-"Presionando el botón de reanudacion se reiniciará el programa en la "
-"siguiente línea."
+"el modo automático para que MDI y otras acciones manuales no estén "
+"habilitadas. Presionando el botón de reanudacion se reiniciará el programa "
+"en la siguiente línea."
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:52
-#, fuzzy
 msgid ""
 "'M1' - pause a running program temporarily if the optional stop switch is "
 "on.  LinuxCNC remains in the Auto Mode so MDI and other manual actions are "
@@ -59460,7 +59454,6 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:58
-#, fuzzy
 msgid ""
 "It is OK to program 'M0' and 'M1' in MDI mode, but the effect will probably "
 "not be noticeable, because normal behavior in MDI mode is to stop after each "
@@ -59472,77 +59465,67 @@ msgstr ""
 
 #. type: Title ==
 #: src/gcode/m-code.adoc:60
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M2, M30 Program End"
-msgstr "Dimensiones (fisicas necesarias) del programa"
+msgstr "M2, M30 Fin del programa"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:63
-#, fuzzy
 msgid "M2 Program End"
-msgstr "Dimensiones (fisicas necesarias) del programa"
+msgstr "M2 Fin del programa"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:63
-#, fuzzy
 msgid "M30 Pallet Exchange and Program End"
-msgstr "M2, M30 Fin del Programa(((M2, M30 Program End)))"
+msgstr "M30 Cambio de pallet y fin del Programa"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:65
-#, fuzzy
 msgid ""
 "'M2' - end the program. Pressing `Cycle Start` (\"R\" in the Axis GUI)  will "
 "restart the program at the beginning of the file."
 msgstr ""
-"'M2' - finaliza el programa. Al presionar `Ejecutar Programa` (\"R\"en la "
-"GUI Axis)  reiniciará el programa desde el comienzo del archivo."
+"'M2' - finaliza el programa. Al presionar `Ejecutar Programa` (\"R\" en la "
+"GUI Axis)  reiniciará el programa desde el principio del archivo."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:67
-#, fuzzy
 msgid ""
 "'M30' - exchange pallet shuttles and end the program.  Pressing `Cycle "
 "Start` will start the program at the beginning of the file."
 msgstr ""
 "'M30' - intercambia lanzaderas de palets y finaliza el programa.  "
-"Presionando 'Ejecutar Programa' comenzará el programa desde el principio del "
+"Presionando `Ejecutar Programa` comenzará el programa desde el principio del "
 "archivo."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:69
-#, fuzzy
 msgid "Both of these commands have the following effects:"
 msgstr "Ambos comandos tienen los siguientes efectos:"
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:71
-#, fuzzy
 msgid "Change from Auto mode to MDI mode."
 msgstr "Cambia del modo automático al modo MDI."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:72
-#, fuzzy
 msgid "Origin offsets are set to the default (like 'G54')."
 msgstr ""
 "Los offsets de origen se establecen en el valor predeterminado (como 'G54')."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:73
-#, fuzzy
 msgid "Selected plane is set to XY plane (like 'G17')."
 msgstr "El plano seleccionado se establece en el plano XY (como 'G17')."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:74
-#, fuzzy
 msgid "Distance mode is set to absolute mode (like 'G90')."
 msgstr "El modo de distancia se establece en modo absoluto (como 'G90')."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:75
-#, fuzzy
 msgid "Feed rate mode is set to units per minute (like 'G94')."
 msgstr ""
 "El modo de velocidad de avance se establece en unidades por minuto (como "
@@ -59550,38 +59533,32 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:76
-#, fuzzy
 msgid "Feed and speed overrides are set to ON (like 'M48')."
-msgstr "Los ajustes de avance y velocidad están activadas (como 'M48')."
+msgstr "Los ajustes de avance y velocidad están activados (como 'M48')."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:77
-#, fuzzy
 msgid "Cutter compensation is turned off (like 'G40')."
 msgstr "La compensación del cortador está desactivada (como 'G40')."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:78
-#, fuzzy
 msgid "The spindle is stopped (like 'M5')."
 msgstr "El husillo se detiene (como 'M5')."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:79
-#, fuzzy
 msgid "The current motion mode is set to feed (like 'G1')."
 msgstr ""
-"El modo de movimiento actual está configurado para alimentacion (como 'G1')."
+"El modo de movimiento actual está configurado para alimentación (como 'G1')."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:80
-#, fuzzy
 msgid "Coolant is turned off (like 'M9')."
 msgstr "El refrigerante está apagado (como 'M9')."
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:84
-#, fuzzy
 msgid ""
 "Lines of code after M2/M30 will not be executed. Pressing `Cycle Start` will "
 "start the program at the beginning of the file."
@@ -59591,21 +59568,20 @@ msgstr ""
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:89
-#, fuzzy
 msgid ""
 "Using % to wrap the G-code does not do the same thing as a 'Program End'.  "
 "See the section on <<gcode:file-requirements,File Requirements>> for more "
 "information on what using % does not do."
 msgstr ""
 "Usar % para terminar el código G no hace lo mismo que un 'Fin de programa'.  "
-"Ver <<gcode:file-requirements, Requisitos de archivo >> para obtener más "
-"información sobre lo que % no hace."
+"Ver la sección en <<gcode:file-requirements,Requisitos de archivo>> para "
+"obtener más información sobre lo que % no hace."
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:91 src/gcode/m-code.adoc:94
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M60 Pallet Change Pause"
-msgstr "Pin de cambio de herramienta"
+msgstr "M60 Pausa para cambio de palet"
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:98
@@ -59622,19 +59598,17 @@ msgstr ""
 
 #. type: Title ==
 #: src/gcode/m-code.adoc:100
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M3, M4, M5 Spindle Control"
-msgstr "Control de husillo(((0-10v Spindle Speed Example)))"
+msgstr "M3, M4, M5 Control de husillo"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:103
-#, fuzzy
 msgid "M5 Spindle Control"
-msgstr "Control de husillo(((0-10v Spindle Speed Example)))"
+msgstr "M5 Control de husillo"
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:104
-#, fuzzy
 msgid "'M3 [$n]' - start the selected spindle clockwise at the 'S' speed."
 msgstr ""
 "'M3 [$n]' - inicia el husillo seleccionado en sentido horario a la velocidad "
@@ -59642,7 +59616,6 @@ msgstr ""
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:105
-#, fuzzy
 msgid ""
 "'M4 [$n]' - start the selected spindle counterclockwise at the 'S' speed."
 msgstr ""
@@ -59651,25 +59624,22 @@ msgstr ""
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:106
-#, fuzzy
 msgid "'M5 [$n]' - stop the selected spindle."
 msgstr "'M5 [$n]' - detiene el husillo seleccionado."
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:110
-#, fuzzy
 msgid ""
 "Use $ to operate on specific spindles.  If $ is omitted then the commands "
 "default to operating on spindle 0.  Use $-1 to operate on all active "
 "spindles."
 msgstr ""
-"Use $ para operar en husillos específicos. Si se omite $, entonces los "
+"Use $ para operar en husillos específicos.  Si se omite $, entonces los "
 "comandos operan en el husillo 0 predeterminado.  Use $-1 para operar en "
 "todos los husillos activos."
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:113
-#, fuzzy
 msgid ""
 "This example will start spindles 0, 1, and 2 simultaneously at different "
 "speeds:"
@@ -59679,7 +59649,7 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:120
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "S100 $0\n"
 "S200 $1\n"
@@ -59702,19 +59672,18 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:128
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M4 $1\n"
 msgstr "M4 $1\n"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:131
-#, fuzzy
 msgid "And this will stop spindle 2 and leave the other spindles rotating:"
 msgstr "Y esto detendrá el husillo 2 y dejará rotar a los otros husillos:"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:135
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M5 $2\n"
 msgstr "M5 $2\n"
 
@@ -59729,7 +59698,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:149
-#, fuzzy
 msgid ""
 "It is OK to use 'M3' or 'M4' if the <<sec:set-spindle-speed,S>> spindle "
 "speed is set to zero. If this is done (or if the speed override switch is "
@@ -59749,9 +59717,9 @@ msgstr ""
 
 #. type: Title ==
 #: src/gcode/m-code.adoc:151
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M6 Tool Change"
-msgstr "Cambio de herramienta"
+msgstr "M6 Cambio de herramienta"
 
 #. type: Title ==
 #: src/gcode/m-code.adoc:153 src/gui/axis.adoc:711
@@ -59761,46 +59729,42 @@ msgstr "Cambio manual de herramienta"
 
 #. type: Index entry
 #: src/gcode/m-code.adoc:161
-#, fuzzy
 msgid "M6-Tool-Change"
-msgstr "Cambio de herramienta"
+msgstr "M6 Cambio de herramienta"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:161
-#, fuzzy
 msgid ""
 "If the HAL component 'hal_manualtoolchange' is loaded, M6 will stop the "
 "spindle and prompt the user to change the tool based on the last 'T-' number "
 "programmed.  For more information on hal_manualtoolchange see the "
 "<<sec:manual-tool-change,Manual Tool Change>> section."
 msgstr ""
-"Si el componente HAL hal_manualtoolchange está cargado, M6 detendrá el "
+"Si el componente HAL 'hal_manualtoolchange' está cargado, M6 detendrá el "
 "husillo y le pedirá al usuario que cambie la herramienta basado en el último "
 "número 'T-' programado.  Para más información sobre hal_manualtoolchange ver "
-"la sección <<sec:manual-tool-change,Cambio Manual de Herramienta>>."
+"la sección <<sec:manual-tool-change,Cambio manual de herramienta>>."
 
 #. type: Title ===
 #: src/gcode/m-code.adoc:162
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Tool Changer"
 msgstr "Cambiador de herramientas"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:168
-#, fuzzy
 msgid ""
 "To change a tool in the spindle from the tool currently in the spindle to "
 "the tool most recently selected (using a T word - see section <<sec:select-"
 "tool,Select Tool>>), program 'M6'.  When the tool change is complete:"
 msgstr ""
-"Para cambiar una herramienta en el husillo por la herramienta seleccionada "
-"más recientemente (usando una palabra T - vea la Sección <<sec:select-tool, "
-"Seleccionar Herramienta>>), programar 'M6'.  Cuando se completa el cambio de "
-"herramienta:"
+"Para cambiar la herramienta actual en el husillo por la herramienta "
+"seleccionada más recientemente (usando una palabra T - vea la Sección "
+"<<sec:select-tool,Seleccionar herramienta>>), programar 'M6'.  Cuando se "
+"completa el cambio de herramienta:"
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:170
-#, fuzzy
 msgid "The spindle will be stopped."
 msgstr "El husillo se detendrá."
 
@@ -61282,19 +61246,17 @@ msgstr ""
 
 #. type: NOTE
 #: src/gcode/m-code.adoc:732
-#, fuzzy
 msgid ""
 "After creating a new M1__nn__ program, the GUI should be restarted so that "
 "the new program is taken into account, otherwise a 'Unknown M-code' error "
 "will occur."
 msgstr ""
-"After creating a new M1nn program, the GUI should be restarted so that the "
-"new program is taken into account, otherwise a 'Unknown M-code' error will "
-"occur."
+"Después de crear un nuevo programa M1__nn__, la GUI debería ser re-iniciada "
+"para que el nuevo programa sea tomado en cuenta, de lo contrario ocurrirá un "
+"error de 'Código M desconocido'."
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:738
-#, fuzzy
 msgid ""
 "Do not use a word processor to create or edit the files. A word processor "
 "will leave unseen codes that will cause problems and may prevent a bash or "
@@ -61304,7 +61266,8 @@ msgstr ""
 "No use un procesador de textos para crear o editar los archivos. Un "
 "procesador de textos dejará códigos invisibles que causarán problemas y "
 "pueden hacer que un bash o un archivo Python no trabaje. Use un editor de "
-"texto como Gedit o Notepad++ para crear o editar los archivos."
+"texto como Geany en Debian o Notepad++ en otros sistemas operativos para "
+"crear o editar los archivos."
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:740
@@ -61341,7 +61304,6 @@ msgstr "El nombre del archivo utiliza una M minúscula."
 
 #. type: WARNING
 #: src/gcode/m-code.adoc:752
-#, fuzzy
 msgid ""
 "For example to open and close a collet closer that is controlled by a "
 "parallel port pin using a bash script file using M101 and M102. Create two "
@@ -61358,13 +61320,13 @@ msgstr ""
 
 #. type: Block title
 #: src/gcode/m-code.adoc:753
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M101 Example File"
 msgstr "Archivo de ejemplo M101"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:759
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "#!/bin/bash\n"
 "# file to turn on parport pin 14 to open the collet closer\n"
@@ -61378,13 +61340,13 @@ msgstr ""
 
 #. type: Block title
 #: src/gcode/m-code.adoc:761
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M102 Example File"
 msgstr "Archivo de ejemplo M102"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:767
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "#!/bin/bash\n"
 "# file to turn off parport pin 14 to open the collet closer\n"
@@ -61398,7 +61360,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:770
-#, fuzzy
 msgid "To pass a variable to a M1nn file you use the P and Q option like this:"
 msgstr ""
 "Para pasar una variable a un archivo M1nn, use la opción P y Q de esta "
@@ -61406,19 +61367,19 @@ msgstr ""
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:774
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M100 P123.456 Q321.654\n"
 msgstr "M100 P123.456 Q321.654\n"
 
 #. type: Block title
 #: src/gcode/m-code.adoc:776
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M100 Example file"
 msgstr "Archivo de ejemplo M100"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:784
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "#!/bin/bash\n"
 "voltage=$1\n"
@@ -61436,7 +61397,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:789
-#, fuzzy
 msgid ""
 "To display a graphic message and stop until the message window is closed use "
 "a graphic display program like Eye of Gnome to display the graphic file. "
@@ -61448,13 +61408,13 @@ msgstr ""
 
 #. type: Block title
 #: src/gcode/m-code.adoc:790
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M110 Example file"
 msgstr "Archivo de ejemplo M110"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:795
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "#!/bin/bash\n"
 "eog /home/john/linuxcnc/nc_files/message.png\n"
@@ -61466,7 +61426,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/m-code.adoc:799
-#, fuzzy
 msgid ""
 "To display a graphic message and continue processing the G-code file suffix "
 "an ampersand to the command."
@@ -61476,13 +61435,13 @@ msgstr ""
 
 #. type: Block title
 #: src/gcode/m-code.adoc:800
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "M110 Example display and keep going"
-msgstr "Ejemplo de visualización y sigue adelante M110 "
+msgstr "Ejemplo de visualización y sigue adelante M110"
 
 #. type: delimited block -
 #: src/gcode/m-code.adoc:805
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "#!/bin/bash\n"
 "eog /home/john/linuxcnc/nc_files/message.png &\n"
@@ -66323,9 +66282,9 @@ msgstr ""
 
 #. type: Block title
 #: src/gcode/overview.adoc:950
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "G-code Modal Groups(((Modal Groups: G-codes)))"
-msgstr "Grupos modales de código G.[[cap:modal-groups]]"
+msgstr "Grupos modales de código G(((Grupos Modales: código G)))"
 
 #. type: Table
 #: src/gcode/overview.adoc:953 src/gcode/overview.adoc:975
@@ -66795,11 +66754,8 @@ msgstr ""
 
 #. type: Plain text
 #: src/gcode/overview.adoc:1069
-#, fuzzy
 msgid "'(PROBECLOSE)' - will close the open probelog file."
-msgstr ""
-"'(PROBECLOSE)' - cerrará el archivo abierto. Para más información sobre "
-"sondeo ver la sección <<gcode:g38,G38>>."
+msgstr "'(PROBECLOSE)' - cerrará el archivo abierto."
 
 #. type: Plain text
 #: src/gcode/overview.adoc:1071
@@ -69729,12 +69685,6 @@ msgstr "Descarga normal"
 
 #. type: Plain text
 #: src/getting-started/getting-linuxcnc.adoc:44
-#, fuzzy
-#| msgid ""
-#| "Software for LinuxCNC to download is presented on the project's https://"
-#| "linuxcnc.org/downloads/[Downloads page].  Most users will aim for the "
-#| "disk image for Intel/AMD PCs, the URL will resemble https://"
-#| "www.linuxcnc.org/iso/linuxcnc_2.9.4-amd64.hybrid.iso."
 msgid ""
 "Software for LinuxCNC to download is presented on the project's https://"
 "linuxcnc.org/downloads/[Downloads page].  Most users will aim for the disk "
@@ -69742,9 +69692,9 @@ msgid ""
 "linuxcnc_2.9.8-amd64.hybrid.iso."
 msgstr ""
 "El software a descargar para LinuxCNC esta presente en la https://"
-"linuxcnc.org/download/[página de descargas] del proyecto. La mayoría de los "
-"usuarios querrán la imagen de disco para PCs Intel/AMD, la URL será similar "
-"a https://www.linuxcnc.org/iso/linuxcnc_2.9.4-amd64.hybrid.iso."
+"linuxcnc.org/downloads/[página de descargas] del proyecto.  La mayoría de "
+"los usuarios querrán la imagen de disco para PCs Intel/AMD, la URL será "
+"similar a https://www.linuxcnc.org/iso/linuxcnc_2.9.8-amd64.hybrid.iso."
 
 #. type: Plain text
 #: src/getting-started/getting-linuxcnc.adoc:47
@@ -69959,11 +69909,6 @@ msgstr "Imagen para Raspberry Pi"
 
 #. type: Plain text
 #: src/getting-started/getting-linuxcnc.adoc:127
-#, fuzzy
-#| msgid ""
-#| "The Raspberry Pi image is a complete SD card image and should be written "
-#| "to an SD card with the https://www.raspberrypi.com/software/[Raspberry Pi "
-#| "Imager App]."
 msgid ""
 "The Raspbery Pi image is a complete SD card image and should be written to "
 "an SD card with the [Raspberry Pi Imager App](https://www.raspberrypi.com/"
@@ -69971,8 +69916,9 @@ msgid ""
 "need to expand."
 msgstr ""
 "La imagen Raspberry Pi es una imagen de tarjeta SD completa y debería "
-"escribirse en una tarjeta SD con la https://www.raspberrypi.org/software/"
-"[aplicación Raspberry Pi Imager]."
+"escribirse en una tarjeta SD con la [aplicación Raspberry Pi Imager](https://"
+"www.raspberrypi.com/software/).  Nótese que la aplicación de imágenes puede "
+"abrir el archivo .zip directamente, no hay necesidad de descomprimir."
 
 #. type: Title ===
 #: src/getting-started/getting-linuxcnc.adoc:128
@@ -71527,13 +71473,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/getting-started/system-requirements.adoc:40
-#, fuzzy
-#| msgid ""
-#| "Minimum hardware requirements change as Linux distributions evolve so "
-#| "check the https://www.debian.org/releases/stable/amd64/"
-#| "ch02.en.html[Debian] web site for details on the Live CD you're using. "
-#| "Older hardware may benefit from selecting an older version of the Live CD "
-#| "when available."
 msgid ""
 "Minimum hardware requirements change as Linux distributions evolve so check "
 "the https://www.debian.org/releases/devel/amd64/ch02.en.html[Debian] web "
@@ -71542,9 +71481,9 @@ msgid ""
 msgstr ""
 "Los requerimientos mínimos del sistema cambian conforme las distribuciones "
 "Linux evolucionan, por lo tanto revise el sitio https://www.debian.org/"
-"releases/stable/amd64/ch02.es.html[Debian] para mas detalles sobre el LiveCD "
+"releases/devel/amd64/ch02.en.html[Debian] para más detalles sobre el LiveCD "
 "que esta usando. El hardware antiguo podría beneficiarse si se selecciona "
-"una versión mas antigua del LiveCD cuando se encuentre disponible."
+"una versión más antigua del LiveCD cuando se encuentre disponible."
 
 #. type: Plain text
 #: src/getting-started/system-requirements.adoc:47
@@ -86808,7 +86747,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/gui/gmoccapy.adoc:60
-#, fuzzy
 msgid ""
 "GMOCCAPY 3 is included in the standard distribution of LinuxCNC since "
 "release 2.7.  So the easiest way to get GMOCCAPY on your controlling PC is "
@@ -86816,10 +86754,11 @@ msgid ""
 "from the CD/DVD/USB-stick.  This allows you to receive updates with the "
 "regular Debian packages."
 msgstr ""
-"A partir de LinuxCNC 2.8 gmoccapy se incluye en la instalación estándar.  "
-"Así que la forma más fácil de obtener gmoccapy en su PC de control, es "
-"simplemente obtener http://www.linuxcnc.org/index.php/english/download[ISO] "
-"e instalar desde el DVD/Stick-USB."
+"A partir de LinuxCNC 2.7 GMOCCAPY 3 se incluye en la instalación estándar.  "
+"Así que la forma más fácil de obtener GMOCCAPY en su PC de control, es "
+"simplemente descargar el https://linuxcnc.org/downloads/[ISO] e instalarlo "
+"desde el CD/DVD/Memoria USB.  Esto te permite recibir actualizaciones con "
+"los paquetes Debian regulares."
 
 #. type: Plain text
 #: src/gui/gmoccapy.adoc:62
@@ -87357,13 +87296,12 @@ msgstr ""
 
 #. type: Plain text
 #: src/gui/gmoccapy.adoc:215
-#, fuzzy
 msgid ""
 "The files need to be placed in a folder specified in your INI file by "
 "'SUBROUTINE_PATH' in the RS274NGC section"
 msgstr ""
-"los archivos deben colocarse en una carpeta especificada en su archivo INI "
-"en la sección [RS274NGC] (ver <<gmocappy:rs274ngc,RS274NGC>>)"
+"Los archivos deben colocarse en un directorio especificado en tu archivo INI "
+"en 'SUBROUTINE_PATH' en la sección RS274NGC"
 
 #. type: Plain text
 #: src/gui/gmoccapy.adoc:217
@@ -91498,11 +91436,8 @@ msgstr "Turtle Jog"
 
 #. type: NOTE
 #: src/gui/gmoccapy.adoc:1334
-#, fuzzy
 msgid "This settings will have influence on the jog velocities."
-msgstr ""
-"[[sub:turtle_jog]] Esta configuración tendrá influencia en las velocidades "
-"de jog."
+msgstr "Esta configuración tendrá influencia en las velocidades de trote."
 
 #. type: NOTE
 #: src/gui/gmoccapy.adoc:1339
@@ -101517,9 +101452,9 @@ msgstr ""
 
 #. type: Title ==
 #: src/gui/panelui.adoc:23
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Loading Commands"
-msgstr "Comandos en la terminal [[sec:Terminal-Commands]](((Terminal Commands)))"
+msgstr "Comandos de carga"
 
 #. type: Plain text
 #: src/gui/panelui.adoc:26
@@ -101905,9 +101840,9 @@ msgstr ""
 
 #. type: Title ==
 #: src/gui/panelui.adoc:225
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Internal Command reference"
-msgstr "Comandos en la terminal [[sec:Terminal-Commands]](((Terminal Commands)))"
+msgstr "Referencia de comandos internos"
 
 #. type: Plain text
 #: src/gui/panelui.adoc:228
@@ -102929,9 +102864,9 @@ msgstr ""
 
 #. type: Block title
 #: src/gui/pyvcp.adoc:301
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Editing the XML file"
-msgstr "Edicion de archivos de root [[sec:Editing-a-Root-File]](((Editing a Root File)))"
+msgstr "Edición del archivo XML"
 
 #. type: Plain text
 #: src/gui/pyvcp.adoc:305
@@ -113481,10 +113416,9 @@ msgstr ""
 
 #. type: Plain text
 #: src/gui/qtvcp-code-snippets.adoc:96
-#, fuzzy
 msgid "Under the `+__init__.(self, halcomp, widgets, paths):+` function add:"
 msgstr ""
-"En el archivo del controlador bajo def initialize_widgets (self): cambie a:"
+"Después de la función `+__init__.(self, halcomp, widgets, paths):+` agrega:"
 
 #. type: delimited block -
 #: src/gui/qtvcp-code-snippets.adoc:100
@@ -128802,9 +128736,9 @@ msgstr "images/qtvcp_tester.png"
 
 #. type: Title ====
 #: src/gui/qtvcp-widgets.adoc:1472
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Formatting MDI Command"
-msgstr "Comandos en la terminal [[sec:Terminal-Commands]](((Terminal Commands)))"
+msgstr "Formato de comandos MDI"
 
 #. type: Plain text
 #: src/gui/qtvcp-widgets.adoc:1474
@@ -137526,12 +137460,11 @@ msgstr ""
 
 #. type: Plain text
 #: src/hal/basic-hal.adoc:310
-#, fuzzy
 msgid ""
 "https://en.wikipedia.org/wiki/Floating_point[https://en.wikipedia.org/wiki/"
 "Floating_point]"
 msgstr ""
-"http://en.wikipedia.org/wiki/Floating_point[http://en.wikipedia.org/wiki/"
+"https://en.wikipedia.org/wiki/Floating_point[https://en.wikipedia.org/wiki/"
 "Floating_point]"
 
 #. type: Table
@@ -141169,14 +141102,15 @@ msgstr ""
 
 #. type: NOTE
 #: src/hal/components.adoc:29
-#, fuzzy
 msgid ""
 "See also the 'Man Pages' section of the link:../index.html[docs main page] "
 "or the link:../man/[directory listing].  To search in the man pages, use the "
 "UNIX tool `apropos`."
 msgstr ""
-"See also the 'Man Pages' section of the link:../index.html[docs main page] "
-"or the link:../man/man9/[directory listing of man9]."
+"Ver también la sección de 'Páginas del manual' de la link:../"
+"index.html[página inicial de la documentación] o el link:../man/"
+"[directorio].  Para buscar en las páginas del manual, usa la herramienta de "
+"UNIX `apropos`."
 
 #. type: Title ===
 #: src/hal/components.adoc:31
@@ -141806,7 +141740,9 @@ msgstr "hal_ppmc"
 #: src/hal/components.adoc:116
 #, no-wrap
 msgid "Pico Systems <<cha:pico-drivers,driver>> for analog servo, PWM and Stepper controller"
-msgstr "<< cha:pico-drivers,Controlador >> Pico Systems para servo analógico, PWM y motor a pasos"
+msgstr ""
+"<<cha:pico-drivers,Controlador>> Pico Systems para servo analógico, PWM y "
+"motor a pasos"
 
 #. type: Table
 #: src/hal/components.adoc:117
@@ -142214,9 +142150,9 @@ msgstr "Leer el archivo INI"
 
 #. type: Table
 #: src/hal/components.adoc:156
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "link:../man/man1/latency-histogram.1.html[latency-histogram]"
-msgstr "latency-histogram - histograma"
+msgstr "link:../man/man1/latency-histogram.1.html[histograma de latencia]"
 
 #. type: Table
 #: src/hal/components.adoc:156
@@ -153287,14 +153223,13 @@ msgstr ""
 
 #. type: Plain text
 #: src/hal/rtcomps.adoc:567
-#, fuzzy
 msgid ""
 "Each group of filters has one parameterfootnote:[Each individual filter also "
 "has an internal state variable.  There is a compile time switch that can "
 "export that variable as a parameter.  This is intended for testing, and "
 "simply wastes shared memory under normal circumstances.]."
 msgstr ""
-"Cada grupo de filtros tiene un parámetro footnote:[Cada filtro individual "
+"Cada grupo de filtros tiene un parameterfootnote:[Cada filtro individual "
 "también tiene una variable de estado interna. Hay un switch en tiempo de "
 "compilacion que puede exportar esa variable como parámetro. Esta está "
 "destinado a pruebas, y simplemente desperdicia memoria compartida en "
@@ -153696,17 +153631,16 @@ msgstr "Halcmd"
 
 #. type: Plain text
 #: src/hal/tools.adoc:22
-#, fuzzy
 msgid ""
 "`halcmd` is a command line tool for manipulating the HAL.  There is a rather "
 "complete man page for link:../man/man1/halcmd.1.html[`halcmd`], which will "
 "be installed if you have installed LinuxCNC from either source or a "
 "package.  The manpage provides usage info:"
 msgstr ""
-"Halcmd es una herramienta de línea de comandos para manipular HAL. Hay una "
-"página del manual bastante completa para halcmd, que se instalará si ha "
-"instalado LinuxCNC desde una fuente o un paquete. La página de manual "
-"proporciona información de uso:"
+"`halcmd` es una herramienta de línea de comandos para manipular HAL.  Hay "
+"una página del manual bastante completa para link:../man/man1/"
+"halcmd.1.html[`halcmd`], que se instalará si has instalado LinuxCNC desde "
+"una fuente o un paquete.  La página de manual proporciona información de uso:"
 
 #. type: delimited block -
 #: src/hal/tools.adoc:25
@@ -155275,16 +155209,16 @@ msgstr ""
 
 #. type: Plain text
 #: src/hal/tutorial.adoc:220
-#, fuzzy
 msgid ""
 "The siggen component exported a single function.  It requires floating "
 "point.  It is not currently linked to any threads, so 'users' is zero "
 "footnote:[CodeAddr and Arg fields were used during development and should "
 "probably disappear.]."
 msgstr ""
-"El componente siggen exportó una sola función. Requiere punto flotante. "
+"El componente siggen exportó una sola función.  Requiere punto flotante.  "
 "Actualmente no está vinculado a ningún subproceso, por lo que 'users' es "
-"cero."
+"cero footnote:[Los campos CodeAddr y Arg fueron usados durante el desarrollo "
+"y probablemente deberían desaparecer.]."
 
 #. type: Title ===
 #: src/hal/tutorial.adoc:221
@@ -161145,9 +161079,9 @@ msgstr ""
 #. type: Index entry
 #: src/ladder/classic-ladder.adoc:5 src/ladder/classic-ladder.adoc:14
 #: src/ladder/classic-ladder.adoc:22
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "ClassicLadder Programming"
-msgstr "classicladder"
+msgstr "Programación de ClassicLadder"
 
 #. type: Index entry
 #: src/ladder/classic-ladder.adoc:14 src/ladder/classic-ladder.adoc:22
@@ -161171,6 +161105,13 @@ msgid ""
 "an electrical circuit.  It is important to know how ladder programs are "
 "evaluated when running."
 msgstr ""
+"ClassicLadder es un tipo de lenguaje de programación implementado "
+"originalmente en PLCs industriales (se le llama Programación de Escalera).  "
+"Se basa en el concepto de contactos relevadores y bobinas, y puede usarse "
+"para construir validaciones lógicas y funciones de manera familiar para "
+"muchos integradores de sistemas.  La escalera consiste en peldaños que "
+"pueden tener ramas que asemejan un circuito eléctrico.  Es importante "
+"conocer cómo se evalúan los programas de escalera en ejecución."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:25
@@ -161179,22 +161120,25 @@ msgid ""
 "next line down, etc., but it doesn't work this way in ladder logic.  Ladder "
 "logic 'scans' the ladder rungs 3 times to change the state of the outputs."
 msgstr ""
+"Parece natural que cada línea se evaluaría de izquierda a derecha, y luego "
+"la línea siguiente de abajo, etc., pero no es así en la lógica en escalera.  "
+"La lógica en escalera 'escanea' los escalones 3 veces para cambiar el estado "
+"de las salidas."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:27
-#, fuzzy
 msgid "the inputs are read and updated"
-msgstr "los ejes tienen home y"
+msgstr "las entradas son leídas y actualizadas"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:28
 msgid "the logic is figured out"
-msgstr ""
+msgstr "la lógica es resuelta"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:29
 msgid "the outputs are set"
-msgstr ""
+msgstr "las salidas son establecidas"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:32
@@ -161203,6 +161147,9 @@ msgid ""
 "input of a another rung.  There will be one scan before the second input "
 "becomes true after the output is set."
 msgstr ""
+"Esto puede ser confuso al principio si la salida de una línea es leída por "
+"la entrada de otro escalón.  Habrá un escaneo antes de que la segunda "
+"entrada se vuelva verdadera después de establecer la salida."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:35
@@ -161211,6 +161158,9 @@ msgid ""
 "you have the same output in different locations of your ladder the state of "
 "the last one will be what the output is set to."
 msgstr ""
+"Otra trampa en la programación en escalera es la regla \"El último gana\".  "
+"Si tienes la misma salida en diferentes ubicaciones de tu escalera, el "
+"estado de la última será el que determine la salida."
 
 #. type: Title ==
 #: src/ladder/classic-ladder.adoc:36 src/user/user-intro.adoc:195
@@ -161224,6 +161174,9 @@ msgid ""
 "The most common language used when working with ClassicLadder is 'ladder'.  "
 "ClassicLadder also supports Sequential Function Chart (Grafcet)."
 msgstr ""
+"El lenguaje más comúnmente utilizado para trabajar con ClassicLadder es "
+"'ladder'.  ClassicLadder también soporta Gráfica de Funciones Secuenciales "
+"(Grafcet)."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:44
@@ -161232,14 +161185,13 @@ msgstr "Hay dos componentes para ClassicLadder."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:46
-#, fuzzy
 msgid "The realtime module classicladder_rt"
-msgstr "classicladder"
+msgstr "El módulo de tiempo real classicladder_rt"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:47
 msgid "The non-realtime module (including a GUI) classicladder"
-msgstr ""
+msgstr "El módulo en tiempo no-real (incluye GUI) classicladder"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:52
@@ -161248,17 +161200,22 @@ msgid ""
 "working from a StepConf generated configuration.  These must not be placed "
 "in the custom_postgui.hal file or the Ladder Editor menu will be grayed out."
 msgstr ""
+"Típicamente los componentes ClassicLadder son colocados en el archivo "
+"custom.hal si trabajas con una configuración generada por StepConf.  Estos "
+"no deben colocarse en el archivo custom_postgui.hal o el menú Editor Ladder "
+"quedará en gris."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:54
 msgid "Ladder files (.clp) must not contain any blank spaces in the name."
 msgstr ""
+"Los archivos Ladder (.clp) no deben tener espacios en blanco en el nombre."
 
 #. type: Title ===
 #: src/ladder/classic-ladder.adoc:55
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Realtime Module"
-msgstr "Realtime"
+msgstr "Módulo en tiempo real"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:60
@@ -161269,16 +161226,21 @@ msgid ""
 "classicladder.0.refresh to the servo thread.  This line makes ClassicLadder "
 "update at the servo thread rate."
 msgstr ""
+"Para cargar el módulo de tiempo real de ClassicLadder (classicladder_rt) su "
+"puede usar un archivo HAL, o directamente una instrucción halcmd.  La "
+"primera línea carga el módulo de tiempo real ClassicLadder. La segunda "
+"agrega la función classicladder.0.refresh al hilo del servo.  Esta línea "
+"hace que ClassicLadder se actualice a la velocidad del hilo del servo."
 
 #. type: delimited block -
 #: src/ladder/classic-ladder.adoc:65 src/ladder/ladder-examples.adoc:68
-#, fuzzy, no-wrap
+#, no-wrap
 msgid ""
 "loadrt classicladder_rt\n"
 "addf classicladder.0.refresh servo-thread\n"
 msgstr ""
-"# add components to thread\n"
-"addf classicladder.0.refresh thread1\n"
+"loadrt classicladder_rt\n"
+"addf classicladder.0.refresh servo-thread\n"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:74
@@ -161294,6 +161256,16 @@ msgid ""
 "scan time is longer than one millisecond you may want to shorten the ladder "
 "or put it in a slower thread."
 msgstr ""
+"La velocidad del hilo en el que corre ClassicLadder afecta directamente la "
+"responsividad de las entradas y salidas.  Si puedes prender y apagar un "
+"interruptor más rápido que ClassicLadder podrás notar que necesitarías "
+"aumentar la velocidad del hilo.  Lo más rápido que puede ClassicLadder "
+"actualizar sus peldaños es un milisegundo.  Puedes ponerlo en un hilo más "
+"rápido, pero no actualizará más rápido.  Si lo pones en un hilo más lento "
+"que un milisegundo, entonces ClassicLadder actualizará los peldaños más "
+"lento.  El tiempo de escaneo actual se mostrará en la sección de la "
+"pantalla, redondeado a microsegundos.  Si el tiempo de escaneo es mayor a un "
+"milisegundo, puedes acortar la escalera o ponerla en un hilo más lento."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:79
@@ -161302,6 +161274,10 @@ msgid ""
 "loading the ClassicLadder real time module.  If you do not configure the "
 "number of ladder objects ClassicLadder will use the default values."
 msgstr ""
+"Es posible configurar el número de objetos de escalera de cada tipo al "
+"cargar el módulo en tiempo real de ClassicLadder.  Si no configuras el "
+"número de objetos de escalera, ClassicLadder usará los valores "
+"predeterminados."
 
 #. type: Block title
 #: src/ladder/classic-ladder.adoc:81
@@ -161313,31 +161289,31 @@ msgstr "Conteo de variables predeterminado"
 #: src/ladder/classic-ladder.adoc:85
 #, no-wrap
 msgid "Object Name"
-msgstr ""
+msgstr "Nombre de objeto"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:85
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Variable Name"
-msgstr "Ejemplo de Variable"
+msgstr "Variable"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:86
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Default Value"
-msgstr "Plano predeterminado"
+msgstr "Valor predeterminado"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:86
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of rungs"
-msgstr "Number of Joints"
+msgstr "Número de escalones"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:86
 #, no-wrap
 msgid "(numRungs)"
-msgstr ""
+msgstr "(numRungs)"
 
 #. type: tbl table
 #: src/ladder/classic-ladder.adoc:87 man/man9/bldc.9:619 man/man9/bldc.9:663
@@ -161359,93 +161335,93 @@ msgstr "100"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:87
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of bits"
-msgstr "Number of Joints"
+msgstr "Número de bits"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:87
 #, no-wrap
 msgid "(numBits)"
-msgstr ""
+msgstr "(numBits)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:88
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of word variables"
-msgstr "Number of Joints"
+msgstr "Número de variables word"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:88
 #, no-wrap
 msgid "(numWords)"
-msgstr ""
+msgstr "(numWords)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:89
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of timers"
-msgstr "Number of Joints"
+msgstr "Número de temporizadores"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:89
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "(numTimers)"
-msgstr "Timer"
+msgstr "(numTimers)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:90
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of timers IEC"
-msgstr "Number of Joints"
+msgstr "Número de temporizadores IEC"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:90
 #, no-wrap
 msgid "(numTimersIec)"
-msgstr ""
+msgstr "(numTimersIec)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:91
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of monostables"
-msgstr "Number of Joints"
+msgstr "Número de monoestables"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:91
 #, no-wrap
 msgid "(numMonostables)"
-msgstr ""
+msgstr "(numMonostables)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:92
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of counters"
-msgstr "Number of Joints"
+msgstr "Número de contadores"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:92
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "(numCounters)"
-msgstr "counter"
+msgstr "(numCounters)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:93
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of HAL inputs bit pins"
-msgstr "Number of Joints"
+msgstr "Número pines HAL de entrada bit"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:93
 #, no-wrap
 msgid "(numPhysInputs)"
-msgstr ""
+msgstr "(numPhysInputs)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:94
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of HAL output bit pins"
-msgstr "Number of Joints"
+msgstr "Número de pines HAL de salida bit"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:94
@@ -161457,67 +161433,67 @@ msgstr "(numPhysOutputs)"
 #: src/ladder/classic-ladder.adoc:95
 #, no-wrap
 msgid "Number of arithmetic expressions"
-msgstr ""
+msgstr "Número de expresiones aritméticas"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:95
 #, no-wrap
 msgid "(numArithmExpr)"
-msgstr ""
+msgstr "(numArithmExpr)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:96 src/remap/remap.adoc:1898
 #, no-wrap
 msgid "50"
-msgstr ""
+msgstr "50"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:96
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of Sections"
-msgstr "Number of Joints"
+msgstr "Número de secciones"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:96
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "(numSections)"
-msgstr "secciones"
+msgstr "(numSections)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:97
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of Symbols"
-msgstr "Number of Joints"
+msgstr "Número de símbolos"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:97
 #, no-wrap
 msgid "(numSymbols)"
-msgstr ""
+msgstr "(numSymbols)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:98
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of S32 inputs"
-msgstr "Number of Joints"
+msgstr "Número de entradas S32"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:98
 #, no-wrap
 msgid "(numS32in)"
-msgstr ""
+msgstr "(numS32in)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:99
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Number of S32 outputs"
-msgstr "Number of Joints"
+msgstr "Número de salidas S32"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:99
 #, no-wrap
 msgid "(numS32out)"
-msgstr ""
+msgstr "(numS32out)"
 
 #. type: Table
 #: src/ladder/classic-ladder.adoc:100
@@ -161599,7 +161575,7 @@ msgstr "loadrt classicladder_rt\n"
 #: src/ladder/classic-ladder.adoc:127
 #, no-wrap
 msgid "Loading the ClassicLadder non-realtime module"
-msgstr "Carga del módulo ClassiLadder en tiempo diferido"
+msgstr "Carga del módulo ClassicLadder en tiempo no-real"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:131
@@ -161680,7 +161656,7 @@ msgstr "'--modslave' - (inicializa MODBUS esclavo) solo TCP"
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:158
 msgid "To use ClassicLadder with HAL without EMC:"
-msgstr ""
+msgstr "Para usar ClassicLadder con HAL sin EMC:"
 
 #. type: delimited block -
 #: src/ladder/classic-ladder.adoc:162
@@ -161694,6 +161670,8 @@ msgid ""
 "The -w tells HAL not to close down the HAL environment until ClassicLadder "
 "is finished."
 msgstr ""
+"El -w le dice a HAL que no cierre el entorno HAL hasta que termine "
+"ClassicLadder."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:167
@@ -161702,17 +161680,20 @@ msgid ""
 "ClassicLadder again with no options the GUI will display the last loaded "
 "ladder program."
 msgstr ""
+"Si primero cargas un programa ladder con la opción '--nogui' y luego cargas "
+"ClassicLadder otra vez sin opciones, la GUI mostrará el último programa "
+"ladder cargado."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:169
 msgid "In AXIS you can load the GUI from File/Ladder Editor..."
-msgstr ""
+msgstr "En AXIS puedes cargar la GUI desde Archivo/Editor Ladder..."
 
 #. type: Title ==
 #: src/ladder/classic-ladder.adoc:170
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "ClassicLadder GUI"
-msgstr "classicladder"
+msgstr "GUI de ClassicLadder"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:173
@@ -161720,12 +161701,14 @@ msgid ""
 "If you load ClassicLadder with the GUI it will display two windows: Section "
 "display, and section manager."
 msgstr ""
+"Si cargas ClassicLadder con la GUI, se mostrarán dos ventanas: Visualización "
+"de sección y Administrador de sección."
 
 #. type: Title ===
 #: src/ladder/classic-ladder.adoc:174
 #, no-wrap
 msgid "Sections Manager"
-msgstr ""
+msgstr "Administrador de secciones"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:177
@@ -161733,18 +161716,20 @@ msgid ""
 "When you first start up ClassicLadder you get an empty Sections Manager "
 "window."
 msgstr ""
+"Al iniciar ClassicLadder por primera vez, verás una ventana de Administrador "
+"de secciones vacía."
 
 #. type: Positional ($1) AttributeList argument for macro 'image'
 #: src/ladder/classic-ladder.adoc:179 src/ladder/classic-ladder.adoc:180
 #, no-wrap
 msgid "Sections Manager Default Window"
-msgstr ""
+msgstr "Ventana predeterminada de Administrador de secciones"
 
 #. type: Target for macro image
 #: src/ladder/classic-ladder.adoc:180
 #, fuzzy, no-wrap
 msgid "images/Default_Sections_Manager.png"
-msgstr "images/manual_toolchange.png"
+msgstr "images/Default_Sections_Manager.png"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:184
@@ -161753,12 +161738,15 @@ msgid ""
 "language that section uses.  This is also how you name a subroutine for call "
 "coils."
 msgstr ""
+"Esta ventana te permite nombrar, crear y eliminar secciones y elegir qué "
+"lenguaje usa la sección.  También es así como nombras una subrutina para "
+"bobinas de llamada."
 
 #. type: Title ===
 #: src/ladder/classic-ladder.adoc:185
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Section Display"
-msgstr "Área de visualización de texto"
+msgstr "Sección de visualización"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:189
@@ -161766,24 +161754,25 @@ msgid ""
 "When you first start up ClassicLadder you get an empty Section Display "
 "window.  Displayed is one empty rung."
 msgstr ""
+"Al iniciar ClassicLadder por primera vez, verás una ventana de Visualización "
+"de sección vacía.  Se muestra un peldaño vacío."
 
 #. type: Positional ($1) AttributeList argument for macro 'image'
 #: src/ladder/classic-ladder.adoc:191 src/ladder/classic-ladder.adoc:192
 #, no-wrap
 msgid "Section Display Default Window"
-msgstr ""
+msgstr "Ventana predeterminada de Visualización de sección"
 
 #. type: Target for macro image
 #: src/ladder/classic-ladder.adoc:192
 #, fuzzy, no-wrap
 msgid "images/Default_Section_Display.png"
-msgstr "images/signal-direction.png"
+msgstr "images/Default_Section_Display.png"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:195
-#, fuzzy
 msgid "Most of the buttons are self explanatory:"
-msgstr "Los tres primeros botones radio son autoexplicativos:"
+msgstr "La mayoría de los botones son autoexplicativos:"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:197
@@ -161791,6 +161780,8 @@ msgid ""
 "The Vars button is for looking at variables, toggle it to display one, the "
 "other, both, then none of the windows."
 msgstr ""
+"El botón Variables es para buscar variables, conmútalo para mostrar una, la "
+"otra, ambas o ninguna de las ventanas."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:199
@@ -161798,6 +161789,8 @@ msgid ""
 "The Config button is used for modbus and shows the max number of ladder "
 "elements that was loaded with the real time module."
 msgstr ""
+"El botón Configuración se usa para modbus, y muestra el número máximo de "
+"elementos de escalera que fue cargado con el módulo de tiempo real."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:201
@@ -161805,6 +161798,8 @@ msgid ""
 "The Symbols button will display an editable list of symbols for the "
 "variables (hint you can name the inputs, outputs, coils etc)."
 msgstr ""
+"El botón Símbolos mostrará una lista editable de símbolos para las variables "
+"(consejo: puedes nombrarlos como entradas, salidas, bobinas, etc.)."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:204
@@ -161812,6 +161807,9 @@ msgid ""
 "The Quit button will shut down the non-realtime program, i.e. Modbus and the "
 "display.  The realtime ladder program will still run in the background."
 msgstr ""
+"El botón Salir apagará el programa de tiempo no-real, es decir, Modbus y la "
+"visualización.  El programa ladder en tiempo real aún correrá en segundo "
+"plano."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:206
@@ -161819,6 +161817,8 @@ msgid ""
 "The check box at the top right allows you to select whether variable names "
 "or symbol names are displayed"
 msgstr ""
+"El cuadro de selección superior derecho te permite seleccionar si se "
+"muestran los nombres de variables o símbolos"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:216
@@ -161837,6 +161837,19 @@ msgid ""
 "work properly, to fix it erase the codes with the editor and save the "
 "program."
 msgstr ""
+"Podrás notar que hay una línea debajo de la visualización del programa "
+"ladder que dice \"El proyecto no se pudo cargar...\".  Esta es la barra de "
+"estado que te da información de los elementos del programa ladder que les "
+"haces clic en la ventana de visualización.  Esta línea de estado ahora "
+"mostrará nombres de señales HAL para las variables %I, %Q y la primera %W "
+"(en una ecuación).  Podrías ver algunas etiquetas raras, como (103) en los "
+"peldaños.  Esta se muestra (a propósito) debido a un viejo defecto al "
+"eliminar elementos que versiones antiguas no borraban el objeto con el "
+"código correcto.  Podrás notar que el botón de conexión horizontal largo a "
+"veces no funcionaba en versiones anteriores.  Esto debido a que buscaba "
+"código 'libre' pero encontraba otra cosa.  El número entre corchetes es el "
+"código no reconocido.  El programa ladder seguirá trabajando apropiadamente, "
+"para corregirlo elimina los códigos con el editor y guarda el programa."
 
 #. type: Title ===
 #: src/ladder/classic-ladder.adoc:217
@@ -161852,6 +161865,10 @@ msgid ""
 "toggle the Vars button to display one, the other, both, then none of the "
 "variable windows."
 msgstr ""
+"Las dos ventanas de variables son: la Ventana de estado de bits (booleana) y "
+"la Ventana de vigilancia (entero con signo).  El botón Variables está en la "
+"ventana Visualización de sección, conmuta el botón Variables para mostrar "
+"una, la otra, ambas, o ninguna de las ventanas de variables."
 
 #. type: Positional ($1) AttributeList argument for macro 'image'
 #: src/ladder/classic-ladder.adoc:223 src/ladder/classic-ladder.adoc:224
@@ -161863,7 +161880,7 @@ msgstr "Ventana de estado de bits"
 #: src/ladder/classic-ladder.adoc:224
 #, fuzzy, no-wrap
 msgid "images/Bit_Status.png"
-msgstr "images/qtaxis.png"
+msgstr "images/Bit_Status.png"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:234
@@ -161881,18 +161898,32 @@ msgid ""
 "is running can not be changed and will be displayed as checked if on and "
 "unchecked if off."
 msgstr ""
+"La Ventana de estado de bits muestra algunos datos de variables booleanas "
+"(encendido/apagado).  Nótese que todas las variables comienzan con el signo "
+"%. Las variables %I representan pines HAL de entrada tipo bit.  %Q "
+"representa la bobina de relevador y pines HAL de salida tipo bit.  %B "
+"representa una bobina de relevador interno o contacto interno.  Las tres "
+"áreas de edición de arriba te permiten seleccionar las 15 variables a "
+"mostrar en cada columna.  Por lo tanto, si la columna de variables %B "
+"tuviera 15 entradas de altura, e introdujiste 5 arriba de la columna, se "
+"mostrarán las variables %B5 a %B19.  Los cuadros de selección te permiten "
+"asignar variables manualmente mientras el programa ladder no las este "
+"asignando como salidas.  Cualquier bit asignado como salida por el programa, "
+"cuando ClassicLadder esté en ejecución, no puede ser modificado y será "
+"mostrado como seleccionado si está encendido o como deseleccionado si está "
+"apagado."
 
 #. type: Positional ($1) AttributeList argument for macro 'image'
 #: src/ladder/classic-ladder.adoc:236 src/ladder/classic-ladder.adoc:237
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Watch Window"
-msgstr "Ventana principal"
+msgstr "Ventana de vigilancia"
 
 #. type: Target for macro image
 #: src/ladder/classic-ladder.adoc:237
 #, fuzzy, no-wrap
 msgid "images/watch_window.png"
-msgstr "images/touchoff_es.png"
+msgstr "images/watch_window.png"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:244
@@ -161907,6 +161938,17 @@ msgid ""
 "checked)  or type the symbol name (if the display symbols checkbox is "
 "checked) over an existing variable number/name and press the Enter Key."
 msgstr ""
+"La Ventana de vigilancia muestra el estado de variables.  En la caja de "
+"edición de un lado está el número almacenado en la variable, y la lista "
+"desplegable al lado te permite elegir si el número será mostrado en "
+"hexadecimal, decimal o binario.  Si hay nombres de símbolos definidos en la "
+"ventana de símbolos para las variables de palabra mostradas, y está "
+"seleccionado el cuadro 'mostrar símbolos' en la sección Ventana de "
+"visualización, los nombres de símbolos se mostrarán.  Para modificar las "
+"variables mostradas, teclea el número de variable, p. ej. %W2 (si no está "
+"seleccionado el cuadro de selección Mostrar símbolos)  o teclea el nombre "
+"del símbolo (si está seleccionado el cuadro de selección Mostrar símbolos) "
+"sobre un número/nombre de variable existente y presiona la tecla Enter."
 
 #. type: Title ===
 #: src/ladder/classic-ladder.adoc:245
@@ -161918,13 +161960,13 @@ msgstr "Ventana de símbolos"
 #: src/ladder/classic-ladder.adoc:248 src/ladder/classic-ladder.adoc:249
 #, no-wrap
 msgid "Symbol Names window"
-msgstr ""
+msgstr "Ventana de nombres de símbolos"
 
 #. type: Target for macro image
 #: src/ladder/classic-ladder.adoc:249
 #, fuzzy, no-wrap
 msgid "images/Default_Symbols_names.png"
-msgstr "images/manual_toolchange.png"
+msgstr "images/Default_Symbols_names.png"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:258
@@ -161940,6 +161982,17 @@ msgid ""
 "by clicking on them in the section window.  Between the two, one should be "
 "able to keep track of what the ladder program is connected to!"
 msgstr ""
+"Esta es una lista de nombres de 'símbolos' a usar en lugar de nombres de "
+"variables, y a mostrarse en la ventana de sección cuando esté marcado el "
+"cuadro de selección 'Mostrar símbolos'.  Tú agregas el nombre del símbolo al "
+"nombre de la variable (recuerda el símbolo '%' y letras mayúsculas).  Si la "
+"variable puede tener una señal HAL conectada a ella (%I, %Q y %W si has "
+"cargado pin s32 con el módulo de tiempo real)  entonces la sección de "
+"comentarios mostrará el nombre de la señal HAL actual o su ausencia.  Los "
+"nombres de símbolos deberían mantenerse cortos para mejor visualización.  "
+"Considera que puedes mostrar nombres largos de señales HAL de variables %I, "
+"%Q y %W haciendo clic en ellas en la ventana de sección.  Entre los dos, ¡"
+"uno podría dar seguimiento a lo que esta conectado el programa ladder!"
 
 #. type: Title ===
 #: src/ladder/classic-ladder.adoc:259
@@ -161950,60 +162003,62 @@ msgstr "La ventana del editor"
 #. type: Positional ($1) AttributeList argument for macro 'image'
 #: src/ladder/classic-ladder.adoc:262 src/ladder/classic-ladder.adoc:263
 #: src/ladder/classic-ladder.adoc:939 src/ladder/classic-ladder.adoc:940
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Editor Window"
-msgstr "Ventana principal"
+msgstr "Ventana Editor"
 
 #. type: Target for macro image
 #: src/ladder/classic-ladder.adoc:263
 #, fuzzy, no-wrap
 msgid "images/Editor.png"
-msgstr "images/bipod.png"
+msgstr "images/Editor.png"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:266
 msgid "'Add' - adds a rung after the selected rung"
-msgstr ""
+msgstr "'Agregar' - agrega un peldaño después del peldaño seleccionado"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:267
 msgid "'Insert' - inserts a rung before the selected rung"
-msgstr ""
+msgstr "'Insertar' - inserta un peldaño antes del peldaño seleccionado"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:268
 msgid "'Delete' - deletes the selected rung"
-msgstr ""
+msgstr "'Eliminar' - elimina el peldaño seleccionado"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:269
 msgid "'Modify' - opens the selected rung for editing"
-msgstr ""
+msgstr "'Modificar' - abre el peldaño seleccionado para edición"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:271
 msgid "Starting from the top left image:"
-msgstr ""
+msgstr "Comenzando desde arriba izquierda de la imagen:"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:273
 msgid "Object Selector, Eraser"
-msgstr ""
+msgstr "Selector de objeto, Borrador"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:274
 msgid "N.O. Input, N.C. Input, Rising Edge Input, Falling Edge Input"
 msgstr ""
+"Entrada N.A., Entrada N.C., Entrada de flanco ascendente, Entrada de flanco "
+"descendente"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:275
 msgid "Horizontal Connection, Vertical Connection, Long Horizontal Connection"
-msgstr ""
+msgstr "Conexión horizontal, Conexión vertical, Conexión horizontal larga"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:276
 msgid "Timer IEC Block, Counter Block, Compare Variable"
-msgstr ""
+msgstr "Bloque de temporizador IEC, Bloque contador, Comparación de variable"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:277
@@ -162011,21 +162066,23 @@ msgid ""
 "Old Timer Block, Old Monostable Block (These have been replaced by the IEC "
 "Timer)"
 msgstr ""
+"Bloque de temporizador antiguo, Bloque monoestable antiguo (Estos han sido "
+"reemplazados por el Temporizador IEC)"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:278
 msgid "COILS - N.O. Output, N.C. Output, Set Output, Reset Output"
-msgstr ""
+msgstr "Bobinas: Salida N.A., Salida N.C., Activar salida, Desactivar salida"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:279
 msgid "Jump Coil, Call Coil, Variable Assignment"
-msgstr ""
+msgstr "Bobina de salto, Bobina de llamada, Asignación de variable"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:281
 msgid "A short description of each of the buttons:"
-msgstr ""
+msgstr "Una breve descripción de cada botón:"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:283
@@ -162033,11 +162090,13 @@ msgid ""
 "'Selector' - allows you to select existing objects and modify the "
 "information."
 msgstr ""
+"'Selector' - te permite seleccionar objetos existentes y modificar la "
+"información."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:284
 msgid "'Eraser' - erases an object."
-msgstr ""
+msgstr "'Borrador' - elimina un objeto."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:287
@@ -162048,6 +162107,12 @@ msgid ""
 "true.  The coil contacts are closed when the corresponding coil is active "
 "(%Q2 contact closes when %Q2 coil is active)."
 msgstr ""
+"'Contacto N.A.' - crea un contacto normalmente abierto. Puede ser un "
+"contacto de entrada de pin HAL externo (%I), un contacto de bobina bit "
+"interno (%B) o un contacto de bobina externo (%Q).  El contacto de entrada "
+"de pin HAL esta cerrado cuando el pin HAL es Verdadero.  Los contactos de "
+"bobina están cerrados cuando la bobina correspondiente está activa (contacto "
+"%Q2 se cierra cuando la bobina %Q2 está activa)."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:288
@@ -162056,6 +162121,9 @@ msgid ""
 "N.O. contact except that the contact is open when the HAL-pin is true or the "
 "coil is active."
 msgstr ""
+"'Contacto N.C.' - crea un contacto normalmente cerrado. Es igual que el "
+"contacto N.A., excepto que este contacto está abierto cuando el pin HAL es "
+"Verdadero o la bobina está activa."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:289
@@ -162063,6 +162131,9 @@ msgid ""
 "'Rising Edge Contact' - creates a contact that is closed when the HAL-pin "
 "goes from False to true, or the coil from not-active to active."
 msgstr ""
+"'Contacto de flanco ascendente' - crea un contacto que está cerrado cuando "
+"el pin HAL va de Falso a Verdadero, o cuando la bobina pasa de inactiva a "
+"activa."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:290
@@ -162070,17 +162141,21 @@ msgid ""
 "'Falling Edge Contact' - creates a contact that is closed when the HAL-pin "
 "goes from true to false or the coil from active to not."
 msgstr ""
+"'Contacto de flanco descendente' - crea un contacto que está cerrado cuando "
+"el pin HAL va de Verdadero a Falso, o cuando la bobina pasa de activa a "
+"inactiva."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:291
 msgid "'Horizontal Connection' - creates a horizontal connection to objects."
-msgstr ""
+msgstr "'Conexión horizontal' - crea una conexión horizontal entre objetos."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:292
 msgid ""
 "'Vertical Connection' - creates a vertical connection to horizontal lines."
 msgstr ""
+"'Conexión vertical' - crea una conexión vertical entre líneas horizontales."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:293
@@ -162089,26 +162164,31 @@ msgid ""
 "two objects and is a quick way to connect objects that are more than one "
 "block apart."
 msgstr ""
+"'Conexión horizontal larga' - crea una conexión horizontal entre dos "
+"objetos. Es una forma rápida de conectar objetos que están a más de un "
+"bloque de separación."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:294
 msgid "'IEC Timer' - creates a timer and replaces the 'Timer'."
-msgstr ""
+msgstr "'Temporizador IEC' - crea un temporizador. Reemplaza a 'Temporizador'."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:295
 msgid "'Timer' - creates a Timer Module (depreciated use IEC Timer instead)."
 msgstr ""
+"'Temporizador' - crea un módulo temporizador (obsoleto, usar en su lugar "
+"Temporizador IEC)."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:296
 msgid "'Monostable' - creates a one-shot monostable module"
-msgstr ""
+msgstr "'Monoestable' - crea un módulo monoestable de un tiro"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:297
 msgid "'Counter' - creates a counter module."
-msgstr ""
+msgstr "'Contador' - crea un módulo contador."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:299
@@ -166864,11 +166944,9 @@ msgstr ""
 #: src/man/man1/xhc-hb04-accels.1.adoc:34 src/man/man1/xyzac-trt-gui.1.adoc:32
 #: src/man/man1/xyzbc-trt-gui.1.adoc:32 src/man/man9/sampler.9.adoc:84
 #: src/man/man9/streamer.9.adoc:87
-#, fuzzy
 msgid "Report bugs at https://github.com/LinuxCNC/linuxcnc/issues."
 msgstr ""
-"Para informar de errores en LinuxCNC use el link:http:///github.com/LinuxCNC/"
-"linuxcnc/issues[rastreador de errores github]."
+"Informar errores de LinuxCNC en https://github.com/LinuxCNC/linuxcnc/issues."
 
 #. type: Title ==
 #: src/man/man1/5axisgui.1.adoc:33 src/man/man1/axis-remote.1.adoc:53
@@ -171998,11 +172076,9 @@ msgstr "Información del sistema"
 
 #. type: Plain text
 #: src/man/man1/halshow.1.adoc:20
-#, fuzzy
 msgid "For format see https://www.tcl.tk/man/tcl8.6.11/TclCmd/format.html[]"
 msgstr ""
-"For more information regarding the format, please refer to https://"
-"www.tcl.tk/man/tcl/TclCmd/format.html"
+"Para el formato, ver https://www.tcl.tk/man/tcl8.6.11/TclCmd/format.html[]"
 
 #. type: Plain text
 #: src/man/man1/halshow.1.adoc:22
@@ -175781,16 +175857,14 @@ msgstr ""
 
 #. type: Plain text
 #: src/man/man1/io.1.adoc:24
-#, fuzzy
 msgid ""
 "iocontrol is a non-realtime process - if you have strict timing requirements "
 "or simply need more I/O, consider using the realtime synchronized I/O "
 "provided by *motion*(9) instead."
 msgstr ""
-"Las señales se activan y desactivan en el espacio de usuario. Si tiene "
-"requisitos de tiempo estrictos o simplemente necesita más E/S, considere "
-"usar el tiempo real I/O sincronizado proporcionado por <<sec:motion,motion>> "
-"en su lugar."
+"iocontrol es un proceso en tiempo no-real - Si tienes requisitos de tiempo "
+"estrictos o simplemente necesitas más E/S, considera usar la E/S "
+"sincronizada en tiempo real proporcionada por *motion*(9) en su lugar."
 
 #. type: Plain text
 #: src/man/man1/io.1.adoc:27
@@ -193627,7 +193701,6 @@ msgstr "**parport**.__p__.**reset** (funct)"
 
 #. type: Plain text
 #: src/man/man9/hal_parport.9.adoc:112
-#, fuzzy
 msgid ""
 "Waits until __reset-time__ has elapsed since the associated write, then "
 "resets pins to values indicated by __-out-reset__ and __-out-invert__ "
@@ -193637,14 +193710,14 @@ msgid ""
 "produce one step per period. The stepgen stepspace for that pin must be set "
 "to 0 to enable doublefreq."
 msgstr ""
-"'parport.<p>.reset' (funct) Espera hasta que 'reset-time' halla transcurrido "
-"desde la 'write' asociada, luego restablece los pines a los valores "
-"indicados por las configuraciones '-out-invert' y '-out-invert'. 'reset' "
-"debe ser, en el mismo hilo, posterior a 'write'. Si '-reset' es TRUE, "
-"entonces la función 'reset' configurará el pin al valor de '-out-invert'. "
-"Esta puede usarse junto con 'doublefreq' de stepgen para producir un paso "
-"por periodo. El <<sec:stepgen,stepgen steppace>> para ese pin debe "
-"establecerse en 0 para habilitar doublefreq."
+"Espera hasta que __reset-time__ halla transcurrido desde la escritura "
+"asociada, luego restablece los pines a los valores indicados por las "
+"configuraciones __-out-reset__ y __-out-invert__. 'reset' debe ser en el "
+"mismo hilo, posterior a 'write'.  Si __-out-reset__ es TRUE, entonces la "
+"función 'reset' configurará el pin al valor de __-out-invert__. Esta puede "
+"usarse junto con 'doublefreq' de stepgen para producir un paso por periodo. "
+"El steppace de stepgen para ese pin debe establecerse en 0 para habilitar "
+"doublefreq."
 
 #. type: Plain text
 #: src/man/man9/hal_parport.9.adoc:121
@@ -210576,7 +210649,6 @@ msgstr ""
 
 #. type: Plain text
 #: src/motion/pid-theory.adoc:178
-#, fuzzy
 msgid ""
 "'Ziegler-Nichols method', introduced by John G. Ziegler and Nathaniel B. "
 "Nichols in 1942 footnote:[Ziegler, J. G. and Nichols, N. B. (1942), 'Optimum "
@@ -210594,8 +210666,14 @@ msgid ""
 "oscillation period of the output (P~c~). Then adjust the P, I and D controls "
 "as the table shows:"
 msgstr ""
-"Otro método de ajuste se conoce formalmente como el 'método Ziegler-"
-"Nichols', presentado por John G. Ziegler y Nathaniel B. Nichols. Comienza de "
+"'Método Ziegler-Nichols', presentado por John G. Ziegler y Nathaniel B. "
+"Nichols en 1942 footnote:[Ziegler, J. G. and Nichols, N. B. (1942), 'Optimum "
+"Settings for Automatic Controllers', Transactions of the ASME, link:https://"
+"doi.org/10.1115/1.2899060[DOI 10.1115/1.2899060] y link:https://"
+"web.archive.org/web/20170918055307/http://staff.guilan.ac.ir/staff/users/"
+"chaibakhsh/fckeditor_repo/file/documents/"
+"Optimum%20Settings%20for%20Automatic%20Controllers%20"
+"(Ziegler%20and%20Nichols,%201942).pdf[The Internet Archive].]. Comienza de "
 "la misma manera que el método descrito anteriormente: primero, se configura "
 "I y D a cero y luego se aumenta la ganancia P y se expone el ciclo a una "
 "interferencia externa, por ejemplo golpeando el eje del motor para sacarlo "
@@ -214014,10 +214092,10 @@ msgid ""
 "INI file document and <<cha:external-offsets,External Axis Offsets>> in the "
 "LinuxCNC documentation."
 msgstr ""
-"Para obtener más información sobre las compensaciones externas (para V 2.8 y "
-"superior), lea la <<sub:ini:sec:axis-letter,sección [AXIS_<letra>]>> del "
-"documento del archivo INI y <<cha:external-offsets,Offsets de eje externos>> "
-"en la documentación de LinuxCNC."
+"Para obtener más información sobre las compensaciones externas (para versión "
+"2.8 o superior), lea la <<sub:ini:sec:axis-letter,sección [AXIS_<letra>]>> "
+"del documento del archivo INI y <<cha:external-offsets,Offsets de eje "
+"externos>> en la documentación de LinuxCNC."
 
 #. type: Title ==
 #: src/plasma/plasma-cnc-primer.adoc:521
@@ -225675,9 +225753,9 @@ msgstr "<<plasma:button-joint,Alternar entre modos articulación y teleop>>"
 
 #. type: Block title
 #: src/plasma/qtplasmac.adoc:3269
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "External Commands"
-msgstr "Comandos en la terminal [[sec:Terminal-Commands]](((Terminal Commands)))"
+msgstr "Comandos externos"
 
 #. type: Plain text
 #: src/plasma/qtplasmac.adoc:3272
@@ -225692,9 +225770,9 @@ msgstr ""
 
 #. type: Block title
 #: src/plasma/qtplasmac.adoc:3279
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "External Python Scripts"
-msgstr "Comandos en la terminal [[sec:Terminal-Commands]](((Terminal Commands)))"
+msgstr "Scripts de python externos"
 
 #. type: Plain text
 #: src/plasma/qtplasmac.adoc:3283
@@ -225888,9 +225966,9 @@ msgstr ""
 
 #. type: Block title
 #: src/plasma/qtplasmac.adoc:3372
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "Special Commands"
-msgstr "Comandos en la terminal [[sec:Terminal-Commands]](((Terminal Commands)))"
+msgstr "Comandos especiales"
 
 #. type: Plain text
 #: src/plasma/qtplasmac.adoc:3375
@@ -236217,7 +236295,6 @@ msgstr "Depuración de código Python embebido"
 
 #. type: Plain text
 #: src/remap/remap.adoc:1730
-#, fuzzy
 msgid ""
 "Debugging of embedded Python code is harder than debugging normal Python "
 "scripts, and only a limited supply of debuggers exists.  A working open-"
@@ -236225,12 +236302,12 @@ msgid ""
 "and the https://www.pydev.org[PydDev] Eclipse plug in and its https://"
 "pydev.org/manual_adv_remote_debugger.html[remote debugging feature]."
 msgstr ""
-"La depuración del código Python enbebido es más difícil que la depuración "
+"La depuración del código Python embebido es más difícil que la depuración "
 "normal de scripts Python, y solo existe un suministro limitado de "
 "depuradores. Una solución basada en código abierto que funciona es utilizar "
-"el http://www.eclipse.org [IDE Eclipse], Eclipse plugin http://www.pydev.org "
-"[PydDev] y su http://pydev.org/"
-"manual_adv_remote_debugger.html[característica de depuracion remota]."
+"el https://www.eclipse.org[IDE Eclipse], y el plugin para Eclipse https://"
+"www.pydev.org[PydDev] y su https://pydev.org/"
+"manual_adv_remote_debugger.html[funcionalidad de depuración remota]."
 
 #. type: Plain text
 #: src/remap/remap.adoc:1732
@@ -240883,9 +240960,9 @@ msgid ""
 "these options.  Also see the <<gcode:g28-g28.1,G28>> and <<gcode:g30-"
 "g30.1,G30>> section of the G-code chapter."
 msgstr ""
-"Hay varias opciones al hacer cambios de herramientas manuales. Ver la "
+"Hay varias opciones al hacer cambios de herramienta manuales.  Ver la "
 "<<sub:ini:sec:emcio,Sección [EMCIO]>> para obtener información sobre la "
-"configuración de estas opciones. Ver también las secciones <<gcode:g28-"
+"configuración de estas opciones.  Ver también las secciones <<gcode:g28-"
 "g28.1,G28>> y <<gcode:g30-g30.1,G30>> del capítulo de Código G."
 
 #. type: Plain text
@@ -241433,7 +241510,7 @@ msgstr "Máquina simple controlada por LinuxCNC"
 
 #. type: Target for macro image
 #: src/user/user-intro.adoc:33
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "images/whatstep1.png"
 msgstr "images/whatstep1.png"
 
@@ -241620,7 +241697,7 @@ msgstr "AXIS, interfaz GUI de teclado estándar"
 
 #. type: Target for macro image
 #: src/user/user-intro.adoc:106
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "../gui/images/axis.png"
 msgstr "../gui/images/axis_es.png"
 
@@ -241637,7 +241714,7 @@ msgstr "Touchy, una GUI para pantalla táctil"
 
 #. type: Target for macro image
 #: src/user/user-intro.adoc:112
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "../gui/images/touchy.png"
 msgstr "../gui/images/touchy_es.png"
 
@@ -241656,7 +241733,7 @@ msgstr "Gscreen, una GUI de pantalla táctil base configurable"
 
 #. type: Target for macro image
 #: src/user/user-intro.adoc:118
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "../gui/images/gscreen-mill.png"
 msgstr "../gui/images/gscreen-mill.png"
 
@@ -241679,7 +241756,7 @@ msgstr "GMOCCAPY, una GUI de pantalla táctil basada en Gscreen"
 
 #. type: Target for macro image
 #: src/user/user-intro.adoc:125
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "../gui/images/gmoccapy_3_axis.png"
 msgstr "../gui/images/gmoccapy_3_axis.png"
 
@@ -241704,7 +241781,7 @@ msgstr "NGCGUI, una interfaz gráfica integrada en AXIS"
 
 #. type: Target for macro image
 #: src/user/user-intro.adoc:133
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "../gui/images/ngcgui.png"
 msgstr "../gui/images/ngcgui.png"
 
@@ -241714,8 +241791,8 @@ msgid ""
 "<<sec:tklinuxcnc-intro,TkLinuxCNC>>, another interface based on Tcl/Tk.  "
 "Once the most popular interface after AXIS."
 msgstr ""
-"<< sec:tklinuxcnc-intro,TkLinuxCNC >>, otra interfaz basada en Tcl/Tk.  "
-"Alguna vez la interfaz más popular después de AXIS."
+"<<sec:tklinuxcnc-intro,TkLinuxCNC>>, otra interfaz basada en Tcl/Tk.  Alguna "
+"vez la interfaz más popular después de AXIS."
 
 #. type: Positional ($1) AttributeList argument for macro 'image'
 #: src/user/user-intro.adoc:139 src/user/user-intro.adoc:140
@@ -241855,7 +241932,7 @@ msgstr "PyVCP incrustado en AXIS"
 
 #. type: Target for macro image
 #: src/user/user-intro.adoc:177
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "../gui/images/axis-pyvcp.png"
 msgstr "../gui/images/axis-pyvcp.png"
 
@@ -241890,7 +241967,7 @@ msgstr "GladeVCP integrado en AXIS"
 
 #. type: Target for macro image
 #: src/user/user-intro.adoc:185
-#, fuzzy, no-wrap
+#, no-wrap
 msgid "../gui/images/axis-gladevcp.png"
 msgstr "../gui/images/axis-gladevcp.png"
 
