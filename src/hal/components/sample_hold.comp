@@ -4,7 +4,7 @@ pin in bool hold;
 pin out sint out;
 option period no;
 function _;
-see_also "*tristate*(9)";
+see_also "*tristate_bit*(9), *tristate_float*(9)";
 license "GPL";
 author "Stephen Wille Padnos";
 ;;

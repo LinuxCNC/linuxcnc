@@ -149,8 +149,6 @@ To edit the user interface, run the command
 $ glade configs/axis/gladevcp/manual-example.ui
 ----
 
-The required glade program may be named glade-gtk2 on more recent systems.
-
 The center window shows the appearance of the UI.
 All user interface objects and support objects are found in the right top window, where you can select a specific widget (or by clicking on it in the center window).
 The properties of the selected widget are displayed, and can be changed, in the right bottom window.
@@ -180,7 +178,7 @@ If the 'glade' command is missing, install it with the command:
 $ sudo apt install glade
 ----
 
-Then verify installed version, which must be equal or superior to 3.6.7:
+Then verify installed version, which must be equal or superior to 3.38.2:
 
 ----
 $ glade --version
