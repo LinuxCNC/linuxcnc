@@ -1234,7 +1234,10 @@ int Interp::init()
 //_setup.feed_override set in Interp::synch
 //_setup.feed_rate set in Interp::synch
   _setup.filename[0] = 0;
-  _setup.file_pointer = NULL;
+  if (_setup.file_pointer != NULL) {    // init() may come with a program open
+    fclose(_setup.file_pointer);
+    _setup.file_pointer = NULL;
+  }
 //_setup.flood set in Interp::synch
 //  _setup.tool_offset_index = 1;  // unused - removed, mah
 //_setup.length_units set in Interp::synch
