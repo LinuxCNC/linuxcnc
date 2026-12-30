@@ -3951,6 +3951,7 @@ int main(int argc, char *argv[])
 	signal(SIGINT, sigQuit);
 	signal(SIGQUIT, sigQuit);
 	signal(SIGTERM, sigQuit);
+	signal(SIGPIPE, SIG_IGN);
 
 	int rv = sockMain(sockfd);
 	cleanup();
