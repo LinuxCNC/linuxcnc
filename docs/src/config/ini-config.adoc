@@ -692,7 +692,7 @@ For more information on the motion controller see the <<sec:motion,Motion>> sect
 * `COMM_TIMEOUT = 1.0` - Number of seconds to wait for Motion (the realtime part of the motion controller) to acknowledge receipt of messages from Task (the non-realtime part of the motion controller).
 * `HOMEMOD =` _alternate_homing_module_ [home_parms=value]
   The HOMEMOD variable is optional.  If specified, use a specified (user-built) module instead of the default (homemod).
-  The homecomp(9) component provides a buildable template for custom homing modules.
+  The *homecomp*(9) component provides a buildable template for custom homing modules.
   Module parameters (home_parms) may be included if supported by the named module.
   The setting may be overridden from the command line using the -m option ($ linuxcnc -h).
 
@@ -1607,7 +1607,7 @@ Control screens can limit these settings further.
 [[sub:ini:sec:mtconnect]]
 === [MTCONNECT] Section(((INI File,Sections,[MTCONNECT] Section)))
 
-Optional.  Configures the `mtconnect-agent`(1) userspace component, which
+Optional.  Configures the *mtconnect-agent*(1) userspace component, which
 publishes machine status, kinematics and tool data using the MTConnect standard.
 Load it from a HAL file with `loadusr -W mtconnect-agent`.  The MTConnect device
 model is generated automatically from the `[TRAJ]`, `[KINS]`, `[AXIS_<letter>]`
@@ -1630,6 +1630,6 @@ and `[JOINT_<num>]` sections, so only the keys below are required.
 The embedded HTTP agent serves `/probe`, `/current`, `/sample` and `/assets`, and
 referenced geometry under `/models/`.  The spindle speed
 band from `[SPINDLE_0]MIN_FORWARD_VELOCITY`/`MAX_FORWARD_VELOCITY` is advertised
-as an MTConnect Specification.  See `mtconnect-agent`(1) for the full reference.
+as an MTConnect Specification.  See *mtconnect-agent*(1) for the full reference.
 
 // vim: set syntax=asciidoc:

@@ -66,7 +66,7 @@ must be loaded first, using a HAL command like this:
 loadrt hostmot2
 ----
 
-See the hostmot2(9) man page for details.
+See the *hostmot2*(9) man page for details.
 
 The hostmot2 driver by itself does nothing, it needs access to actual
 boards running the HostMot2 firmware. The low-level I/O drivers provide
@@ -521,7 +521,7 @@ Each StepGen instance has the following pins and parameters:
   position = counts / position_scale
 
 * 'step_type' - (uint, rw) Output format, like the step_type modparam to
-  the software stepgen(9) component.
+  the software *stepgen*(9) component.
   0 = Step/Dir, 1 = Up/Down, 2 = Quadrature. In
   Quadrature mode (step_type=2), the stepgen outputs one complete Gray
   cycle (00 \-> 01 \-> 11 \-> 10 \-> 00) for each 'step' it takes.
@@ -738,7 +738,7 @@ The `sserial_port_0=0XXX` configuration string sets some options for the smart
 serial daughter card. These options are specific for each daughter card. See
 the Mesa manual for more information on the exact usage (typically in the section
 called SOFTWARE PROCESS DATA MODES) or see the manual page of
-link:../man/man9/sserial.9.html[SSERIAL(9)].
+*sserial*(9).
 
 === 7I77 Limits
 

@@ -369,7 +369,7 @@ void rtapi_app_exit(void)
 These are the standard setup and tear-down functions of RTAPI modules.
 
 When they are contained in a single source file, kinematics modules
-may be compiled and installed by 'halcompile'. See the 'halcompile(1)' manpage or
+may be compiled and installed by 'halcompile'. See the *halcompile*(1) manpage or
 the HAL manual for more information.
 
 === Kinematics module using the userkins.comp template

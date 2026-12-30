@@ -21,7 +21,7 @@ An MTConnect agent answers a few standard requests:
 * *sample* - a history of values by sequence number.
 * *assets* - richer objects such as cutting tools.
 
-LinuxCNC provides a native agent, `mtconnect-agent`(1), so no third-party
+LinuxCNC provides a native agent, *mtconnect-agent*(1), so no third-party
 software is required.
 
 == Enabling the agent
