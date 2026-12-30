@@ -5,7 +5,7 @@
 = Core Components
 
 (((Core components)))
-See also the man pages 'motion(9)'.
+See also the man pages *motion*(9).
 
 [[sec:motion]]
 == Motion
@@ -290,7 +290,7 @@ module.  [In 'trivial kinematics' machines, there is a one-to-one
 correspondence between joints and axes.]
 They are read and updated by the 'motion-controller' function.
 
-See the motion man page 'motion(9)' for details on the pins and parameters.
+See the motion man page *motion*(9) for details on the pins and parameters.
 
 == iocontrol
 

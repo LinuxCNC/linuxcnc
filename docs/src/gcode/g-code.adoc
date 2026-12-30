@@ -972,7 +972,7 @@ planned in one kinematics and executed in another. Because of that, both
 codes stop any blending that was in progress, in the same way 'G4' does.
 
 The kinematics module decides what each number means, and declares
-which one is the machine frame. See the `switchkins` section of the kins(9)
+which one is the machine frame. See the `switchkins` section of the *kins*(9)
 man page for the modules that support switching and the order in which they
 list their kinematics. A machine whose kinematics module is not
 switchable rejects the change, and 'G13.1' is an error on a switchable

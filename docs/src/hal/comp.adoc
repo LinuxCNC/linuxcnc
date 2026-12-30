@@ -264,7 +264,7 @@ better."""
 Or a string may be preceded by the literal character 'r', in which case the string is interpreted like a Python raw-string.
 +
 The documentation string is in "asciidoc" format.
-For more information on this markup format, see 'ascidoctor(1)' and https://asciidoctor.org.
+For more information on this markup format, see *asciidoctor*(1) and https://asciidoctor.org.
 
 * 'TYPE' - One of the HAL types: `bool`, `sint`, `uint` or `real`.
   `real` is a floating point value, `bool` a boolean, and `sint` and `uint` are 64-bit signed and unsigned integers.
@@ -401,7 +401,7 @@ The result of using any other option is undefined. +
   `license "GPL"; // indicates GPL v2 or later`
 +
 For additional information on the meaning of MODULE_LICENSE() and additional license identifiers,
-see '<linux/module.h>' or the manual page 'rtapi_module_param(3)'.
+see '<linux/module.h>' or the manual page *rtapi_module_param*(3).
 +
 This declaration is *required*.
 
