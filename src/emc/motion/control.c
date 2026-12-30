@@ -660,7 +660,7 @@ static void process_inputs(void)
 		}
     }
     // if jog in progress stop the jog if requested
-    if (enables & hal_get_bool(emcmot_hal_data->jog_is_active) && (hal_get_bool(emcmot_hal_data->jog_stop) || hal_get_bool(emcmot_hal_data->jog_stop_immediate))) {
+    if (hal_get_bool(emcmot_hal_data->jog_is_active) && (hal_get_bool(emcmot_hal_data->jog_stop) || hal_get_bool(emcmot_hal_data->jog_stop_immediate))) {
         joint_jog_abort_all(hal_get_bool(emcmot_hal_data->jog_stop_immediate));
         axis_jog_abort_all(hal_get_bool(emcmot_hal_data->jog_stop_immediate));
         if (hal_get_bool(emcmot_hal_data->jog_stop_immediate)) {

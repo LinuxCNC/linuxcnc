@@ -304,6 +304,24 @@ wait_for("G95 G1 starts", lambda: zpos() < -1)
 hal.set_p(SPINDLE, "1")
 if wait_for("inhibit stops the spindle in G95", lambda: speed() == 0):
     check("inhibit stops the spindle in G95", True)
+
+# the jog stop pins, with the overrides on and off
+for override in ("m48", "m49", "m51 p0"):
+    for pin in ("motion.jog-stop", "motion.jog-stop-immediate"):
+        name = "{} {} stops a jog".format(override, pin)
+        setup(override)
+        c.mode(linuxcnc.MODE_MANUAL)
+        c.wait_complete()
+        c.teleop_enable(1)
+        c.wait_complete()
+        c.jog(linuxcnc.JOG_CONTINUOUS, 0, 0, 20)
+        if wait_for(name + ": jog starts", lambda: hal.get_value("joint.0.vel-cmd") > 19):
+            hal.set_p(pin, "1")
+            if wait_for(name, lambda: hal.get_value("joint.0.vel-cmd") == 0, 5):
+                check(name, not hal.get_value("motion.jog-is-active"))
+        hal.set_p(pin, "0")
+        c.jog(linuxcnc.JOG_STOP, 0, 0)
+        c.wait_complete()
 setup("m48")
 
 if failures:
