@@ -5,11 +5,16 @@ or as it is executed.  The test fails if the machine does not reach the
 last point before that line, if the spindle stays on, or if a dwell
 before it is cut short.
 
+Each directory runs the same test-ui.py with one kind of error, so that
+they can run in parallel.  read fails as the line is read, the others as
+it is executed.
+
 Canon holds feed moves back to join them, so the last one is not in
 interp_list yet when the error is found.  In a run from line those held
 back belong to skipped lines, and must not run.
 
 This uses the real motion controller, with motion-controller before
-motion-command-handler and a 50 ms period as in
-tests/stale-motion-status/late-controller, so that a status read in
-between still shows an empty queue.
+motion-command-handler as in tests/stale-motion-status/late-controller,
+so that a status read in between still shows an empty queue.  Task may
+or may not read it just then, so without the wait for motion some of the
+moves are cut short, not all in every run.
