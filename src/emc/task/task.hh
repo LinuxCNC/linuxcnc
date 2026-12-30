@@ -43,6 +43,7 @@ int emcTaskInit();
 int emcTaskHalt();
 int emcTaskStateRestore();
 int emcTaskAbort();
+void mdi_execute_abort();
 void emcAbortCleanupCheck();
 void emcTaskFlushForSynch();
 int emcTaskSetMode(EMC_TASK_MODE mode);

@@ -677,7 +677,7 @@ interpret_again:
 		}		// if interp len is less than max
 }
 
-static void mdi_execute_abort(void)
+void mdi_execute_abort(void)
 {
     int queued_mdi_commands;
 
