@@ -862,13 +862,12 @@ int Interp::init()
   _setup.tool_change_at_g30 = 0;
   _setup.tool_change_quill_up = 0;
   _setup.tool_change_with_spindle_on = 0;
-  if (_setup.length_units == CANON_UNITS_INCHES) {
-      _setup.parameter_g73_peck_clearance = .050;
-      _setup.parameter_g83_peck_clearance = .050;
-   } else{
-      _setup.parameter_g73_peck_clearance = 1;
-      _setup.parameter_g83_peck_clearance = 1;
-    }
+  // in machine units: 1, or 0.050 on an inch machine.  length_units is the
+  // program's: a GUI's preview starts it as inch on any machine.
+  const bool inch_machine = fabs(GET_EXTERNAL_LENGTH_UNITS() - 1.0 / 25.4) < 1.0e-3;
+  const double peck_clearance = inch_machine ? 0.050 : 1.0;
+  _setup.parameter_g73_peck_clearance = peck_clearance;
+  _setup.parameter_g83_peck_clearance = peck_clearance;
   _setup.axis_kinds = axisKindsDefault();
   for (int n = 0; n < 9; n++) {
       _setup.axis_wrapped[n] = 0;
@@ -980,9 +979,8 @@ int Interp::init()
               _setup.feature_set |= FEATURE_OWORD_WARNONLY;
 
           _setup.orient_offset = inifile.findRealV("ORIENT_OFFSET", "RS274NGC", 0.0);
-          double clr = _setup.length_units == CANON_UNITS_INCHES ? 0.050 : 1.0;
-          _setup.parameter_g73_peck_clearance = inifile.findRealV("G73_PECK_CLEARANCE", "RS274NGC", clr);
-          _setup.parameter_g83_peck_clearance = inifile.findRealV("G83_PECK_CLEARANCE", "RS274NGC", clr);
+          _setup.parameter_g73_peck_clearance = inifile.findRealV("G73_PECK_CLEARANCE", "RS274NGC", peck_clearance);
+          _setup.parameter_g83_peck_clearance = inifile.findRealV("G83_PECK_CLEARANCE", "RS274NGC", peck_clearance);
 
           _setup.debugmask = inifile.findUIntV("DEBUG", "EMC", 0);
 

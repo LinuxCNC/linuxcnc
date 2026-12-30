@@ -2849,7 +2849,8 @@ the Z axis. Peck clearance can be specified by optional D number.
 * Move the Z-axis only at the current <<sec:set-feed-rate,feed rate>>
   downward by delta or to the Z position, whichever is less deep.
 * Rapid up either the D value, the G73_PECK_CLEARANCE specified in the
-  INI file or the default of .010" / 0.254 mm.
+  INI file (in machine units), or the default of .050 inch on an inch
+  machine or 1 mm on a metric one.
 * Repeat steps 2 and 3 until the Z position is reached at step 2.
 * The Z axis does a rapid move to the R position.
 
@@ -3473,7 +3474,8 @@ clearance can be specified by optional D number.
   downward by delta or to the Z position, whichever is less deep.
 * Rapid move back out to the retract plane specified by the R word.
 * Rapid up either the D value, the G83_PECK_CLEARANCE specified in the
-  INI file or the default of .010" / 0.254 mm.
+  INI file (in machine units), or the default of .050 inch on an inch
+  machine or 1 mm on a metric one.
 * Repeat steps 2, 3, and 4 until the Z position is reached at step 2.
 * The Z-axis does a <<gcode:g0,rapid move>> to clear Z.
 
