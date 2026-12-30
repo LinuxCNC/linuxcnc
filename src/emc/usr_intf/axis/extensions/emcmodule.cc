@@ -404,7 +404,12 @@ static PyObject *Ini_get_variables(pyIniFile *self, PyObject *args)
         }
         PyTuple_SET_ITEM(tup, 0, var);
         PyTuple_SET_ITEM(tup, 1, val);
-        PyList_Append(list, tup);
+        int r = PyList_Append(list, tup);
+        Py_DECREF(tup);     // the list holds its own reference
+        if(r < 0) {
+            Py_DECREF(list);
+            return NULL;
+        }
     }
     return list;
 }
@@ -432,7 +437,12 @@ static PyObject *Ini_get_sections(pyIniFile *self, PyObject *)
             Py_DECREF(list);
             return NULL;
         }
-        PyList_Append(list, val);
+        int r = PyList_Append(list, val);
+        Py_DECREF(val);     // the list holds its own reference
+        if(r < 0) {
+            Py_DECREF(list);
+            return NULL;
+        }
     }
     return list;
 }
@@ -461,7 +471,17 @@ static PyObject *Ini_findall(pyIniFile *self, PyObject *args) {
         return NULL;
 
     while(auto const &out = ini.findString(num, var, sect)) {
-        PyList_Append(result, PyUnicode_FromString(out.value().c_str()));
+        PyObject *val = PyUnicode_FromString(out.value().c_str());
+        if(!val) {
+            Py_DECREF(result);
+            return NULL;
+        }
+        int r = PyList_Append(result, val);
+        Py_DECREF(val);     // the list holds its own reference
+        if(r < 0) {
+            Py_DECREF(result);
+            return NULL;
+        }
         num++;
     }
     return result;

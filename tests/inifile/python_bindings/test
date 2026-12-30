@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+import sys
+
 import linuxcnc
 
 ini = linuxcnc.ini("values.ini")
@@ -99,3 +101,12 @@ print("{}:{}: [missing]missing={}".format(f, l, ini.getstring("missing", "missin
 
 print("findall [section2]key1:", ", ".join(ini.findall("section2", "key1")))
 print("findall [section2]:", ", ".join(ini.findall("section2", "")))
+
+# Only the returned list may hold its entries, as in a list made here
+def refs(entries):
+    return max(sys.getrefcount(e) for e in entries)
+for name, entries in (("getsections", ini.getsections()),
+                      ("getvariables", ini.getvariables("integers")),
+                      ("findall", ini.findall("section2", "key1"))):
+    if refs(entries) != refs([str(1000)]):
+        print("{}: entries leak".format(name))
