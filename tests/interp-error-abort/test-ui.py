@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import linuxcnc
+import os
 import sys
 import time
 
@@ -72,8 +73,9 @@ def check(name, lines, x, y=0, min_time=0, from_line=0):
     if abs(s.position[0] - x) > 1e-6 or abs(s.position[1] - y) > 1e-6:
         failures.append("%s: ended at X%.4f Y%.4f, before X%g Y%g" % (
             name, s.position[0], s.position[1], x, y))
-    time.sleep(0.5)
-    s.poll()
+    # a move that should not run would start within a few servo periods
+    idle_at = s.heartbeat
+    wait("the servo thread", lambda: s.heartbeat >= idle_at + 10)
     if abs(s.position[0] - x) > 1e-6 or abs(s.position[1] - y) > 1e-6:
         failures.append("%s: at X%.4f Y%.4f, not X%g Y%g" % (
             name, s.position[0], s.position[1], x, y))
@@ -97,33 +99,36 @@ for joint in range(3):
 
 read_error = "G4"
 exec_error = "G83 X0 Y0 Z-1 R0 Q0"
-arc_error = "G2 X9 Y0 I0.1 J0"
-for kind, bad in (("read", read_error), ("exec", exec_error),
-                  # its F word flushes the move canon holds back
-                  ("exec, F word", exec_error + " F20"),
-                  # nothing before the error flushes it
-                  ("exec, arc", arc_error)):
-    # slow moves: an abort stops each joint first, a period for each, and a
-    # fast move is over before the abort gets to it
-    for name, good, x, y in (
-            ("G0", ["G0 X1"], 1, 0),
-            ("G1", ["G1 X1 F30"], 1, 0),
-            # in line: canon holds both back as one move
-            ("joined G1", ["G1 X0.5 F30", "G1 X1"], 1, 0),
-            ("corner G1", ["G1 X1 F30", "G1 Y1"], 1, 1),
-            ("dwell, G1", ["G4 P0.2", "G1 X1 F30"], 1, 0)):
-        check(kind + " error after " + name,
-              ["G20 G90 G64 P0.01", "M3 S100"] + good + [bad, "G0 X3", "M2"],
-              x, y)
-    # the dwell runs to its end
-    check(kind + " error after a dwell",
-          ["G20 G90", "M3 S100", "G0 X1", "G4 P2", bad, "G0 X3", "M2"],
-          1, 0, min_time=1.5)
-    check(kind + " error, no move before it",
-          ["G20 G90", "M3 S100", bad, "G0 X3", "M2"], 0)
+# each directory runs this with its own kind of bad line
+kind, bad = {
+    "read": ("read", read_error),
+    "exec": ("exec", exec_error),
+    # its F word flushes the move canon holds back
+    "exec-f-word": ("exec, F word", exec_error + " F20"),
+    # nothing before the error flushes it
+    "exec-arc": ("exec, arc", "G2 X9 Y0 I0.1 J0"),
+}[os.path.basename(os.getcwd())]
 
-    if kind not in ("read", "exec"):
-        continue
+# slow moves: an abort stops each joint first, a period for each, and a
+# fast move is over before the abort gets to it
+for name, good, x, y in (
+        ("G0", ["G0 X1"], 1, 0),
+        ("G1", ["G1 X0.25 F30"], 0.25, 0),
+        # in line: canon holds both back as one move
+        ("joined G1", ["G1 X0.1 F30", "G1 X0.25"], 0.25, 0),
+        ("corner G1", ["G1 X0.25 F30", "G1 Y0.25"], 0.25, 0.25),
+        ("dwell, G1", ["G4 P0.2", "G1 X0.25 F30"], 0.25, 0)):
+    check(kind + " error after " + name,
+          ["G20 G90 G64 P0.01", "M3 S100"] + good + [bad, "G0 X3", "M2"],
+          x, y)
+# the dwell runs to its end
+check(kind + " error after a dwell",
+      ["G20 G90", "M3 S100", "G0 X1", "G4 P0.5", bad, "G0 X3", "M2"],
+      1, 0, min_time=0.25)
+check(kind + " error, no move before it",
+      ["G20 G90", "M3 S100", bad, "G0 X3", "M2"], 0)
+
+if kind in ("read", "exec"):
     # Run from line 7: lines 1 to 6 are skipped, so the G1 canon holds back
     # when the error is found must not run.
     check(kind + " error in the lines skipped",
@@ -152,16 +157,17 @@ for kind, bad in (("read", read_error), ("exec", exec_error),
               ["G20 G90 G64 P0.01", "o<isub> call", "G4 P0", "G4 P0",
                "G0 X3", "M2"], 0, from_line=5)
 
-# The pending error goes with an abort: the next program runs to its end.
-start(["G20 G90", "G1 X1 F10", read_error, "M2"])
-wait("the move", lambda: s.position[0] > 0.05)
-c.abort()
-c.wait_complete(60)
-start(["G20 G90", "G1 X2 F300", "M2"])
-time.sleep(0.5)
-wait("the program", lambda: s.interp_state == linuxcnc.INTERP_IDLE)
-if abs(s.position[0] - 2) > 1e-6:
-    failures.append("after an abort: at X%.4f, not X2" % s.position[0])
-failures += ["after an abort: " + err for err in drain()]
+if kind == "read":
+    # The pending error goes with an abort: the next program runs to its end.
+    start(["G20 G90", "G1 X1 F10", read_error, "M2"])
+    wait("the move", lambda: s.position[0] > 0.05)
+    c.abort()
+    c.wait_complete(60)
+    start(["G20 G90", "G1 X2 F300", "M2"])
+    wait("X2", lambda: abs(s.position[0] - 2) < 1e-6)
+    wait("the program", lambda: s.interp_state == linuxcnc.INTERP_IDLE)
+    if abs(s.position[0] - 2) > 1e-6:
+        failures.append("after an abort: at X%.4f, not X2" % s.position[0])
+    failures += ["after an abort: " + err for err in drain()]
 
 finish()
