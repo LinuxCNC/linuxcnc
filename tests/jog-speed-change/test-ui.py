@@ -2,6 +2,7 @@
 # A continuous jog asked again at a lower speed while it runs: see README.
 import hal
 import linuxcnc
+import linuxcnc_util
 import os
 import sys
 import time
@@ -104,9 +105,7 @@ c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 c.mode(linuxcnc.MODE_MANUAL)
 c.wait_complete(30)
-c.home(-1)
-c.wait_complete(30)
-wait_for("homing", lambda: all(s.homed[j] for j in range(3)))
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all()
 drain()
 
 # a joint jog in free mode

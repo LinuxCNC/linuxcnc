@@ -21,8 +21,7 @@ l = linuxcnc_util.LinuxCNC(command=c, status=s, error=e)
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 c.mode(linuxcnc.MODE_MANUAL)
-c.home(-1)
-l.wait_for_home(joints=[1, 1, 1, 1, 0, 0, 0, 0, 0])
+l.home_all()
 
 # A realtime host reports a late servo period on the error channel;
 # that says nothing about the plane, so leave it out.

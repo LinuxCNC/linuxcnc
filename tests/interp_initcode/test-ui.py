@@ -90,8 +90,7 @@ filename = "test.ngc"
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 c.mode(linuxcnc.MODE_MANUAL)   
-c.home(-1)   
-l.wait_for_home(joints=[1,1,1,1,0,0,0,0,0])
+l.home_all()
 
 # check for startup codes (must match ini [RS274NGC] RS274NGC_STARTUP_CODE )
 s.poll()

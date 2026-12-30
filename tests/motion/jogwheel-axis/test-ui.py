@@ -113,10 +113,7 @@ c.state(linuxcnc.STATE_ON)
 
 # must home to use Teleop mode
 
-c.home(-1)
-c.wait_complete()
-
-l.wait_for_home([1, 1, 1, 0, 0, 0, 0, 0, 0])
+l.home_all()
 
 c.mode(linuxcnc.MODE_MANUAL)
 

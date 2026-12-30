@@ -51,8 +51,7 @@ inifile = linuxcnc.ini("test.ini")
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 c.mode(linuxcnc.MODE_MANUAL)
-c.home(-1)
-l.wait_for_home(joints=[1, 1, 1, 1, 0, 0, 0, 0, 0])
+l.home_all()
 
 # a realtime host may report a late servo period; not this test's error
 def errors():

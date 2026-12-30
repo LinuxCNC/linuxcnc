@@ -4,6 +4,7 @@
 # in the base frame with no tool, and the joint form names the joints.
 import hal
 import linuxcnc
+import linuxcnc_util
 import sys
 import time
 
@@ -67,14 +68,7 @@ def mdi(cmd):
 
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
-done(30)
-c.home(-1)
-done(60)
-# task takes the home at once and motion homes after: MDI mode waits for it
-deadline = time.time() + 60
-while not all(s.homed[:JOINTS]) and time.time() < deadline:
-    time.sleep(0.002)
-    s.poll()
+linuxcnc_util.LinuxCNC(command=c, status=s).home_all(timeout=60)
 c.mode(linuxcnc.MODE_MDI)
 done(30)
 drain()
