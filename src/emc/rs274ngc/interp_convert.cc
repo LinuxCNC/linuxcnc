@@ -4363,7 +4363,7 @@ if ((block->m_modes[9] == 50)  && ONCE_M(9)){
 if ((block->m_modes[9] == 51)  && ONCE_M(9)){
 	int e = -1;
 	if (block->dollar_flag){
-		CHKS((block->dollar_number <= 0 || block->dollar_number >= settings-> num_spindles),
+		CHKS((block->dollar_number < 0 || block->dollar_number >= settings->num_spindles),
 				(_("Invalid spindle ($) number in M51 command")));
 		e = block->dollar_number;
 	}

@@ -299,13 +299,14 @@ int Interp::check_other_codes(block_pointer block)       //!< pointer to a block
 
   if (block->dollar_flag) {
       CHKS(((motion != G_76) && (motion != G_33) && (motion != G_33_1) &&
+      (motion != G_74) && (motion != G_84) && (motion != G_86) &&
       (block->g_modes[GM_FEED_MODE] != G_95) &&
       (block->g_modes[GM_SPINDLE_MODE] != G_96) &&
       (block->g_modes[GM_SPINDLE_MODE] != G_97) &&
       (block->m_modes[7] != 3) && (block->m_modes[7] != 4) &&
       (block->m_modes[7] != 5) && (block->m_modes[7] != 19) &&
       (block->m_modes[9] != 51) && (! block->s_flag)),
-      _("$ (spindle selection) word with no M3, M4, M5, M19, M51, G33, G33.1, G76, G95, G96 or G97 to use it"));
+      _("$ (spindle selection) word with no M3, M4, M5, M19, M51, G33, G33.1, G74, G76, G84, G86, G95, G96 or G97 to use it"));
   }
 
   if (block->e_flag) {
