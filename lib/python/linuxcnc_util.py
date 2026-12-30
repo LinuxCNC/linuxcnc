@@ -129,19 +129,20 @@ class LinuxCNC:
         and the joints are homed some cycles later, and task refuses
         homing and MDI until they are.
 
-        Returns once every joint is homed, raises LinuxCNC_Exception if
-        the machine did not turn on or a joint did not home before the
-        timeout."""
+        Returns once every joint is homed and motion is in teleop mode,
+        raises LinuxCNC_Exception if that takes longer than the timeout.
+        Motion goes to teleop one cycle after the last joint is homed,
+        and the reported position can still change in that cycle."""
 
         self.wait_for_machine_on(timeout)
         self.command.home(-1)
         start_time = time.time()
         while True:
             self.status.poll()
-            if all(self.status.homed[:self.status.joints]):
+            if all(self.status.homed[:self.status.joints]) and self.status.motion_mode == linuxcnc.TRAJ_MODE_TELEOP:
                 return
             if (time.time() - start_time) > timeout:
-                raise LinuxCNC_Exception("timeout waiting for homing to complete:\nstatus.homed:" + str(self.status.homed) + "\nstatus.position:" + str(self.status.position))
+                raise LinuxCNC_Exception("timeout waiting for homing to complete:\nstatus.homed:" + str(self.status.homed) + "\nstatus.motion_mode:" + str(self.status.motion_mode) + "\nstatus.position:" + str(self.status.position))
             time.sleep(0.01)
 
 

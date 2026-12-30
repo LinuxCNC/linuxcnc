@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import linuxcnc
+import linuxcnc_util
 import time, sys, os
 
 
@@ -143,6 +144,7 @@ c.state(linuxcnc.STATE_ESTOP_RESET)
 c.wait_complete(30)
 c.state(linuxcnc.STATE_ON)
 c.wait_complete(30)
+linuxcnc_util.LinuxCNC(command=c, status=s).wait_for_machine_on()
 c.home(-1)
 c.wait_complete(30)
 

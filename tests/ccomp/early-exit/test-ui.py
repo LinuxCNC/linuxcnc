@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import linuxcnc
+import linuxcnc_util
 import hal
 
 import math
@@ -55,6 +56,7 @@ wait_for_linuxcnc_startup(s)
 
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
+linuxcnc_util.LinuxCNC(command=c, status=s).wait_for_machine_on()
 c.home(-1)
 c.wait_complete()
 

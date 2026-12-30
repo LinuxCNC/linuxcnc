@@ -63,6 +63,7 @@ l.wait_for_linuxcnc_startup()
 
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
+l.wait_for_machine_on()
 c.home(-1)
 c.wait_complete()
 

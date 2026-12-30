@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import linuxcnc
+import linuxcnc_util
 import hal
 
 import time
@@ -70,22 +71,8 @@ e = linuxcnc.error_channel()
 c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 c.mode(linuxcnc.MODE_MANUAL)
-c.home(-1)
-c.wait_complete()
-
-# wait for homing to complete
-start_time = time.time()
-s.poll()
-all_homed = s.homed[0]+s.homed[1]+s.homed[2]
-while (all_homed != 3) and (time.time() - start_time < 5):
-    time.sleep(0.100)
-    s.poll()
-    all_homed = s.homed[0]+s.homed[1]+s.homed[2]
-
-if all_homed != 3:
-    print("failed to home")
-    print("s.homed: {}".format(s.homed))
-    sys.exit(1)
+l = linuxcnc_util.LinuxCNC(command=c, status=s)
+l.home_all()
 
 c.teleop_enable(0)
 
@@ -185,6 +172,7 @@ print("command.serial: {}".format(c.serial))
 
 c.state(linuxcnc.STATE_ON)
 assert_wait_complete(c)
+l.wait_for_machine_on()
 
 # verify that Status reflects the new situation
 s.poll()

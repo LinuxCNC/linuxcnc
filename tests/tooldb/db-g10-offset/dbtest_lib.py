@@ -4,6 +4,7 @@ import sys
 import time
 
 import linuxcnc
+import linuxcnc_util
 
 savefile = "db_tools.txt"
 
@@ -39,6 +40,7 @@ def start_machine():
     wait_for_linuxcnc_startup(s)
     c.state(linuxcnc.STATE_ESTOP_RESET)
     c.state(linuxcnc.STATE_ON)
+    linuxcnc_util.LinuxCNC(command=c, status=s).wait_for_machine_on()
     c.home(-1)
     c.wait_complete()
     c.mode(linuxcnc.MODE_MDI)
