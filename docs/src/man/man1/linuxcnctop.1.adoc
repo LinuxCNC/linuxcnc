@@ -18,7 +18,7 @@ standalone or with other GUIs.
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 https://linuxcnc.org/docs/html/gui/axis.html
 

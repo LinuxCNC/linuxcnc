@@ -131,4 +131,4 @@ int set_p_val(const char *ppname, const char *str)
 
 == SEE ALSO
 
-hal_query_t(3), hal_get_p(3), hal_set_s(3)
+*hal_query_t*(3), *hal_get_p*(3), *hal_set_s*(3)

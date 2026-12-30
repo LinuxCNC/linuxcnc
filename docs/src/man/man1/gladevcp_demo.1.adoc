@@ -14,7 +14,7 @@ gladevcp_demo - used by sample configs to deonstrate Glade Virtual_demo
 
 == SEE ALSO
 
-linuxcnc(1), https://linuxcnc.org/docs/html/gui/gladevcp.html
+*linuxcnc*(1), https://linuxcnc.org/docs/html/gui/gladevcp.html
 
 Much more information about LinuxCNC and HAL is available in the
 LinuxCNC and HAL User Manuals, found at /usr/share/doc/LinuxCNC/.

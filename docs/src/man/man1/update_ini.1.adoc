@@ -18,7 +18,7 @@ update_ini - converts 2.7 format INI files to 2.8 format
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 Much more information about LinuxCNC and HAL is available in the
 LinuxCNC and HAL User Manuals, found at /usr/share/doc/LinuxCNC/.

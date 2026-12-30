@@ -39,4 +39,4 @@ The ranges are `RTAPI_INT32_MIN`...`RTAPI_INT32_MAX` for signed and `0`...`RTAPI
 
 == SEE ALSO
 
-hal_setter(3), hal_type_t(3), hal_pin_new(3), hal_param_new(3)
+*hal_setter*(3), *hal_type_t*(3), *hal_pin_new*(3), *hal_param_new*(3)

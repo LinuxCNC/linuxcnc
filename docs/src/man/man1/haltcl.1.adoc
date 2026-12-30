@@ -79,4 +79,4 @@ PURPOSE.
 
 == SEE ALSO
 
-halcmd(1), halrun(1)
+*halcmd*(1), *halrun*(1)

@@ -199,7 +199,7 @@ The *pid.N.* format is shown in the following descriptions.
   numerically. When the feedback is from a quantized position source
   (e.g., encoder feedback position), behavior of the D term can be
   improved by using a better velocity estimate here, such as the
-  velocity output of encoder(9) or hostmot2(9).
+  velocity output of *encoder*(9) or *hostmot2*(9).
 **pid.**_N_**.error-previous-target** bool in::
   Use previous invocation's target vs. current position for error
   calculation, like the motion controller expects. This may make

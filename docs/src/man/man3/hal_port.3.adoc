@@ -125,4 +125,4 @@ The exceptions are *hal_port_wait_writable()* and *hal_port_wait_readable()*, wh
 
 == SEE ALSO
 
-raster(9)
+*raster*(9)

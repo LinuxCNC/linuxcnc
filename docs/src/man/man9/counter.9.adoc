@@ -64,4 +64,4 @@ HAL manual.
 
 == SEE ALSO
 
-encoder(9)
+*encoder*(9)

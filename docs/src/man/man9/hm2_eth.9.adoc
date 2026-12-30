@@ -10,7 +10,7 @@ IO boards, with HostMot2 firmware.
 *loadrt hm2_eth* [**config=**"__str__[,__str__...]"] [**board_ip=**__ip__[,__ip__...] ] [**board_rtnet=**__posix|evl__[,__posix|evl__...] ]  [**board_mac=**__mac__[,__mac__...] ] [**firewall=**__auto|iptables|nft|none__]
 
 *config* [default: ""]::
-  HostMot2 config strings, described in the hostmot2(9) manpage.
+  HostMot2 config strings, described in the *hostmot2*(9) manpage.
 *board_ip* [default: ""]::
   The IP address of the board(s), separated by commas.
   As shipped, the board address is 192.168.1.121.
@@ -48,7 +48,7 @@ Anything I/O boards (with the HostMot2 firmware) to the LinuxCNC HAL.
 The supported boards are: 7I76E, 7I80DB, 7I80HD, 7I92, 7I93, 7I94, 7I95,
 7I96, 7I96S, 7I97, 7I98. It also supports boards with the litehm2
 firmware (https://github.com/sensille/litehm2). The board must have its
-firmware loaded on the board by the mesaflash(1) program.
+firmware loaded on the board by the *mesaflash*(1) program.
 
 hm2_eth is only available when LinuxCNC is configured with "uspace" realtime.
 
@@ -69,7 +69,7 @@ It is particularly important to check that the network 192.168.1/24 is
 not already the private network used by your internet router, because
 this is a commonly-used value. If you use another network, you will also
 need to reconfigure the hostmot2 card to use an IP address on that
-network by using the mesaflash(1) utility and change jumper settings.
+network by using the *mesaflash*(1) utility and change jumper settings.
 Typically, you will choose one of the networks in the
 https://en.wikipedia.org/wiki/IPv4#Private_networks[Private IPv4 address
 space.] One common alternative is PC address 10.10.10.1, hostmot2 address 10.10.10.10.
@@ -113,13 +113,13 @@ following error is increased enough that having stale position feedback
 does not trigger a following error. Altering the HAL configuration so
 that during transient packet loss the pid and motion feedback value is
 equal to the command value, instead of the stale feedback value, appears
-to improve tuning. This can be accomplished with a *mux2(9)* component
+to improve tuning. This can be accomplished with a *mux2*(9) component
 for each feedback signal, using *packet-error* as the mux2 *sel* input.
 
 == PINS
 
-In addition to the pins documented in *hostmot2(9)*,
-*hm2_eth(9)* creates the following additional pins:
+In addition to the pins documented in *hostmot2*(9),
+*hm2_eth*(9) creates the following additional pins:
 
 hm2___<BoardType>__.__<BoardNum>__.packet-error (bool, out)::
   This pin is TRUE when the most recent cycle detected a read or write error, and FALSE at other times.
@@ -133,8 +133,8 @@ hm2___<BoardType>__.__<BoardNum>__.packet-error-total (uint, io)::
 
 == PARAMETERS
 
-In addition to the parameters documented in *hostmot2(9)*,
-*hm2_eth(9)* creates the following additional parameters:
+In addition to the parameters documented in *hostmot2*(9),
+*hm2_eth*(9) creates the following additional parameters:
 
 hm2___<BoardType>__.__<BoardNum>__.packet-error-decrement (sint, ro)::
   The amount deducted from `packet-error-level` in a cycle without
@@ -288,7 +288,7 @@ normally. This will reportedly be fixed in future bitfile updates from Mesa.
 
 == SEE ALSO
 
-hostmot2(9), elbpcom(1)
+*hostmot2*(9), *elbpcom*(1)
 
 == LICENSE
 

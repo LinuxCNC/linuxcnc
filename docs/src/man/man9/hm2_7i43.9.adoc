@@ -23,7 +23,7 @@ determine how many boards to search for.
   and 32-bit EPP transfers, which can reduce the time spent in the read
   and write functions. However, this may not work on all EPP parallel ports.
 *config* [default: ""]::
-  HostMot2 config strings, described in the hostmot2(9) manpage.
+  HostMot2 config strings, described in the *hostmot2*(9) manpage.
 *debug_epp* [default: 0]::
   Developer/debug use only! Enable debug logging of most EPP transfers.
 
@@ -40,7 +40,7 @@ real-time qualities.
 
 The driver programs the board's FPGA with firmware when it registers the
 board with the hostmot2 driver. The firmware to load is specified in the
-*config* modparam, as described in the hostmot2(9) manpage, in the
+*config* modparam, as described in the *hostmot2*(9) manpage, in the
 _config modparam_ section.
 
 == Jumper settings
@@ -75,7 +75,7 @@ Access to the EPP bus is not threadsafe: only one realtime thread may access the
 
 == SEE ALSO
 
-hostmot2(9)
+*hostmot2*(9)
 
 == LICENSE
 

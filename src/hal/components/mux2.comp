@@ -7,7 +7,7 @@ option period no;
 function _;
 license "GPL";
 author "Jeff Epler";
-see_also "mux4(9), mux8(9), mux16(9), mux_generic(9).";
+see_also "*mux4*(9), *mux8*(9), *mux16*(9), *mux_generic*(9).";
 ;;
 FUNCTION(_) {
     if(sel) out_set(in1);

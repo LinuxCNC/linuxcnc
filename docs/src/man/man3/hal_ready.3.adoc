@@ -19,18 +19,18 @@ int hal_unready(int comp_id);
 == ARGUMENTS
 
 comp_id::
-  A HAL component identifier returned by an earlier call to hal_init(3).
+  A HAL component identifier returned by an earlier call to *hal_init*(3).
 
 == DESCRIPTION
 
-Calling hal_ready(3) indicates that the component is ready for operation.
+Calling *hal_ready*(3) indicates that the component is ready for operation.
 Creation of pins, parameters, and functions is not allowed when the component is ready.
-This must be called in any realtime HAL component before its rtapi_app_main(3) exits.
+This must be called in any realtime HAL component before its *rtapi_app_main*(3) exits.
 In any non-realtime component it should be called before it enters its main loop.
 
-You can call hal_unready(3) to again allow modifications of pins, params and functions.
+You can call *hal_unready*(3) to again allow modifications of pins, params and functions.
 This should only be done in non real-time applications.
-After the modifications are done, you must call hal_ready(3) again.
+After the modifications are done, you must call *hal_ready*(3) again.
 
 == RETURN VALUE
 
@@ -38,6 +38,6 @@ Returns zero (0) on success, or a negative errno value to indicate the error.
 
 == SEE ALSO
 
-rtapi_app_main(3),
-hal_init(3),
-hal_exit(3)
+*rtapi_app_main*(3),
+*hal_init*(3),
+*hal_exit*(3)

@@ -30,14 +30,14 @@ reentrant::
   If reentrant is non-zero, the function may be preempted and called again before the first call completes.
   Otherwise, it may only be added to one thread.
 comp_id::
-  A HAL component identifier returned by an earlier call to hal_init(3).
+  A HAL component identifier returned by an earlier call to *hal_init*(3).
 fmt, ...::
   A printf-style format string and arguments
 
 == DESCRIPTION
 
 The *hal_export_funct()* function makes a realtime function provided by a component available to the system.
-A subsequent call to hal_add_funct_to_thread(3) can be used to schedule the
+A subsequent call to *hal_add_funct_to_thread*(3) can be used to schedule the
 execution of the function as needed by the system.
 
 When this function is placed on a HAL thread, and HAL threads are started,
@@ -54,4 +54,4 @@ Returns a HAL status code.
 
 == SEE ALSO
 
-hal_create_thread(3), hal_add_funct_to_thread(3)
+*hal_create_thread*(3), *hal_add_funct_to_thread*(3)

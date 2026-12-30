@@ -11,7 +11,7 @@ simulating a delta robot with linear actuators.
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 See the main LinuxCNC documentation for more details.
 https://linuxcnc.org/docs/html/gui/vismach.html

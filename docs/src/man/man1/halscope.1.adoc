@@ -16,7 +16,7 @@ Digital oscilloscope for viewing real time waveforms of HAL pins and signals
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 Find more information in the HAL tutorial: 
 https://linuxcnc.org/docs/html/hal/tutorial.html#sec:tutorial-halscope.

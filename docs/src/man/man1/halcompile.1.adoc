@@ -37,7 +37,7 @@ Extract only asciidoc format documentation from the component.
 Compile a component or C-source module.
 *-d*, *--document*::
 Extract man-page format documentation from the component (builds asciidoc and
-then converts to manpage). This option requires **asciidoctor**(1) or **a2x**(1)
+then converts to manpage). This option requires *asciidoctor*(1) or *a2x*(1)
 to be installed on your system.
 *-h*, *-?*, *--help*::
 Show a brief usage message and exit.
@@ -45,8 +45,8 @@ Show a brief usage message and exit.
 Build and install a component.
 *-J*, *--view-doc*::
 Deprecated. Live view the manpage of the component (builds asciidoc, converts
-to manpage and runs **man**(1)). This option requires **asciidoctor**(1)
-or **a2x**(1) to be installed on your system.
+to manpage and runs *man*(1)). This option requires *asciidoctor*(1)
+or *a2x*(1) to be installed on your system.
 *-j*, *--install-doc*::
 Install the man-page documentation in _usr/share/man1_ or _usr/share/man9_,
 depending whether this is a userspace or realtime component.

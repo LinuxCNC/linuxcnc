@@ -18,7 +18,7 @@ int hal_set_constructor(int comp_id, hal_constructor_t constructor);
 
 == ARGUMENTS
 
-_comp_id_:: A HAL component identifier returned by an earlier call to hal_init(3).
+_comp_id_:: A HAL component identifier returned by an earlier call to *hal_init*(3).
 
 _prefix_:: The prefix to be given to the pins, parameters, and functions in the new instance.
 
@@ -36,4 +36,4 @@ Returns a HAL status code.
 
 == SEE ALSO
 
-halcmd(1)
+*halcmd*(1)

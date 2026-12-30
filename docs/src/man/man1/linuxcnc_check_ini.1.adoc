@@ -14,7 +14,7 @@ The *linuxcnc_check_ini* program is used to verify the LinuxCNC primary
 configuration. It takes the specified _INIfile_ and performs a set of sanity
 checks on the variables in various sections.
 
-This program is called automatically from *linuxcnc(1)* as to warn the user of
+This program is called automatically from *linuxcnc*(1) as to warn the user of
 problems that may exist in the configuration. The tests are not exhaustive
 and *linuxcnc_check_ini* does _not_ protect your machine or hardware. It merely
 ensures some basic consistency in the configuration setup. You must not rely on
@@ -41,7 +41,7 @@ The exit value is 2 (two) in case of any other problem.
 
 == SEE ALSO
 
-*linuxcnc(1)*
+*linuxcnc*(1)
 
 == AUTHOR
 

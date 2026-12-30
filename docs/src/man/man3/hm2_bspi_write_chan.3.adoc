@@ -37,8 +37,8 @@ Returns 0 on success and -1 on failure.
 
 == SEE ALSO
 
-hm2_allocate_bspi_tram(3), hm2_bspi_set_read_function(3),
-hm2_bspi_setup_chan(3), hm2_bspi_set_write_function(3),
-hm2_tram_add_bspi_frame(3)
+*hm2_allocate_bspi_tram*(3), *hm2_bspi_set_read_function*(3),
+*hm2_bspi_setup_chan*(3), *hm2_bspi_set_write_function*(3),
+*hm2_tram_add_bspi_frame*(3)
 
 See src/hal/drivers mesa_7i65.comp for an example usage.

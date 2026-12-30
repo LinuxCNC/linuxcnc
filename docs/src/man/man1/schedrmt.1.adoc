@@ -142,7 +142,7 @@ The default is 1.0 or one second. With get, returns the current poll rate.
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 Much more information about LinuxCNC and HAL is available in the
 LinuxCNC and HAL User Manuals, found at /usr/share/doc/LinuxCNC/.

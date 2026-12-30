@@ -6,4 +6,4 @@ gentrivkins - Superseded by the general purpose 'trivkins' kinematics module.
 
 == SEE ALSO
 
-trivkins(9)
+*trivkins*(9)

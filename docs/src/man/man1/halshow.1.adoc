@@ -28,7 +28,7 @@ The program *halshow* creates a GUI interface to view and interact with a runnin
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 Halshow is documented in the PDF and HTML documentation much more completely than is possible in a manpage:
 https://linuxcnc.org/docs/html/hal/halshow.html[]

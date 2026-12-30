@@ -51,4 +51,4 @@ which throws off the realtime thread's timing.
 
 == SEE ALSO
 
-rtapi_clock_set_period(3)
+*rtapi_clock_set_period*(3)

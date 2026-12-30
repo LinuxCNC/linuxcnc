@@ -23,14 +23,14 @@ int hal_param_new_fake(int comp_id, hal_refs_t *param_ptr);
 == ARGUMENTS
 
 comp_id::
-  A HAL component identifier returned by an earlier call to hal_init(3).
+  A HAL component identifier returned by an earlier call to *hal_init*(3).
 dir::
   The direction of the parameter, from the viewpoint of the component.
   It may be one of `HAL_RO`, or `HAL_RW`.
   A component may assign a value to any parameter,
   but other programs (such as halcmd) may only assign a value to a parameter that is `HAL_RW`.
 param_ptr::
-  The address of the opaque param data storage reference, which must lie within memory allocated by hal_malloc(3).
+  The address of the opaque param data storage reference, which must lie within memory allocated by *hal_malloc*(3).
 dflt::
   The default assigned parameter value when the param is created.
 fmt, ...::
@@ -45,7 +45,7 @@ Parameters cannot be linked to signals.
 They serve as static configuration and informational status for LinuxCNC.
 
 The *hal_param_new_fake()* function will allocate backing storage for the parameter but not export a name.
-The storage size is guaranteed to be large enough to hold any hal_type_t(3) value.
+The storage size is guaranteed to be large enough to hold any *hal_type_t*(3) value.
 You can set and get the value using the getters and setters using any of the unionized hal_type_t fields.
 
 Allocating a fake parameter is added for compatibility with older code that used local parameter storage.
@@ -63,6 +63,6 @@ Returns zero (0) on success, or a negative errno value on failure.
 
 == SEE ALSO
 
-hal_pin_new(3),
-hal_type_t(3), hal_pdir_t(3),
-hal_getter(3), hal_setter(3)
+*hal_pin_new*(3),
+*hal_type_t*(3), *hal_pdir_t*(3),
+*hal_getter*(3), *hal_setter*(3)

@@ -49,4 +49,4 @@ Returns an opaque real-time priority number.
 
 == SEE ALSO
 
-rtapi_task_new(3)
+*rtapi_task_new*(3)

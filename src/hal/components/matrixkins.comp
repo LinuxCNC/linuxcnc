@@ -174,7 +174,7 @@ If recalibration is performed with already existing calibration being in effect,
 the adjustment values should be added to the old values instead of replacing them.
 
 """;
-see_also "kins(9)";
+see_also "*kins*(9)";
 pin out bool dummy=1; // halcompile requires at least one pin
 option extra_setup;
 license "GPL";

@@ -250,7 +250,7 @@ mounted on the SoC or it will get too warm and may crash.
 
 == SEE ALSO
 
-hostmot2(9)
+*hostmot2*(9)
 
 == LICENSE
 

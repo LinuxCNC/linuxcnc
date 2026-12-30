@@ -24,7 +24,7 @@ strings was used, but a blank config string is perfectly acceptable for
   and 32-bit EPP transfers, which can reduce the time spent in the read
   and write functions. However, this may not work on all EPP parallel ports.
 *config* [default: ""]::
-  HostMot2 config strings, described in the hostmot2(9) manpage.
+  HostMot2 config strings, described in the *hostmot2*(9) manpage.
 *debug_epp* [default: 0]::
   Developer/debug use only! Enable debug logging of most EPP transfers.
 
@@ -66,7 +66,7 @@ access the EPP bus.
 
 == SEE ALSO
 
-hostmot2(9)
+*hostmot2*(9)
 
 == LICENSE
 

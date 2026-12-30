@@ -85,4 +85,4 @@ int print_functs(const char *pattern)
 
 == SEE ALSO
 
-hal_query_t(3)
+*hal_query_t*(3)

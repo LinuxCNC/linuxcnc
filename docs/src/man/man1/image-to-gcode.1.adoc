@@ -15,7 +15,7 @@ brightness of each pixel as a Z-height.
 
 == SEE ALSO
 
-linuxcnc(1)
+*linuxcnc*(1)
 
 Detailed docs: https://linuxcnc.org/docs/devel/html/gui/image-to-gcode.html
 

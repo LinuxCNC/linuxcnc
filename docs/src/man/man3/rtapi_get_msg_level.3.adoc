@@ -35,4 +35,4 @@ RTAPI_MSG_NONE = 0, RTAPI_MSG_ERR = 1, RTAPI_MSG_WARN = 2, RTAPI_MSG_INFO = 3, R
 
 == SEE ALSO
 
-rtapi_print_msg(3)
+*rtapi_print_msg*(3)

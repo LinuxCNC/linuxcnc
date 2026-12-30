@@ -130,4 +130,4 @@ int print_p_val(const char *ppname)
 
 == SEE ALSO
 
-hal_query_t(3), hal_set_p(3)
+*hal_query_t*(3), *hal_set_p*(3)

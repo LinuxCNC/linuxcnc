@@ -10,7 +10,7 @@ Anything IO boards, with HostMot2 firmware.
 *loadrt hm2_pci* [**config=**"__str__[,__str__...]"]
 
 *config* [default: ""]::
-  HostMot2 config strings, described in the hostmot2(9) manpage.
+  HostMot2 config strings, described in the *hostmot2*(9) manpage.
 
 == DESCRIPTION
 
@@ -23,12 +23,12 @@ The supported boards are: the 5i20, 5i21, 5i22, 5i23, 5i24, and 5i25
 
 The driver optionally programs the board's FPGA with firmware when it
 registers the board with the hostmot2 driver. The firmware to load is
-specified in the *config* modparam, as described in the hostmot2(9)
+specified in the *config* modparam, as described in the *hostmot2*(9)
 manpage, in the _config modparam_ section.
 
 == SEE ALSO
 
-hostmot2(9)
+*hostmot2*(9)
 
 == LICENSE
 
