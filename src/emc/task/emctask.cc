@@ -348,6 +348,7 @@ int emcTaskSetState(EMC_TASK_STATE state)
 	emcIoAbort(EMC_ABORT::TASK_STATE_OFF);
     emcCoolantFloodOff();//TODO: race here
 	emcTaskAbort();
+	mdi_execute_abort();
     emcJointUnhome(-2); // only those joints which are volatile_home
 	emcAbortCleanup(EMC_ABORT::TASK_STATE_OFF);
 	emcTaskPlanSynch();
@@ -369,6 +370,7 @@ int emcTaskSetState(EMC_TASK_STATE state)
 	emcAuxEstopOff();
 	emcCoolantFloodOff();//TODO: race here
 	emcTaskAbort();
+	mdi_execute_abort();
         emcIoAbort(EMC_ABORT::TASK_STATE_ESTOP_RESET);
     for (t = 0; t < emcStatus->motion.traj.spindles; t++) emcSpindleAbort(t);
 	emcAbortCleanup(EMC_ABORT::TASK_STATE_ESTOP_RESET);
@@ -383,6 +385,7 @@ int emcTaskSetState(EMC_TASK_STATE state)
 	emcTrajDisable();
     emcCoolantFloodOff();//TODO: race here
 	emcTaskAbort();
+	mdi_execute_abort();
         emcIoAbort(EMC_ABORT::TASK_STATE_ESTOP);
 	for (t = 0; t < emcStatus->motion.traj.spindles; t++) emcSpindleAbort(t);
         emcJointUnhome(-2); // only those joints which are volatile_home
@@ -702,6 +705,7 @@ int emcTaskUpdate(EMC_TASK_STAT * stat)
 
     if(oldstate == EMC_TASK_STATE::ON && oldstate != stat->state) {
 	emcTaskAbort();
+	mdi_execute_abort();
     for (int s = 0; s < emcStatus->motion.traj.spindles; s++) emcSpindleAbort(s);
         emcIoAbort(EMC_ABORT::TASK_STATE_NOT_ON);
         emcAbortCleanup(EMC_ABORT::TASK_STATE_NOT_ON);
