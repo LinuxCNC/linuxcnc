@@ -48,8 +48,8 @@ where it can be redirected to a file or piped to some other program.
   column _M_ of the output file). The pin type depends on the config
   string.
 **sampler.**_N_**.curr-depth** sint output::
-  Current number of samples in the FIFO. When this reaches _depth_ new
-  data will begin overwriting old data, and some samples will be lost.
+  Current number of samples in the FIFO.
+  When this reaches _depth_, then new data will be dropped and samples may be lost.
 **sampler.**_N_**.full** bool output::
   TRUE when the FIFO _N_ is full, FALSE when there is room for another
   sample.
@@ -64,10 +64,10 @@ where it can be redirected to a file or piped to some other program.
   pins but found no room in the FIFO. It increments whenever *full* is
   true, and can be reset by the *setp* command.
 **sampler.**_N_**.sample-num** sint read/write::
-  A number that identifies the sample. It is automatically incremented
-  for each sample, and can be reset using the *setp* command. The sample
-  number can optionally be printed in the first column of the output
-  from *halsampler*, using the _-t_ option (see *man 1 halsampler* ).
+  This parameter is never set and should not be used. +
+  The asynchronous nature of the RT/non-RT interaction means you cannot tell which exact sample you are at.
+  The sample number must be retrieved by the reader of the stream queue.
+  The sample number can be printed in the first column of the output from *halsampler*(1), using the _-t_ option.
 
 == SEE ALSO
 

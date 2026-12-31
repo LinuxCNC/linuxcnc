@@ -4807,6 +4807,11 @@ int hal_stream_write(hal_stream_t *stream, hal_stream_data_u *buf)
         rtapi_print_msg(RTAPI_MSG_ERR, "hal_stream_write: Invalid stream\n");
         return -EINVAL;
     }
+    // Unconditionally increment the sample counter.
+    // If the sample doesn't get stored, then the reader can detect where
+    // the gap happened when tracking the value upon sample retrieval.
+    ++stream->fifo->this_sample;
+
     if(!hal_stream_writable(stream)) {
         stream->fifo->num_overruns++;
         return -ENOSPC;
@@ -4817,7 +4822,7 @@ int hal_stream_write(hal_stream_t *stream, hal_stream_data_u *buf)
     int stride = num_pins + 1;
     hal_stream_data_u *dptr = &stream->fifo->data[in * stride];
     memcpy(dptr, buf, sizeof(hal_stream_data_u) * num_pins);
-    dptr[num_pins].s = ++stream->fifo->this_sample;
+    dptr[num_pins].u = stream->fifo->this_sample;
     hal_stream_atomic_store_in(stream, newin);
     return 0;
 }
@@ -4838,7 +4843,7 @@ int hal_stream_read(hal_stream_t *stream, hal_stream_data_u *buf, unsigned *this
     int stride = num_pins + 1;
     hal_stream_data_u *dptr = &stream->fifo->data[out * stride];
     memcpy(buf, dptr, sizeof(hal_stream_data_u) * num_pins);
-    if(this_sample) *this_sample = dptr[num_pins].s;
+    if(this_sample) *this_sample = dptr[num_pins].u;
     hal_stream_atomic_store_out(stream, newout);
     return 0;
 }

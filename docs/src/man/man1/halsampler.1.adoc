@@ -55,7 +55,7 @@ some other program.
 The FIFO size should be chosen to absorb samples captured during any
 momentary disruptions in the flow of data, such as disk seeks, terminal
 scrolling, or the processing limitations of subsequent program in a
-pipeline. If the FIFO gets full and *sampler* is forced to overwrite old
+pipeline. If the FIFO gets full and *sampler* drops new
 data, *halsampler* will print 'overrun' on a line by itself to mark each
 gap in the sampled data. If *-t* was specified, gaps in the sequential
 sample numbers in the first column can be used to determine exactly how
