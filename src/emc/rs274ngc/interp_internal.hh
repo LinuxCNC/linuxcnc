@@ -13,6 +13,7 @@
 #ifndef INTERP_INTERNAL_HH
 #define INTERP_INTERNAL_HH
 
+#include "config.h"
 #include <locale.h>
 #include <algorithm>
 #include <linuxcnc.h>
@@ -23,7 +24,6 @@
 #include <bitset>
 #include <nml_intf/canon.hh>
 #include <emcpos.h>
-#include "libintl.h"
 #include <boost/python/object_fwd.hpp>
 #include <cmath>
 #include "interp_parameter_def.hh"
@@ -31,8 +31,12 @@
 #include <rs274ngc/interp_base.hh>
 #include <axis_kinds.hh>
 
-
+#ifdef ENABLE_NLS
+#include <libintl.h>
 #define _(s) gettext(s)
+#else
+#define _(s) (s)
+#endif
 
 /**********************/
 /*   COMPILER MACROS  */

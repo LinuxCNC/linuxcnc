@@ -16,8 +16,6 @@
 #include "rs274ngc_interp.hh"
 #include "interp_internal.hh"
 
-#define _(s) gettext(s)
-
 char Interp::arc_axis1(CANON_PLANE plane) {
     switch(plane) {
     case CANON_PLANE::XY: return 'X';
