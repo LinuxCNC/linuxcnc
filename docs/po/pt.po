@@ -12,7 +12,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: emc-developers@lists.sourceforge.net\n"
 "POT-Creation-Date: 2026-01-29 16:34+0000\n"
-"PO-Revision-Date: 2026-12-30 15:52+0000\n"
+"PO-Revision-Date: 2026-12-31 10:16+0000\n"
 "Last-Translator: Américo Monteiro <a-"
 "monteiro@users.noreply.hosted.weblate.org>\n"
 "Language-Team: none\n"
@@ -47047,8 +47047,8 @@ msgid ""
 "like this for each of the coordinate system offsets."
 msgstr ""
 "No esquema do ficheiro VAR, a variável com o primeiro número guarda o desvio "
-"X, a segunda o desvio Y e assim por diante para todos os nove eixos.  "
-"Existem conjuntos numerados como este para cada um dos desvios do sistema de "
+"X, a segunda o desvio Y e assim por diante para todos os nove eixos. Existem "
+"conjuntos numerados como este para cada um dos desvios do sistema de "
 "coordenação."
 
 #. type: Plain text
@@ -47067,7 +47067,7 @@ msgstr ""
 "valores apesar de não ser esta a maneira recomendada. Usar G10, G52, G92, "
 "G28.1, etc, são as melhores maneiras de definir estas variáveis. Para o "
 "nosso exemplo, vamos editar diretamente o ficheiro para que o G55 receba os "
-"seguintes valores."
+"seguintes valores:"
 
 #. type: Block title
 #: src/gcode/coordinates.adoc:100
@@ -47401,6 +47401,12 @@ msgid ""
 "coordinates, and a subprogram is called to machine the feature relative to "
 "that point."
 msgstr ""
+"'G52' é usado um programa de peça como um \"desvio de sistema de coordenação "
+"local\" temporário dentro do sistema de coordenação da peça de trabalho.  Um "
+"exemplo de utilização é quando se maquina vários trabalhos idênticos em "
+"diferentes localizações numa peça.  Para cada trabalho, o 'G52' programa um "
+"ponto de referência dentro das coordenadas da peça de trabalho, e um sub-"
+"programa é chamado a maquinar o trabalho relativo a esse ponto."
 
 #. type: NOTE
 #: src/gcode/coordinates.adoc:207
@@ -47410,6 +47416,11 @@ msgid ""
 "workpiece offset, including rotation.  Thus, a part feature will be machined "
 "identically on each part regardless of the part's orientation on the pallet."
 msgstr ""
+"Os desvios de eixo 'G52' são programados relativamente aos desvios de "
+"coordenação de peça de trabalho 'G54' através de 'G59.3'.  Como é um desvio "
+"local, 'G52' é aplicado após o desvio da peça de trabalho, incluindo a "
+"rotação.  Assim, cada parte do trabalho vai ser maquinada de maneira "
+"idêntica em cada parte independentemente da orientação da peça na palete."
 
 #. type: CAUTION
 #: src/gcode/coordinates.adoc:215
@@ -47420,6 +47431,12 @@ msgid ""
 "which, for historical reasons, *does* persist these parameters.  See "
 "<<sec:g92-persistence-cautions,G92 Persistence Cautions>> below."
 msgstr ""
+"Como um desvio temporário, definir e retirar definição dentro do escopo "
+"localizado de um programa de peça, em outros interpretadores de código G, "
+"'G52' não persiste após o reiniciar da máquina, 'M02' ou 'M30'.  No "
+"LinuxCNC, o 'G52' partilha parâmetros com 'G92', o qual, por razões "
+"históricas, *faz* persistir estes parâmetros.  Veja <<sec:g92-persistence-"
+"cautions,Cuidados com Persistencia de G92>> em baixo."
 
 #. type: CAUTION
 #: src/gcode/coordinates.adoc:223
@@ -47430,6 +47447,11 @@ msgid ""
 "result in unexpected offsets.  See <<sec:g92-g52-interaction-cautions,G92 "
 "and G52 Interaction Cautions>> below."
 msgstr ""
+"'G52' e 'G92' partilham os mesmos registos de desvio.  Por isso, definir "
+"'G52' vai sobrepor qualquer definição 'G92' anterior, e 'G52' vai persistir "
+"por entre reinícios da maquina quando a persistência de 'G92' está ativa.  "
+"Estas interações podem resultar em desvios inesperados.  Veja <<sec:g92-g52-"
+"interaction-cautions,Cuidados de Interação G92 e G52>> em baixo."
 
 #. type: CAUTION
 #: src/gcode/coordinates.adoc:230
@@ -47441,6 +47463,12 @@ msgid ""
 "unaffected: any previous 'G52' Z offset will remain in effect, and otherwise "
 "the Z offset will be zero."
 msgstr ""
+"Ao programar «G52 X1 Y2» desvia o sistema de coordenação da peça atual no "
+"eixo X por 1 e no eixo Y por 2.  Por consequência, no DRO, as coordenadas X "
+"e Y da posição atual da ferramenta são reduzidas em 1 e 2, respetivamente.  "
+"Os eixos não definidos no comando, tal como Z no exemplo anterior, não são "
+"afetados: qualquer desvio Z 'G52' anterior vai permanecer em efeito; e caso "
+"contrário o desvio Z vai ser zero."
 
 #. type: CAUTION
 #: src/gcode/coordinates.adoc:233
@@ -47464,7 +47492,7 @@ msgstr ""
 #: src/gcode/coordinates.adoc:238
 #, no-wrap
 msgid "G92 Axes Offsets"
-msgstr "Desvios de Machados G92"
+msgstr "Desvios de Eixos G92"
 
 #. type: CAUTION
 #: src/gcode/coordinates.adoc:246
@@ -47475,6 +47503,11 @@ msgid ""
 "seen as a command producing a temporary offset, which applies to all the "
 "other offsets."
 msgstr ""
+"G92 é o comando mais incompreendido e mais inteligente programável com o "
+"LinuxCNC. A maneira como funciona mudou um pouco entre as primeiras versões "
+"e a atual. Esta alterações têm trazido muitas dúvidas a muitos utilizadores. "
+"Eles devem ser vistos como um comando que produz um desvio temporário, que "
+"se aplica a todos os outros desvios."
 
 #. type: Title ===
 #: src/gcode/coordinates.adoc:248
@@ -47535,6 +47568,15 @@ msgid ""
 "corresponding workpiece coordinate system is selected and the part program "
 "is executed."
 msgstr ""
+"Como um desvio global, 'G92' é usado para comutar todos os sistemas de "
+"coordenação da peça de trabalho 'G54' até 'G59.3'. Um exemplo de uso é o "
+"maquinar de várias peças idênticas em fixações com localizações conhecidas "
+"numa palete, mas a localização da palete pode variar entre execuções ou "
+"entre máquinas.  Cada desvio de localização da fixação, relativo a um ponto "
+"de referência na palete, é pré-definido num dos sistemas de coordenação da "
+"peça de trabalho, 'G54' até 'G59.3', e 'G92' é usado para \"tocar\" no ponto "
+"de referência da palete.  Depois, para cada peça, o sistema de coordenação "
+"da peça correspondente é selecionado e o programa da peça é executado."
 
 #. type: NOTE
 #: src/gcode/coordinates.adoc:278
@@ -47544,6 +47586,10 @@ msgid ""
 "'G92' as a global offset, workpiece coordinate system rotations may have "
 "unexpected results."
 msgstr ""
+"A rotação do sistema de coordenação da peça de trabalho 'G10 R-' é "
+"específica do interpretador 'rs274ngc', e o desvio 'G92' é aplicado 'após' a "
+"rotação.  Quando se usa 'G92' como um desvio global, as rotações do sistema "
+"de coordenação da peça de trabalho podem ter resultados inesperados."
 
 #. type: NOTE
 #: src/gcode/coordinates.adoc:285
@@ -47554,6 +47600,12 @@ msgid ""
 "'G92' is used to set a local reference point, and a subprogram is called to "
 "machine the feature starting at that point."
 msgstr ""
+"Como um sistema de coordenação local, o 'G92' é usado como um desvio "
+"temporário dentro do sistema de coordenação da peça de trabalho.  Um exemplo "
+"de utilização é o maquinar de uma peça com várias trabalhos idênticos em "
+"locais diferentes.  Para cada trabalho, o 'G92' é usado para definir um "
+"ponto de referência local, e é chamado um sub-programa para maquinar o "
+"trabalho começando nesse ponto."
 
 #. type: NOTE
 #: src/gcode/coordinates.adoc:291
@@ -47665,7 +47717,7 @@ msgstr ""
 #: src/gcode/coordinates.adoc:343
 #, no-wrap
 msgid "G92 Persistence Cautions"
-msgstr "Precauções Persistentes de G92"
+msgstr "Precauções com Persistência de G92"
 
 #. type: NOTE
 #: src/gcode/coordinates.adoc:347
@@ -47845,10 +47897,10 @@ msgid ""
 "G10 L2 P4 Y0.5 (offsets G57 Y value by 0.5 inch)\n"
 "G10 L2 P5 Y-0.5 (offsets G58 Y value by -0.5 inch)\n"
 msgstr ""
-"G10 L2 P2 X0.5 (desvia G55 valor X por 0.5 polegadas)\n"
-"G10 L2 P3 X-0.5 (desvia G56 valor X por -0.5 polegadas)\n"
-"G10 L2 P4 Y0.5 (desvia G57 valor Y por 0.5 polegadas)\n"
-"G10 L2 P5 Y-0.5 (desvia G58 valor Y por -0.5 polegadas)\n"
+"G10 L2 P2 X0.5 (desvia valor G55 X por 0.5 polegadas)\n"
+"G10 L2 P3 X-0.5 (desvia valor G56 X por -0.5 polegadas)\n"
+"G10 L2 P4 Y0.5 (desvia valor G57 Y por 0.5 polegadas)\n"
+"G10 L2 P5 Y-0.5 (desvia valor G58 Y por -0.5 polegadas)\n"
 
 #. type: Plain text
 #: src/gcode/coordinates.adoc:431
@@ -47872,6 +47924,11 @@ msgid ""
 "G10 L2 P4 Y0.5 (offsets G57 Y value by 0.5 inch)\n"
 "G10 L2 P5 Y-0.5 (offsets G58 Y value by -0.5 inch)\n"
 msgstr ""
+"G10 L2 P1 X0 Y0 Z0 (assegura que G54 é máquina zero)\n"
+"G10 L2 P2 X0.5 (desvia valor G55 X por 0.5 polegadas)\n"
+"G10 L2 P3 X-0.5 (desvia valor G56 X por -0.5 polegadas)\n"
+"G10 L2 P4 Y0.5 (desvia valor G57 Y por 0.5 polegadas)\n"
+"G10 L2 P5 Y-0.5 (desvia valor G58 Y por -0.5 polegadas)\n"
 
 #. type: delimited block -
 #: src/gcode/coordinates.adoc:446
