@@ -22,7 +22,7 @@
 #include "spherical_arc.h"
 #include "blendmath.h"
 //KLUDGE Don't include all of emc.hh here, just hand-copy the TERM COND
-//definitions until we can break the emc constants out into a separate file.
+//definitions until we can break the emc constants out into a separate file
 //#include "emc.hh"
 #define EMC_TRAJ_TERM_COND_STOP  0
 #define EMC_TRAJ_TERM_COND_EXACT 1
@@ -202,7 +202,6 @@ STATIC int tpGetMachineVelBounds(PmCartesian  * const vel_bound) {
     if (!vel_bound) {
         return TP_ERR_FAIL;
     }
-
     vel_bound->x = _axis_get_vel_limit(0); //0==>x
     vel_bound->y = _axis_get_vel_limit(1); //1==>y
     vel_bound->z = _axis_get_vel_limit(2); //2==>z
@@ -2356,6 +2355,13 @@ int tpAddCircle(TP_STRUCT * const tp,
 
     if (res_init) return res_init;
 
+    // A whole number of turns that ends where it started: a hole
+    double helix_length;
+    pmCartMag(&tc.coords.circle.xyz.rHelix, &helix_length);
+    tc.full_circle = tc.coords.circle.xyz.angle >= 2.0 * PM_PI - 1e-9
+        && helix_length < TP_POS_EPSILON
+        && fabs(tc.coords.circle.xyz.spiral) < TP_POS_EPSILON;
+
     // Update tc target with existing circular segment
     tc.target = pmCircle9Target(&tc.coords.circle);
     if (tc.target < TP_POS_EPSILON) {
@@ -3426,6 +3432,11 @@ STATIC int tpUpdateMovementStatus(TP_STRUCT * const tp, TC_STRUCT const * const 
         emcmotStatus->current_dir.x = 0;
         emcmotStatus->current_dir.y = 0;
         emcmotStatus->current_dir.z = 0;
+        emcmotStatus->current_center.x = 0;
+        emcmotStatus->current_center.y = 0;
+        emcmotStatus->current_center.z = 0;
+        emcmotStatus->current_radius = 0;
+        emcmotStatus->current_is_circle = 0;
 
         emcPoseZero(&emcmotStatus->dtg);
 
@@ -3445,6 +3456,9 @@ STATIC int tpUpdateMovementStatus(TP_STRUCT * const tp, TC_STRUCT const * const 
     emcmotStatus->enables_queued = tc->enables;
     // report our line number to the guis
     tp->execId = tc->id;
+    // and the modal state of the same segment, so that the state tag, the
+    // line number and the direction and curvature below agree
+    tp->execTag = tc->tag;
     emcmotStatus->requested_vel = tc->reqvel;
     emcmotStatus->current_vel = tc->currentvel;
 
@@ -3462,6 +3476,10 @@ STATIC int tpUpdateMovementStatus(TP_STRUCT * const tp, TC_STRUCT const * const 
         emcmotStatus->current_dir.y = 0;
         emcmotStatus->current_dir.z = 0;
     }
+
+    // Curvature of the path at the current point, for the arc pins
+    tcGetCurrentCurvature(tc, &emcmotStatus->current_center, &emcmotStatus->current_radius);
+    emcmotStatus->current_is_circle = tc->full_circle;
 
     emcPoseSub(&tc_pos, &tp->currentPos, &emcmotStatus->dtg);
     return TP_ERR_OK;
@@ -4063,6 +4081,7 @@ STATIC int tpDoParabolicBlending(TP_STRUCT * const tp, TC_STRUCT * const tc,
         tpToggleDIOs(nexttc);
         tpUpdateMovementStatus(tp, nexttc);
     }
+
 #ifdef TP_SHOW_BLENDS
     // hack to show blends in axis
     tp->motionType = 0;

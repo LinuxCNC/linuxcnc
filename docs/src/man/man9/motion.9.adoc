@@ -305,31 +305,32 @@ These pins provide geometric intent and interpreter state for the segment of mot
 * `motion.interp.feedrate` (real, out) +
   The interpreted feedrate for the current segment in units per minute.
 
-==== Interpreter Geometric Pins
+==== Path Geometry Pins
+
+These pins describe the commanded path at the current point, as the trajectory planner runs it: in machine coordinates and machine units, with the G5x, G92 and tool offsets, a rotated coordinate system (G10 L2 R), cutter compensation and blends applied. They are updated every servo period, together with `motion.interp.line-number`, `motion.interp.motion-type` and `motion.interp.feedrate`, which come from the same motion segment. Through a blend arc (the spherical arc segment) the pins carry the tag of the move before the blend (tp.c copies prev_tc->tag). Through a parabolic blend the status is taken from whichever of the two moves is the faster, so the line number changes during the blend. 
 
 * `motion.interp.heading` (real, out) +
-  The XY plane heading of the current linear move in degrees. Measured counter-clockwise from the +X axis (0 to 360). This could be used to control a tangential knife.
-
-* `motion.interp.arc-radius` (real, out) +
-  The radius of the current circular move. This value is 0.0 during linear moves. This could be used to modify plasma cutting parameters based on the arc radius and when hole cutting.
-
-* `motion.interp.arc-center-x` (real, out) +
-  The absolute X-coordinate of the center point for the current arc. 0 if in YZ plane
-
-* `motion.interp.arc-center-y` (real, out) +
-  The absolute Y-coordinate of the center point for the current arc. 0 if in XZ plane
-
-* `motion.interp.arc-center-z` (real, out) +
-  The absolute Y-coordinate of the center point for the current arc if in XZ or YZ plane.
+  The direction of travel in the active plane in degrees (0 to 360). It follows arcs and blended corners, and at a stop it already shows the direction of the next move. 
+  In a parabolic blend (`ARC_BLEND_ENABLE = 0`), the pins show the faster of the two moves, can jump up to 45 degrees across a 90-degree corner, 
+  and keep the arc's radius and circle state when an arc is involved.
+  G17: counter-clockwise from +X towards +Y. 
+  G18: from +Z towards +X. 
+  G19: from +Y towards +Z. With no motion in the plane (a plunge, a rotary-only move) the last heading is kept. This could be used to control a tangential knife.
 
 * `motion.interp.normal-heading` (real, out) +
-  the heading from the current point back to the arc centre for the current arc.
-  
- * `motion.interp.iscircle` (bool, out) +
-  True if the current arc is a full circle and not a helix.
-  
-[NOTE]
-These pins represent the *commanded geometric intent* from the interpreter and are updated in real-time as each motion segment is consumed by the trajectory planner.
+  The direction from the current point to the centre of the arc or blend arc, in the same plane and angle convention as `motion.interp.heading`. In a blend that has no centre (a parabolic blend) it is 90 degrees from the heading on the side the path turns to. On a straight move it keeps its last value.
+
+* `motion.interp.arc-radius` (real, out) +
+  The radius of the current arc or blend arc, so it shows the radius the machine actually runs at a blended corner and on a cutter-compensated arc; on a helix, the radius of its circle. 0.0 on a straight move and in a parabolic blend. This could be used to modify plasma cutting parameters based on the arc radius and when hole cutting.
+
+* `motion.interp.arc-center-x` (real, out) +
+* `motion.interp.arc-center-y` (real, out) +
+* `motion.interp.arc-center-z` (real, out) +
+  The centre of the current arc or blend arc, on a helix on its axis at the height of the current point. 0.0 when `motion.interp.arc-radius` is 0.0.
+
+* `motion.interp.iscircle` (bool, out) +
+  True while the current move is a full circle and not a helix or a spiral, for hole cutting. It is false in the blends at the ends of the circle.
+
 
 == AXIS PINS
 

@@ -385,7 +385,12 @@ int tcGetEndTangentUnitVector(TC_STRUCT const * const tc, PmCartesian * const ou
 int tcGetCurrentTangentUnitVector(TC_STRUCT const * const tc, PmCartesian * const out) {
     switch (tc->motion_type) {
         case TC_LINEAR:
-            *out = tc->coords.line.xyz.uVec;
+            if (tc->coords.line.xyz.tmag_zero) {
+                // No XYZ motion (rotary or UVW only): no direction
+                out->x = out->y = out->z = 0.0;
+            } else {
+                *out = tc->coords.line.xyz.uVec;
+            }
             break;
         case TC_RIGIDTAP:
             if (tc->progress > 0.5 * tc->target) {
@@ -397,34 +402,18 @@ int tcGetCurrentTangentUnitVector(TC_STRUCT const * const tc, PmCartesian * cons
             break;
         case TC_CIRCULAR:
             {
-                // Calculate current angle based on progress
-                PmCircle const * const circle = &tc->coords.circle.xyz;
-                double angle = tc->progress / circle->radius;
-                // Handle spiral (radius varies)
-                if (circle->spiral != 0.0) {
-                    // For spiral, use approximation
-                    double r_ratio = circle->spiral * angle / (2.0 * PM_PI);
-                    double avg_radius = circle->radius * (1.0 + r_ratio / 2.0);
-                    angle = tc->progress / avg_radius;
+                // Same progress-to-angle mapping as tcGetPosReal, so that
+                // helices and spirals get the tangent at the actual point
+                double angle = 0.0;
+                if (pmCircleAngleFromProgress(&tc->coords.circle.xyz,
+                            &tc->coords.circle.fit, tc->progress, &angle)) {
+                    return -1;
                 }
-                pmCircleTangentVector(circle, angle, out);
+                pmCircleTangentVector(&tc->coords.circle.xyz, angle, out);
             }
             break;
         case TC_SPHERICAL:
-            {
-                // For spherical blend arcs, calculate current tangent
-                SphericalArc const * const arc = &tc->coords.arc.xyz;
-
-                // Calculate progress fraction (0 to 1)
-                double total_length = arc->radius * arc->angle + arc->line_length;
-                double progress_frac = (total_length > DOUBLE_FUZZ) ?
-                                       tc->progress / total_length : 0.0;
-
-                // Use endpoint tangent as approximation based on progress
-                // (arcTangent only supports at_end=0 or 1)
-                int at_end = (progress_frac > 0.5) ? 1 : 0;
-                arcTangent(arc, out, at_end);
-            }
+            arcTangentAtProgress(&tc->coords.arc.xyz, tc->progress, out);
             break;
         case TC_JOINT:
             return tcJointChordUnitVector(tc, out);
@@ -434,6 +423,50 @@ int tcGetCurrentTangentUnitVector(TC_STRUCT const * const tc, PmCartesian * cons
     }
     return 0;
 }
+
+	/**
+	 * Centre and radius of curvature of the path at the current progress.
+	 * On a circle the centre is on its axis at the height of the current point,
+	 * so a helix has the radius of its circle. Straight moves, and the straight
+	 * lead-in of a blend arc, report a radius of 0 and a centre at the origin.
+	 */
+	void tcGetCurrentCurvature(TC_STRUCT const * const tc, PmCartesian * const center, double * const radius)
+	{
+		PmCartesian point;
+
+		switch (tc->motion_type) {
+			case TC_CIRCULAR:
+				{
+					PmCircle const * const circle = &tc->coords.circle.xyz;
+					double angle = 0.0;
+					PmCartesian helix;
+					if (pmCircleAngleFromProgress(circle, &tc->coords.circle.fit,
+								tc->progress, &angle) == 0 && circle->angle > 0.0) {
+						pmCirclePoint(circle, angle, &point);
+						pmCartScalMult(&circle->rHelix, angle / circle->angle, &helix);
+						pmCartCartAdd(&circle->center, &helix, center);
+						pmCartCartDisp(&point, center, radius);
+						return;
+					}
+				}
+				break;
+			case TC_SPHERICAL:
+				{
+					SphericalArc const * const arc = &tc->coords.arc.xyz;
+					if (tc->progress >= arc->line_length) {
+						arcPoint(arc, tc->progress, &point);
+						*center = arc->center;
+						pmCartCartDisp(&point, center, radius);
+						return;
+					}
+				}
+				break;
+			default:
+				break;
+		}
+		center->x = center->y = center->z = 0.0;
+		*radius = 0.0;
+	}
 
 /**
  * Calculate the distance left in the trajectory segment in the indicated

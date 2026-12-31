@@ -64,4 +64,5 @@ int arcConvexTest(PmCartesian const * const center,
         PmCartesian const * const P, PmCartesian const * const uVec, int reverse_dir);
 
 int arcTangent(SphericalArc const * const arc, PmCartesian * const tan, int at_end);
+int arcTangentAtProgress(SphericalArc const * const arc, double progress, PmCartesian * const out);
 #endif

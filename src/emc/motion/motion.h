@@ -685,6 +685,9 @@ Suggestion: Split this in to an Error and a Status flag register..
 	double current_jerk;    /* current path jerk (accurate value from TP) */
 	double decel_dist;      /* S-curve deceleration distance (dlen1) for debugging */
 	PmCartesian current_dir; /* current motion direction unit vector */
+	PmCartesian current_center; /* centre of curvature of the path, on an arc or a blend arc */
+	double current_radius;	/* radius of curvature there, 0 on a straight move */
+	int current_is_circle;	/* the current move is a full circle, not a helix */
 
 	unsigned int tcqlen;
 	EmcPose tool_offset;
