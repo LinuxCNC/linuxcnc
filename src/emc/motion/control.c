@@ -75,6 +75,8 @@ static double *pcmd_p[EMCMOT_MAX_AXIS];
 /* spindle override held while SS_LOCKED, see process_inputs */
 static double locked_spindle_scale[EMCMOT_MAX_SPINDLES];
 static unsigned char prev_enables = 0;
+/* spindle.N.inhibit is in effect */
+static int spindle_inhibited[EMCMOT_MAX_SPINDLES];
 
 /***********************************************************************
 *                      LOCAL FUNCTION PROTOTYPES                       *
@@ -430,6 +432,13 @@ static int reanchor_pose(const double *joint_pos, EmcPose *at)
     return 0;
 }
 
+/* An inhibit pin that goes TRUE while a thread is being cut waits for the end
+   of the cut.  One that was already in effect stays in effect. */
+static int inhibit_in_effect(int pin, int in_effect, int cutting_thread)
+{
+    return pin && (in_effect || !cutting_thread);
+}
+
 static void process_inputs(void)
 {
     int joint_num, spindle_num;
@@ -437,6 +446,7 @@ static void process_inputs(void)
     joint_hal_t *joint_data;
     emcmot_joint_t *joint;
     unsigned char enables;
+    int cutting_thread;
     /* read spindle angle (for threading, etc) */
     for (spindle_num = 0; spindle_num < emcmotConfig->numSpindles; spindle_num++){
 		emcmotStatus->spindle_status[spindle_num].spindleRevs =
@@ -447,9 +457,15 @@ static void process_inputs(void)
 				hal_get_bool(emcmot_hal_data->spindle[spindle_num].spindle_is_atspeed);
     }
     /* compute net feed and spindle scale factors */
+    cutting_thread = 0;
     if ( emcmotStatus->motion_state == EMCMOT_MOTION_COORD ) {
 	/* use the enables that were queued with the current move */
 	enables = emcmotStatus->enables_queued;
+	/* G33, G33.1 and G76 passes are synchronized; G74 and G84 are not, but
+	   hold SS_LOCKED from the first feed to the end of the retract */
+	cutting_thread = emcmotStatus->spindleSync
+	    || ( (enables & SS_LOCKED)
+		&& emcmotStatus->motionType != EMC_MOTION_TYPE_TRAVERSE );
     } else {
 	/* use the enables that are in effect right now */
 	enables = emcmotStatus->enables_new;
@@ -509,8 +525,11 @@ static void process_inputs(void)
 	    scale = 0;
 	}
     }
-    /*non maskable (except during spinndle synch move) feed hold inhibit pin */
-	if ( enables & hal_get_bool(emcmot_hal_data->feed_inhibit) ) {
+    /* non maskable feed inhibit pin */
+	emcmotStatus->feed_inhibited = inhibit_in_effect(
+	    hal_get_bool(emcmot_hal_data->feed_inhibit),
+	    emcmotStatus->feed_inhibited, cutting_thread);
+	if ( emcmotStatus->feed_inhibited ) {
 	    scale = 0;
 	}
     /* save the resulting combined scale factor */
@@ -524,8 +543,11 @@ static void process_inputs(void)
 				? locked_spindle_scale[spindle_num]
 				: emcmotStatus->spindle_status[spindle_num].scale;
 		}
-		/*non maskable (except during spindle synch move) spindle inhibit pin */
-		if ( enables & hal_get_bool(emcmot_hal_data->spindle[spindle_num].spindle_inhibit) ) {
+		/* non maskable spindle inhibit pin */
+		spindle_inhibited[spindle_num] = inhibit_in_effect(
+			hal_get_bool(emcmot_hal_data->spindle[spindle_num].spindle_inhibit),
+			spindle_inhibited[spindle_num], cutting_thread);
+		if ( spindle_inhibited[spindle_num] ) {
 			scale = 0;
 		}
 		/* save the resulting combined scale factor */
@@ -638,7 +660,7 @@ static void process_inputs(void)
 		}
     }
     // if jog in progress stop the jog if requested
-    if (enables & hal_get_bool(emcmot_hal_data->jog_is_active) && (hal_get_bool(emcmot_hal_data->jog_stop) || hal_get_bool(emcmot_hal_data->jog_stop_immediate))) {
+    if (hal_get_bool(emcmot_hal_data->jog_is_active) && (hal_get_bool(emcmot_hal_data->jog_stop) || hal_get_bool(emcmot_hal_data->jog_stop_immediate))) {
         joint_jog_abort_all(hal_get_bool(emcmot_hal_data->jog_stop_immediate));
         axis_jog_abort_all(hal_get_bool(emcmot_hal_data->jog_stop_immediate));
         if (hal_get_bool(emcmot_hal_data->jog_stop_immediate)) {

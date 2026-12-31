@@ -1,0 +1,5 @@
+(Feed per revolution right behind a thread.)
+g95 g1 z4 f0.1
+g33 z0 k1.5
+g1 z-400 f0.5
+m2
