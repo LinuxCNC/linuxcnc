@@ -295,6 +295,7 @@ extern int emcJointSetType(int joint, unsigned char jointType);
 extern int emcJointSetUnits(int joint, double units);
 extern int emcJointSetBacklash(int joint, double backlash);
 extern int emcJointSetRelease(int joint, unsigned axes, unsigned with);
+extern int emcMotionTakenBack();
 extern int emcJointSetMinPositionLimit(int joint, double limit);
 extern int emcJointSetMaxPositionLimit(int joint, double limit);
 extern int emcJointSetMotorOffset(int joint, double offset);
