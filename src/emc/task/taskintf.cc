@@ -116,6 +116,23 @@ int emcJointSetUnits(int joint, double units)
     return 0;
 }
 
+int emcJointSetRelease(int joint, unsigned axes, unsigned with)
+{
+    if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
+	return 0;
+    }
+
+    emcmotCommand.command = EMCMOT_SET_JOINT_RELEASE;
+    emcmotCommand.joint = joint;
+    emcmotCommand.release_axes = axes;
+    emcmotCommand.release_with = with;
+
+    int retval = usrmotWriteEmcmotCommand(&emcmotCommand);
+
+    log_debug(EMC_DEBUG_CONFIG, "{}({}, {:#x}, {:#x}) returned {}\n", __FUNCTION__, joint, axes, with, retval);
+    return retval;
+}
+
 int emcJointSetBacklash(int joint, double backlash)
 {
 #ifdef ISNAN_TRAP

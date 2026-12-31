@@ -794,6 +794,8 @@ static int export_joint(int num, joint_hal_t * addr)
     CALL_CHECK(hal_pin_new_bool(mot_comp_id, HAL_OUT, &(addr->faulted), 0, "joint.%d.faulted", num));
     // init 1.0: fraction of accel for wheel jjogs
     CALL_CHECK(hal_pin_new_real(mot_comp_id, HAL_IN, &(addr->jjog_accel_fraction), 1.0, "joint.%d.jog-accel-fraction", num));
+    CALL_CHECK(hal_pin_new_bool(mot_comp_id, HAL_IN, &(addr->release), 0, "joint.%d.release", num));
+    CALL_CHECK(hal_pin_new_bool(mot_comp_id, HAL_OUT, &(addr->released), 0, "joint.%d.released", num));
 
     if ( joint_is_lockable(num) ) {
         // these pins may be needed for rotary joints

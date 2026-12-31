@@ -170,6 +170,7 @@ extern "C" {
 	EMCMOT_UPDATE_JOINT_HOMING_PARAMS, /* updates some joint homing parameters */
 	EMCMOT_SET_JOINT_MOTOR_OFFSET,  /* set the offset between joint and motor */
 	EMCMOT_SET_JOINT_COMP,          /* set a compensation triplet for a joint (nominal, forw., rev.) */
+	EMCMOT_SET_JOINT_RELEASE,       /* set the axes and joints of a joint's release */
 
         EMCMOT_SET_AXIS_POSITION_LIMITS, /* set the axis position +/- limits */
         EMCMOT_SET_AXIS_VEL_LIMIT,      /* set the max axis vel */
@@ -234,6 +235,8 @@ extern "C" {
 	double tolerance;	/* tolerance for path deviation in CONTINUOUS mode */
 	int joint;		/* which joint index to use for below */
 	int axis;		/* which axis index to use for below */
+	unsigned release_axes;	/* RELEASE_AXES: axes the joint moves, bit 0 = X */
+	unsigned release_with;	/* RELEASE_WITH: joints released together, bit n = joint n */
 	int spindle; 	/* which spindle to use */
 	double scale;		/* velocity scale or spindle_speed scale arg */
 	double offset;		/* input, output, or home offset arg */
@@ -369,6 +372,7 @@ Suggestion: Split this in to an Error and a Status flag register..
 #define EMCMOT_JOINT_MIN_HARD_LIMIT_BIT 0x0020
 #define EMCMOT_JOINT_FERROR_BIT         0x0040
 #define EMCMOT_JOINT_FAULT_BIT          0x0080
+#define EMCMOT_JOINT_RELEASED_BIT       0x0100
 
 /*! \todo FIXME - the terms "teleop", "coord", and "free" are poorly
    documented.  This is my feeble attempt to understand exactly
@@ -703,6 +707,9 @@ Suggestion: Split this in to an Error and a Status flag register..
     unsigned int homing_runs; /* counts homing_active going true, so a run
 			   that starts and ends between two status reads
 			   still shows */
+    unsigned int release_takebacks; /* counts released joints taken back,
+			   so that task synchs the interpreter */
+    int release_takeback_joint; /* the first joint of the latest take-back */
 
 	int    switchkins_seq;  /* echoes the config counter once acted on */
 	int    switchkins_type; /* switchkins type now in force */
@@ -817,6 +824,7 @@ typedef struct emcmot_internal_t {
 
 #define GET_JOINT_ACTIVE_FLAG(joint) ((joint)->flag & EMCMOT_JOINT_ACTIVE_BIT ? 1 : 0)
 #define GET_JOINT_INPOS_FLAG(joint) ((joint)->flag & EMCMOT_JOINT_INPOS_BIT ? 1 : 0)
+#define GET_JOINT_RELEASED_FLAG(joint) ((joint)->flag & EMCMOT_JOINT_RELEASED_BIT ? 1 : 0)
 
 #ifdef __cplusplus
 }

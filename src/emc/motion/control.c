@@ -33,6 +33,7 @@
 #include "mot_priv.h"
 #include "homing.h"
 #include "axis.h"
+#include "release.h"
 #include <nml_intf/state_tag.h>
 
 // Mark strings for translation, but defer translation to userspace
@@ -200,7 +201,6 @@ static void output_to_hal(void);
 static void update_status(void);
 
 static void handle_kinematicsSwitch(void);
-static int reanchor_pose(const double *joint_pos, EmcPose *at);
 
 /***********************************************************************
 *                        PUBLIC FUNCTION CODE                          *
@@ -264,6 +264,7 @@ void emcmotController(void *arg, long period)
     process_probe_inputs();
     check_for_faults();
     set_operating_mode();
+    release_update(pcmd_p);
     if (!hal_get_bool(emcmot_hal_data->jog_inhibit)) {
         handle_jjogwheels();
     }
@@ -416,7 +417,7 @@ static void handle_kinematicsSwitch(void) {
    commanded point, the external offsets taken off it, and the planner
    is moved onto it.  A forward that fails leaves the point alone.
    The pose with the external offsets still on it is returned in at. */
-static int reanchor_pose(const double *joint_pos, EmcPose *at)
+int reanchor_pose(const double *joint_pos, EmcPose *at)
 {
     KINEMATICS_FORWARD_FLAGS tmpFFlags = fflags;
     KINEMATICS_INVERSE_FLAGS tmpIFlags = iflags;
@@ -579,6 +580,10 @@ static void process_inputs(void)
 	    /* normal case: subtract backlash comp and motor offset */
 	    joint->pos_fb = joint->motor_pos_fb -
 		(joint->backlash_filt + joint->motor_offset);
+	}
+	/* a released joint is not commanded: its command is its feedback */
+	if (GET_JOINT_RELEASED_FLAG(joint)) {
+	    release_hold_at_fb(joint);
 	}
 	/* calculate following error */
 	if ( IS_EXTRA_JOINT(joint_num) && get_homed(joint_num) ) {
@@ -1964,6 +1969,8 @@ static void get_pos_cmds(long period)
     default:
 	break;
     }
+    release_after_pos_cmds(pcmd_p);
+
     /* check command against soft limits */
     /* This is a backup check, it should be impossible to command
 	a move outside the soft limits.  However there is at least
@@ -2158,6 +2165,11 @@ static void compute_screw_comp(void)
         joint = &joints[joint_num];
 	if (!GET_JOINT_ACTIVE_FLAG(joint)) {
 	    /* if joint is not active, skip it */
+	    continue;
+	}
+	if (GET_JOINT_RELEASED_FLAG(joint)) {
+	    /* a released joint keeps its correction: it depends on the
+	       command, which is the feedback now */
 	    continue;
 	}
 	/* point to compensation data */

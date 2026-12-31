@@ -69,6 +69,7 @@
 #include "motion_struct.h"
 #include "homing.h"
 #include "axis.h"
+#include "release.h"
 
 // the kinematics module takes the tool offset from here when it can; a
 // module written before the call exports no such symbol, and the weak
@@ -221,6 +222,10 @@ STATIC int joint_jog_ok(int joint_num, double vel)
     if (vel < 0.0 && GET_JOINT_NHL_FLAG(joint)) {
 	reportError(_("Can't jog joint %d further past min hard limit."),
 	    joint_num);
+	return 0;
+    }
+    if (joint_is_released(joint_num)) {
+	reportError(_("Can't jog joint %d: it is released."), joint_num);
 	return 0;
     }
     refresh_jog_limits(joint,joint_num);
@@ -869,6 +874,15 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 	    joint->max_pos_limit = emcmotCommand->maxLimit;
 	    break;
 
+	case EMCMOT_SET_JOINT_RELEASE:
+	    /* the axes a released joint moves, and its partners */
+	    rtapi_print_msg(RTAPI_MSG_DBG, "SET_JOINT_RELEASE %d", joint_num);
+	    if (joint == 0) {
+		break;
+	    }
+	    release_configure(joint_num, emcmotCommand->release_axes, emcmotCommand->release_with);
+	    break;
+
 	case EMCMOT_SET_JOINT_BACKLASH:
 	    /* set the backlash for the joint */
 	    /* can be done at any time */
@@ -969,6 +983,12 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
                     joint = &joints[joint_num];
                     if (joint != 0) { joint->free_tp.enable = 0; }
                 }
+                n = release_joint_of_axis(emcmotCommand->axis);
+                if (n >= 0) {
+                    reportError(_("Can't jog axis %c: joint %d is released."),
+                                "XYZABCUVW"[emcmotCommand->axis], n);
+                    break;
+                }
                 axis_jog_cont(emcmotCommand->axis, emcmotCommand->vel, servo_period);
             }
 	    break;
@@ -1040,6 +1060,12 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
             } else {
                 // TELEOP JOG_INCR
                 if (GET_MOTION_ERROR_FLAG()) { break; }
+                n = release_joint_of_axis(emcmotCommand->axis);
+                if (n >= 0) {
+                    reportError(_("Can't jog axis %c: joint %d is released."),
+                                "XYZABCUVW"[emcmotCommand->axis], n);
+                    break;
+                }
                 axis_jog_incr(emcmotCommand->axis, emcmotCommand->offset, emcmotCommand->vel, servo_period);
                 for (joint_num = 0; joint_num < ALL_JOINTS; joint_num++) {
                     joint = &joints[joint_num];
@@ -1685,6 +1711,12 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 		     && !emcmotInternal->coordinating)) {
 		reportError(_("must be in joint mode to home"));
 		return;
+	    }
+	    for (n = 0; n < ALL_JOINTS; n++) {
+		if ((joint_num < 0 || n == joint_num) && joint_is_released(n)) {
+		    reportError(_("Can't home joint %d: it is released."), n);
+		    return;
+		}
 	    }
 	    if (hal_get_bool(emcmot_hal_data->homing_inhibit)) {
 	        reportError(_("Homing denied by motion.homing-inhibit joint=%d\n"),
