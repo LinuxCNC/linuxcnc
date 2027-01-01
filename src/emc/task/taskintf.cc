@@ -1875,21 +1875,17 @@ int emcMotionHalt()
 
 int emcMotionAbort()
 {
-    int r1;
-    int r2;
-    int r3 = 0;
-    int t;
+    int r1 = -1;
+    // stop the program move first as each command takes a servo period
+    int r2 = emcTrajAbort();
 
-    r1 = -1;
-    for (t = 0; t < EMCMOT_MAX_JOINTS; t++) {
-	if (0 == emcJogAbort(t)) {
-	    r1 = 0;		// at least one is okay
-	}
+    for (int t = 0; t < TrajConfig.Joints; t++) {
+        if (0 == emcJogAbort(t)) {
+            r1 = 0;		// at least one is okay
+        }
     }
 
-    r2 = emcTrajAbort();
-
-    return (r1 == 0 && r2 == 0 && r3 == 0) ? 0 : -1;
+    return (r1 == 0 && r2 == 0) ? 0 : -1;
 }
 
 int emcMotionSetDebug(int debug)
