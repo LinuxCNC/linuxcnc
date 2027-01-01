@@ -367,7 +367,6 @@ extern int emcTrajReverse();
 extern int emcTrajForward();
 extern int emcTrajStep();
 extern int emcTrajResume();
-extern int emcTrajDelay(double delay);
 extern int emcTrajLinearMove(const EmcPose& end, int type, double vel,
                              double ini_maxvel, double acc, double ini_maxjerk,
                              double vlimit_scale, int indexer_jnum);
