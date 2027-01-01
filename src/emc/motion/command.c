@@ -874,15 +874,6 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
 	    joint->max_pos_limit = emcmotCommand->maxLimit;
 	    break;
 
-	case EMCMOT_SET_JOINT_RELEASE:
-	    /* the axes a released joint moves, and its partners */
-	    rtapi_print_msg(RTAPI_MSG_DBG, "SET_JOINT_RELEASE %d", joint_num);
-	    if (joint == 0) {
-		break;
-	    }
-	    release_configure(joint_num, emcmotCommand->release_axes, emcmotCommand->release_with);
-	    break;
-
 	case EMCMOT_SET_JOINT_BACKLASH:
 	    /* set the backlash for the joint */
 	    /* can be done at any time */

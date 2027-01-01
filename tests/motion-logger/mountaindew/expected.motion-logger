@@ -19,7 +19,6 @@ SET_JOINT_HOMING_PARAMS joint=0, offset=0 home=0, final_vel=-1, search_vel=0, la
 SET_JOINT_VEL_LIMIT joint=0, vel=400
 SET_JOINT_ACC_LIMIT joint=0, acc=1000
 SET_JOINT_JERK_LIMIT joint=0, jerk=0
-SET_JOINT_RELEASE joint=0, axes=0x0, with=0x0
 JOINT_ACTIVATE joint=0
 SET_JOINT_BACKLASH joint=1, backlash=0
 SET_JOINT_POSITION_LIMITS joint=1, min=-40, max=0
@@ -30,7 +29,6 @@ SET_JOINT_HOMING_PARAMS joint=1, offset=0 home=0, final_vel=-1, search_vel=0, la
 SET_JOINT_VEL_LIMIT joint=1, vel=400
 SET_JOINT_ACC_LIMIT joint=1, acc=1000
 SET_JOINT_JERK_LIMIT joint=1, jerk=0
-SET_JOINT_RELEASE joint=1, axes=0x0, with=0x0
 JOINT_ACTIVATE joint=1
 SET_JOINT_BACKLASH joint=2, backlash=0
 SET_JOINT_POSITION_LIMITS joint=2, min=-40, max=0
@@ -41,7 +39,6 @@ SET_JOINT_HOMING_PARAMS joint=2, offset=0 home=0, final_vel=-1, search_vel=0, la
 SET_JOINT_VEL_LIMIT joint=2, vel=400
 SET_JOINT_ACC_LIMIT joint=2, acc=1000
 SET_JOINT_JERK_LIMIT joint=2, jerk=0
-SET_JOINT_RELEASE joint=2, axes=0x0, with=0x0
 JOINT_ACTIVATE joint=2
 SET_AXIS_POSITION_LIMITS axis=0, min=-40, max=0
 SET_AXIS_POSITION_LIMITS axis=0, min=-40, max=40

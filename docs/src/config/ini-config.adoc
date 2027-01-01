@@ -1217,12 +1217,6 @@ See also related https://github.com/LinuxCNC/linuxcnc/issues/97[GitHub issue #97
 * `FERROR = 1.0` - (real) (((FERROR))) The following error allowed when the joint moves at its `MAX_VELOCITY`, in machine units.
   See <<sub:ini:sec:following-error,Following Error>>.
 * `LOCKING_INDEXER = 1` - (bool) Indicates the joint is used as a locking indexer.
-* `RELEASE_AXES = X Y` - (letters) The axes the joint moves.
-  The joint can then be released with the pin `joint.N.release`: motion stops commanding it and follows its feedback, and takes it back where it stands (see motion(9), JOINT RELEASE).
-  With trivkins it is the joint's own letter; corexykins: `X Y` for both joints.
-  Without it the joint cannot be released.
-* `RELEASE_WITH = 2` - (joint numbers) Joints that are released only together with this one, such as a gantry's other side.
-  It holds both ways; one of the two sections is enough.
 
 [[sub:ini:sec:following-error]]
 ==== Following Error(((Following Error)))

@@ -16,8 +16,6 @@
 
 #include <nml_intf/emc.hh>
 #include <cstdio>
-#include <algorithm>
-#include <sstream>
 #include <nml_intf/emcglb.h>
 #include <nml_intf/emccfg.h>
 #include <inifile.hh>
@@ -60,8 +58,6 @@ static void inline print_dbg_config(const std::string &s)
 // [JOINT_n]HOME_IGNORE_LIMITS <bool>          Ignore limit switches when homing
 // [JOINT_n]VOLATILE_HOME <bool>               Must re-home after estop or machine off
 // [JOINT_n]LOCKING_INDEXER <bool>
-// [JOINT_n]RELEASE_AXES <letters>            Axes the joint moves; it can be released (joint.N.release)
-// [JOINT_n]RELEASE_WITH <joints>             Joints released together with it (a gantry's other side)
 // [JOINT_n]HOME_ABSOLUTE_ENCODER <int>
 // [JOINT_n]HOME_SEQUENCE <int>
 // [JOINT_n]MAX_VELOCITY <real>                Maximum velocity for joint (ds/dt)
@@ -195,46 +191,6 @@ static int loadJoint(int joint, const IniFile &ini)
         print_dbg_config("emcJointLoadComp");
             return -1;
         }
-    }
-
-    // Release (joint.N.release): the axes the joint moves, and the
-    // joints released together with it
-    unsigned rel_axes = 0, rel_with = 0;
-    if (auto txt = ini.findString("RELEASE_AXES", jointSection)) {
-        static const std::string axes{"XYZABCUVW"};
-        for (auto c : *txt) {
-            if (std::isspace(c & 0xff) || c == ',')
-                continue;
-            size_t n = axes.find(std::toupper(c & 0xff));
-            if (n == std::string::npos) {
-                log_error("[{}]RELEASE_AXES: '{}' is not an axis letter", jointSection, c);
-                return -1;
-            }
-            rel_axes |= 1u << n;
-        }
-    }
-    if (auto txt = ini.findString("RELEASE_WITH", jointSection)) {
-        std::string list = *txt;
-        std::replace(list.begin(), list.end(), ',', ' ');
-        std::istringstream in(list);
-        int n;
-        bool ok = true;
-        while (ok && in >> n) {
-            ok = n >= 0 && n < EMCMOT_MAX_JOINTS && n != joint;
-            rel_with |= 1u << n;
-        }
-        if (!ok || !in.eof()) {
-            log_error("[{}]RELEASE_WITH: '{}' is not a list of other joints' numbers", jointSection, *txt);
-            return -1;
-        }
-    }
-    if (rel_with && !rel_axes) {
-        log_error("[{}]RELEASE_WITH needs RELEASE_AXES", jointSection);
-        return -1;
-    }
-    if (0 != emcJointSetRelease(joint, rel_axes, rel_with)) {
-        print_dbg_config("emcJointSetRelease");
-        return -1;
     }
 
     // Activate joint.

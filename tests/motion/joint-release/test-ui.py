@@ -118,13 +118,14 @@ c.teleop_enable(1)
 c.wait_complete()
 errors()
 
-# --- a joint without RELEASE_AXES is refused -----------------------------
+# --- joint 3 alone: released, its own axis blocked, taken back -----------
 release(3, 1)
-expect_error("Can't release joint 3: [JOINT_3] has no RELEASE_AXES.")
-if pin("joint.3.released"):
-    fail("joint 3 released without RELEASE_AXES")
+wait(lambda: pin("joint.3.released"), "joint 3 released")
+c.jog(linuxcnc.JOG_INCREMENT, False, 3 if kind == "corexy" else 2, 5, 0.5)
+expect_error("joint 3 is released.")
 release(3, 0)
-time.sleep(0.05)
+wait(lambda: not pin("joint.3.released"), "joint 3 taken back")
+errors()
 
 # --- release joint 0 and move it by hand --------------------------------
 release(0, 1)

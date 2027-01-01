@@ -10,7 +10,6 @@
 extern "C" {
 #endif
 
-void release_configure(int joint_num, unsigned axes, unsigned with);
 int joint_is_released(int joint_num);
 int release_joint_of_axis(int axis_num);
 

@@ -170,7 +170,6 @@ extern "C" {
 	EMCMOT_UPDATE_JOINT_HOMING_PARAMS, /* updates some joint homing parameters */
 	EMCMOT_SET_JOINT_MOTOR_OFFSET,  /* set the offset between joint and motor */
 	EMCMOT_SET_JOINT_COMP,          /* set a compensation triplet for a joint (nominal, forw., rev.) */
-	EMCMOT_SET_JOINT_RELEASE,       /* set the axes and joints of a joint's release */
 
         EMCMOT_SET_AXIS_POSITION_LIMITS, /* set the axis position +/- limits */
         EMCMOT_SET_AXIS_VEL_LIMIT,      /* set the max axis vel */
@@ -235,8 +234,6 @@ extern "C" {
 	double tolerance;	/* tolerance for path deviation in CONTINUOUS mode */
 	int joint;		/* which joint index to use for below */
 	int axis;		/* which axis index to use for below */
-	unsigned release_axes;	/* RELEASE_AXES: axes the joint moves, bit 0 = X */
-	unsigned release_with;	/* RELEASE_WITH: joints released together, bit n = joint n */
 	int spindle; 	/* which spindle to use */
 	double scale;		/* velocity scale or spindle_speed scale arg */
 	double offset;		/* input, output, or home offset arg */

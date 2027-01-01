@@ -520,10 +520,6 @@ int main(int argc, char* argv[]) {
                 log_print("SET_AXIS_JERK_LIMIT axis=%d, jerk=%.6g\n", c->axis, c->jerk);
                 break;
 
-            case EMCMOT_SET_JOINT_RELEASE:
-                log_print("SET_JOINT_RELEASE joint=%d, axes=0x%x, with=0x%x\n", c->joint, c->release_axes, c->release_with);
-                break;
-
             case EMCMOT_SET_JOINT_BACKLASH:
                 log_print("SET_JOINT_BACKLASH joint=%d, backlash=%.6g\n", c->joint, c->backlash);
                 break;

@@ -6,11 +6,14 @@
 *   position is its feedback every cycle, so the display, the kinematics
 *   and the soft limit check see where it really is, and there is no
 *   following error because there is no command to follow.  Something
-*   else moves it (a drive in a mode of its own, a hand).  The axes whose
-*   point depends on the joint ([JOINT_n]RELEASE_AXES) may not be moved
-*   by a planner meanwhile.  Joints listed in [JOINT_n]RELEASE_WITH (a
-*   gantry's two sides) go together.  A joint without RELEASE_AXES cannot
-*   be released.  When the request drops the joint is taken back where it
+*   else moves it (a drive in a mode of its own, a hand).  The kinematics
+*   says which axes a planner may not move meanwhile, read again every
+*   cycle since it depends on where the machine stands: the axes that move
+*   the joint (its row of kinematicsJacobian()) and the axes the joint
+*   moves (kinematicsForward() with the joint nudged).  Joints whose rows
+*   are proportional (a gantry's two sides) go together.  A kinematics
+*   module without kinematicsJacobian() cannot release a joint.  When the
+*   request drops the joint is taken back where it
 *   stands, once the planners are at rest: the point is re-read from the
 *   joints and the planners are moved onto it, as at a kinematics switch.
 *
@@ -27,6 +30,12 @@
 #include "homing.h"         // get_homing()
 #include "axis.h"
 #include "release.h"
+#include "kinematics.h"
+#include <rtapi_math.h>
+
+// as in control.c: old modules export no kinematicsJacobian, and cannot
+// release a joint
+#pragma weak kinematicsJacobian
 
 // Mark strings for translation, but defer translation to userspace
 #define _(s) (s)
@@ -36,21 +45,17 @@ static unsigned released_mask;   /* released (EMCMOT_JOINT_RELEASED_BIT), until 
 static unsigned take_back_mask;  /* released, request dropped: to be taken back */
 static unsigned refused_mask;    /* refused until the request drops */
 
-static unsigned released_axes;   /* axes that depend on a released joint */
+static unsigned released_axes;   /* axes of the released joints (joint_axes) */
 static double axis_ref[EMCMOT_MAX_AXIS];
 static int ref_state = -1;       /* motion_state of the references; -1: none yet */
 static int violated;
 
-static unsigned cfg_axes[EMCMOT_MAX_JOINTS];  /* [JOINT_n]RELEASE_AXES */
-static unsigned cfg_with[EMCMOT_MAX_JOINTS];  /* [JOINT_n]RELEASE_WITH */
+/* per joint, where the machine stood when last read: the axes a planner
+   may not move while the joint is released */
+static unsigned joint_axes[EMCMOT_MAX_JOINTS];
 
-/* from task, at the INI file's loading (EMCMOT_SET_JOINT_RELEASE; the
-   command handler has checked joint_num) */
-void release_configure(int joint_num, unsigned axes, unsigned with)
-{
-    cfg_axes[joint_num] = axes & ((1u << EMCMOT_MAX_AXIS) - 1);
-    cfg_with[joint_num] = with & ~(1u << joint_num);
-}
+#define REL_EPS   1e-9   /* of a Jacobian row's largest entry: not zero */
+#define REL_NUDGE 1e-3   /* joint units, for the forward kinematics */
 
 /* joint_num: a joint of the machine (the callers have checked it) */
 int joint_is_released(int joint_num)
@@ -67,7 +72,7 @@ int release_joint_of_axis(int axis_num)
         return -1;
     }
     for (joint_num = 0; joint_num < EMCMOT_MAX_JOINTS; joint_num++) {
-        if ((released_mask & (1u << joint_num)) && (cfg_axes[joint_num] & (1u << axis_num))) {
+        if ((released_mask & (1u << joint_num)) && (joint_axes[joint_num] & (1u << axis_num))) {
             return joint_num;
         }
     }
@@ -86,7 +91,111 @@ static void set_released(int joint_num, int on)
     }
 }
 
-/* The axes whose point moves when a joint of mask moves */
+static double pose_axis(const EmcPose *pose, int axis_num)
+{
+    switch (axis_num) {
+    case 0: return pose->tran.x;
+    case 1: return pose->tran.y;
+    case 2: return pose->tran.z;
+    case 3: return pose->a;
+    case 4: return pose->b;
+    case 5: return pose->c;
+    case 6: return pose->u;
+    case 7: return pose->v;
+    default: return pose->w;
+    }
+}
+
+/* The kinematics where the machine stands: the joints' commands (a
+   released joint's is its feedback), their point, and the Jacobian
+   (jac[joint][axis]: the joint's motion per unit of the axis) */
+static int read_kinematics(double joint_pos[EMCMOT_MAX_JOINTS], EmcPose *at,
+                           double jac[EMCMOT_MAX_JOINTS][EMCMOT_MAX_AXIS])
+{
+    KINEMATICS_FORWARD_FLAGS ff = fflags;
+    KINEMATICS_INVERSE_FLAGS inf = iflags;
+    int joint_num;
+
+    if (!kinematicsJacobian) {
+        return -1;
+    }
+    for (joint_num = 0; joint_num < EMCMOT_MAX_JOINTS; joint_num++) {
+        joint_pos[joint_num] = joint_num < NO_OF_KINS_JOINTS ? joints[joint_num].pos_cmd : 0.0;
+    }
+    *at = emcmotStatus->carte_pos_cmd;
+    if (kinematicsForward(joint_pos, at, &ff, &inf) != 0) {
+        return -1;
+    }
+    return kinematicsJacobian(joint_pos, at, jac, &iflags);
+}
+
+static double row_max(double jac[EMCMOT_MAX_JOINTS][EMCMOT_MAX_AXIS], int joint_num)
+{
+    double m = 0.0;
+    int axis_num;
+
+    for (axis_num = 0; axis_num < EMCMOT_MAX_AXIS; axis_num++) {
+        m = fmax(m, fabs(jac[joint_num][axis_num]));
+    }
+    return m;
+}
+
+/* The axes a planner may not move while the joint is released: those
+   that move it (its Jacobian row) and those it moves (the forward
+   kinematics with the joint nudged); -1 if the kinematics cannot say */
+static int axes_of_joint(int joint_num, double joint_pos[EMCMOT_MAX_JOINTS],
+                         const EmcPose *at,
+                         double jac[EMCMOT_MAX_JOINTS][EMCMOT_MAX_AXIS])
+{
+    KINEMATICS_FORWARD_FLAGS ff = fflags;
+    KINEMATICS_INVERSE_FLAGS inf = iflags;
+    double m = row_max(jac, joint_num), keep = joint_pos[joint_num];
+    EmcPose moved = *at;
+    unsigned axes = 0;
+    int axis_num, r;
+
+    for (axis_num = 0; axis_num < EMCMOT_MAX_AXIS; axis_num++) {
+        if (m > 0.0 && fabs(jac[joint_num][axis_num]) > REL_EPS * m) {
+            axes |= 1u << axis_num;
+        }
+    }
+    joint_pos[joint_num] = keep + REL_NUDGE;
+    r = kinematicsForward(joint_pos, &moved, &ff, &inf);
+    joint_pos[joint_num] = keep;
+    if (r != 0) {
+        return -1;
+    }
+    for (axis_num = 0; axis_num < EMCMOT_MAX_AXIS; axis_num++) {
+        if (fabs(pose_axis(&moved, axis_num) - pose_axis(at, axis_num)) > REL_EPS) {
+            axes |= 1u << axis_num;
+        }
+    }
+    return (int)axes;
+}
+
+/* Read the axes of the joints in mask again: nonzero if the kinematics
+   cannot say (the last ones are kept) */
+static int read_joint_axes(unsigned mask)
+{
+    double joint_pos[EMCMOT_MAX_JOINTS], jac[EMCMOT_MAX_JOINTS][EMCMOT_MAX_AXIS];
+    EmcPose at;
+    int joint_num, axes;
+
+    if (read_kinematics(joint_pos, &at, jac) != 0) {
+        return -1;
+    }
+    for (joint_num = 0; joint_num < NO_OF_KINS_JOINTS; joint_num++) {
+        if (mask & (1u << joint_num)) {
+            axes = axes_of_joint(joint_num, joint_pos, &at, jac);
+            if (axes < 0) {
+                return -1;
+            }
+            joint_axes[joint_num] = (unsigned)axes;
+        }
+    }
+    return 0;
+}
+
 static unsigned axes_of(unsigned mask)
 {
     unsigned axes = 0;
@@ -94,27 +203,43 @@ static unsigned axes_of(unsigned mask)
 
     for (joint_num = 0; joint_num < EMCMOT_MAX_JOINTS; joint_num++) {
         if (mask & (1u << joint_num)) {
-            axes |= cfg_axes[joint_num];
+            axes |= joint_axes[joint_num];
         }
     }
     return axes;
 }
 
-/* A joint not in mask that must be released with one in mask
-   (RELEASE_WITH, either way round): -1 if none */
+/* An active kinematics joint not in mask whose Jacobian row is
+   proportional to the row of one in mask (a gantry's other side): -1 if
+   none */
 static int partner_of(unsigned mask)
 {
-    int r, k;
+    double joint_pos[EMCMOT_MAX_JOINTS], jac[EMCMOT_MAX_JOINTS][EMCMOT_MAX_AXIS];
+    EmcPose at;
+    int r, k, a, b;
 
-    for (r = 0; r < EMCMOT_MAX_JOINTS; r++) {
-        if (!(mask & (1u << r))) {
+    if (read_kinematics(joint_pos, &at, jac) != 0) {
+        return -1;
+    }
+    for (r = 0; r < NO_OF_KINS_JOINTS; r++) {
+        double mr = row_max(jac, r);
+        if (!(mask & (1u << r)) || mr == 0.0) {
             continue;
         }
-        for (k = 0; k < EMCMOT_MAX_JOINTS; k++) {
-            if (mask & (1u << k)) {
+        for (k = 0; k < NO_OF_KINS_JOINTS; k++) {
+            double mk = row_max(jac, k);
+            int same = 1;
+            if ((mask & (1u << k)) || mk == 0.0 || !GET_JOINT_ACTIVE_FLAG(&joints[k])) {
                 continue;
             }
-            if ((cfg_with[r] & (1u << k)) || (cfg_with[k] & (1u << r))) {
+            for (a = 0; a < EMCMOT_MAX_AXIS && same; a++) {
+                for (b = a + 1; b < EMCMOT_MAX_AXIS && same; b++) {
+                    if (fabs(jac[r][a] * jac[k][b] - jac[r][b] * jac[k][a]) > REL_EPS * mr * mk) {
+                        same = 0;
+                    }
+                }
+            }
+            if (same) {
                 return k;
             }
         }
@@ -131,9 +256,12 @@ static int cannot_release(int joint_num)
         reportError(_("Can't release joint %d: it is not active."), joint_num);
     } else if (get_homing(joint_num)) {
         reportError(_("Can't release joint %d: it is homing."), joint_num);
-    } else if (!cfg_axes[joint_num]) {
-        reportError(_("Can't release joint %d: [JOINT_%d] has no RELEASE_AXES."),
-                    joint_num, joint_num);
+    } else if (!kinematicsJacobian) {
+        reportError(_("Can't release joint %d: the kinematics module has no kinematicsJacobian()."),
+                    joint_num);
+    } else if (read_joint_axes(1u << joint_num) != 0) {
+        reportError(_("Can't release joint %d: the kinematics cannot say which axes it moves here."),
+                    joint_num);
     } else {
         return 0;
     }
@@ -266,6 +394,12 @@ void release_update(double *pcmd_p[])
 
     if (take_back_mask && planners_at_rest()) {
         take_back(pcmd_p);
+    }
+
+    /* the axes depend on where the machine stands: read them every cycle
+       (where the kinematics cannot say, the last ones stay) */
+    if (released_mask && read_joint_axes(released_mask) == 0) {
+        released_axes = axes_of(released_mask);
     }
 
     if (released_mask != before || ref_state != (int)emcmotStatus->motion_state) {
