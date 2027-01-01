@@ -1,0 +1,2 @@
+# Reach speed and reverse sooner than sim_spindle_encoder.hal does, to save time.
+setp limit_speed.maxv 20000.0
