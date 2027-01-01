@@ -31,10 +31,17 @@ def joints():
     y_peak = max(y_peak, s.joint_position[1])
     return [s.joint_position[i] for i in range(JOINTS)]
 
+# a realtime host may report a late servo period; not this test's error
+def poll():
+    while True:
+        m = e.poll()
+        if not m or "Unexpected realtime delay" not in m[1]:
+            return m
+
 def drain():
     said = []
     while True:
-        m = e.poll()
+        m = poll()
         if not m:
             return said
         said.append(m)
