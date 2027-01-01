@@ -12,10 +12,3 @@ An axis with no MAX_JERK runs trapezoidal too, under the same planner. Short
 moves of Y, which has none, check that the cycle a segment ends in is not
 taken for an S-curve: its jerk is a step in acceleration over a part cycle,
 and extrapolating the end from it sent Y 50 times over its velocity limit.
-
-motion.feed-inhibit and spindle.0.inhibit use the same simulated spindle. They
-must work whether the overrides are on or off (M48, M49, M50 P0, M51 P0), and must let
-a started G33, G33.1, G76 pass or G84 finish.
-
-motion.jog-stop and motion.jog-stop-immediate must stop a jog whether the
-overrides are on or off (M48, M49, M51 P0).

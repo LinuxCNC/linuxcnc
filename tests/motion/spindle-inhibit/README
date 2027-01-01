@@ -1,0 +1,13 @@
+motion.feed-inhibit and spindle.0.inhibit must work whether the overrides are
+on or off (M48, M49, M50 P0, M51 P0), and must let a started G33, G33.1, G76
+pass or G84 finish.
+
+motion.jog-stop and motion.jog-stop-immediate must stop a jog whether the
+overrides are on or off (M48, M49, M51 P0).
+
+The cases are split by kind into directories that share test-ui.py, so they
+can run in parallel:
+
+move    a feed move, a G95 move and a jog are stopped
+thread  G33 and G76 are finished once started, and held when not started
+tap     G33.1 and G84 are finished once started
