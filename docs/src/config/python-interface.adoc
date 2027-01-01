@@ -861,7 +861,7 @@ c.spindle.(linuxcnc.SPINDLE_OFF, 0)
    Timeout defaults to 5 seconds if omitted. +
    Returns -1 if timed out. +
    Returns `RCS_DONE` or `RCS_ERROR` according to command execution status. +
-   Note that python execution will be blocked until this function returns.
+   The calling thread is blocked until this function returns, other Python threads keep running.
    
 == Reading the error channel
 
