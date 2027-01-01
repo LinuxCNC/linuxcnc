@@ -145,7 +145,6 @@ struct CANON_VECTOR {
 
 typedef struct {
     int feed_mode;
-    int synched;
     double speed;
     int dir;
     double css_maximum;
@@ -170,6 +169,7 @@ typedef struct CanonConfig_t {
           naivecamTolerance(0.0),
           feed_mode(0),
           spindle_num(0),
+          synched(0),
           spindle{},
           linearFeedRate(0.0),
           angularFeedRate(0.0),
@@ -214,6 +214,7 @@ typedef struct CanonConfig_t {
    double naivecamTolerance;
    int feed_mode;
    int spindle_num; //current spindle for spindle-synch motion
+   int synched; // a spindle-synched move is active; motion syncs one spindle at a time
    CanonSpindle_t spindle[EMCMOT_MAX_SPINDLES];
 
 /* Prepped tool is saved here */
