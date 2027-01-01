@@ -28,8 +28,7 @@
 #include <nml_intf/emcglb.h>		// EMC_INIFILE
 #include "nml_intf/interpl_nml.hh"		// NML_INTERP_LIST, interp_list
 #include <nml_intf/canon.hh>		// CANON_VECTOR, GET_PROGRAM_ORIGIN()
-#include "rs274ngc/rs274ngc_interp.hh"	// the interpreter
-#include "rs274ngc/interp_internal.hh"	// G_20, G_21
+#include <rs274ngc/interp_base.hh>	// the interpreter
 #include "nml_intf/interp_return.hh"	// INTERP_FILE_NOT_OPEN
 #include <inifile.hh>
 
@@ -58,7 +57,6 @@ static EMC_TASK_MODE mdiOrAuto = EMC_TASK_MODE::AUTO;
 
 InterpBase *pinterp=NULL;
 #define interp (*pinterp)
-setup_pointer _is = NULL; // helper for gdb hardware watchpoints FIXME
 
 // Print error messages thrown by interpreter
 
@@ -256,6 +254,9 @@ void emcTaskFlushForSynch()
 int emcTaskAbort()
 {
     emcMotionAbort();
+
+    // an aborted run from line is over: MDI must not see #<_task_skipping> set
+    emcTaskPlanSetSkipping(false);
 
     // clear out the pending command
     emcTaskCommand = NULL;
@@ -457,6 +458,7 @@ static EMC_TASK_STATE determineState()
 }
 
 static int waitFlag = 0;
+static bool skippingFlag = false;
 
 int emcTaskPlanInit()
 {
@@ -474,12 +476,10 @@ int emcTaskPlanInit()
         }
     }
     if(!pinterp) {
-        pinterp = new Interp;
+        pinterp = makeInterp();
     }
 
-    Interp *i = dynamic_cast<Interp*>(pinterp);
-    if(i) _is = &i->_setup; // FIXME
-    else  _is = NULL;
+    interp.set_in_task(true);
     interp.ini_load(emc_inifile);
     waitFlag = 0;
 
@@ -508,6 +508,19 @@ int emcTaskPlanInit()
     log_debug(EMC_DEBUG_INTERP, "emcTaskPlanInit() returned {}\n", retval);
 
     return retval;
+}
+
+// Skipping to the start line of a run from line. The interpreter is told, for
+// #<_task_skipping>, so a remap can skip its own side effects.
+void emcTaskPlanSetSkipping(bool state)
+{
+    skippingFlag = state;
+    interp.set_task_skipping(state);
+}
+
+bool emcTaskPlanIsSkipping()
+{
+    return skippingFlag;
 }
 
 int emcTaskPlanSetWait()

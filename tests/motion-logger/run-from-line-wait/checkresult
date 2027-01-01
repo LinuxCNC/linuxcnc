@@ -6,4 +6,9 @@ fail=0
 grep -q "SET_LINE x=7," out.motion-logger && { echo "FAIL: X7 from the skipped subroutine reached motion"; fail=1; }
 grep -q "y=7," out.motion-logger && { echo "FAIL: Y7 from the skipped subroutine reached motion"; fail=1; }
 grep -q "z=1," out.motion-logger || { echo "FAIL: the start line (G0 Z1) did not run"; fail=1; }
+# Then error.ngc from line 3: the skipped line 1 is an error, the run stops there. The
+# MDI move after it goes to X3 plus #<_task_skipping>, which must be 0 again.
+grep -q "z=2," out.motion-logger && { echo "FAIL: the run went on past the error"; fail=1; }
+grep -q "x=4," out.motion-logger && { echo "FAIL: #<_task_skipping> is still 1 in MDI"; fail=1; }
+grep -q "x=3," out.motion-logger || { echo "FAIL: the MDI move to X3 did not run"; fail=1; }
 exit $fail

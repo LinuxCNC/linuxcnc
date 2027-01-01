@@ -39,10 +39,6 @@ namespace bp = boost::python;
 
 using namespace linuxcnc;
 
-// 1 while task skips lines before a run-from-line start line (issue #246).
-// Only milltask sets it; the preview and standalone rs274 leave it 0.
-int _task_skipping = 0;
-
 enum predefined_named_parameters {
     NP_LINE,
     NP_MOTION_MODE,
@@ -818,14 +814,13 @@ int Interp::lookup_named_param(const char *nameBuf,
 	break;
 	
     case NP_TASK:
-	extern int _task;  // zero in gcodemodule, 1 in milltask
-	*value = _task;
-	break;
+        *value = _setup.in_task;
+        break;
 
     case NP_TASK_SKIPPING:
-	// 1 while task skips lines before a run-from-line start line (issue #246)
-	*value = _task_skipping;
-	break;
+        // 1 while task skips lines before a run-from-line start line (issue #246)
+        *value = _setup.task_skipping;
+        break;
 
     default:
 	ERS(_("BUG: lookup_named_param(%s): unhandled index=%fn"),

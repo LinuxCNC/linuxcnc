@@ -209,123 +209,6 @@ enum OCodes
     O_ = 18,
 };
 
-// G-codes are symbolic to be dialect-independent in source code
-enum GCodes
-{
-    G_0 = 0,
-    G_1 = 10,
-    G_2 = 20,
-    G_3 = 30,
-    G_4 = 40,
-    G_5 = 50,
-    G_5_1 = 51,
-    G_5_2 = 52,
-    G_5_3 = 53,
-    G_6	= 60,
-    G_6_1 = 61,
-    G_6_2 = 62,
-    G_6_3 = 63,
-    G_7 = 70,
-    G_8 = 80,
-    G_10 = 100,
-    G_12_1 = 121,
-    G_13_1 = 131,
-    G_17 = 170,
-    G_17_1 = 171,
-    G_18 = 180,
-    G_18_1 = 181,
-    G_19 = 190,
-    G_19_1 = 191,
-    G_20 = 200,
-    G_21 = 210,
-    G_28 = 280,
-    G_28_1 = 281,
-    G_28_2 = 282,   /* G-code homing cycle (home one/all joints) */
-    G_28_5 = 285,
-    G_30 = 300,
-    G_30_1 = 301,
-    G_30_5 = 305,
-    G_33 = 330,
-    G_33_1 = 331,
-    G_38_2 = 382,
-    G_38_3 = 383,
-    G_38_4 = 384,
-    G_38_5 = 385,
-    G_40 = 400,
-    G_41 = 410,
-    G_41_1 = 411,
-    G_42 = 420,
-    G_42_1 = 421,
-    G_43 = 430,
-    G_43_1 = 431,
-    G_43_2 = 432,
-    G_43_4 = 434,
-    G_43_5 = 435,
-    G_49 = 490,
-    G_50 = 500,
-    G_51 = 510,
-    G_52 = 520,
-    G_53 = 530,
-    G_53_1 = 531,
-    G_53_2 = 532,
-    G_53_3 = 533,
-    G_53_4 = 534,
-    G_53_5 = 535,
-    G_53_6 = 536,
-    G_53_7 = 537,
-    G_54 = 540,
-    G_55 = 550,
-    G_56 = 560,
-    G_57 = 570,
-    G_58 = 580,
-    G_59 = 590,
-    G_59_1 = 591,
-    G_59_2 = 592,
-    G_59_3 = 593,
-    G_68_2 = 682,
-    G_68_3 = 683,
-    G_68_4 = 684,
-    G_69 = 690,
-    G_61 = 610,
-    G_61_1 = 611,
-    G_64 = 640,
-    G_70 = 700,
-    G_71 = 710,
-    G_71_1 = 711,
-    G_71_2 = 712,
-    G_72 = 720,
-    G_72_1 = 721,
-    G_72_2 = 722,
-    G_73 = 730,
-    G_74 = 740,
-    G_76 = 760,
-    G_80 = 800,
-    G_81 = 810,
-    G_82 = 820,
-    G_83 = 830,
-    G_84 = 840,
-    G_85 = 850,
-    G_86 = 860,
-    G_87 = 870,
-    G_88 = 880,
-    G_89 = 890,
-    G_90 = 900,
-    G_90_1 = 901,
-    G_91 = 910,
-    G_91_1 = 911,
-    G_92 = 920,
-    G_92_1 = 921,
-    G_92_2 = 922,
-    G_92_3 = 923,
-    G_93 = 930,
-    G_94 = 940,
-    G_95 = 950,
-    G_96 = 960,
-    G_97 = 970,
-    G_98 = 980,
-    G_99 = 990,
-};
-
 std::string toString(GCodes g);
 
 // name of parameter file for saving/restoring interpreter variables
@@ -334,7 +217,6 @@ std::string toString(GCodes g);
 
 // Subroutine parameters
 #define INTERP_SUB_PARAMS 30
-#define INTERP_SUB_ROUTINE_LEVELS 10
 #define INTERP_FIRST_SUBROUTINE_PARAM 1
 
 // max number of local variables saved (?)
@@ -947,6 +829,8 @@ struct setup
     const char *on_abort_command;
     bool in_abort_command;      // running the ON_ABORT_COMMAND routine
     bool in_startup_code;       // running the startup code at task init
+    bool in_task;               // #<_task>: part of milltask
+    bool task_skipping;         // #<_task_skipping>: task skips to a start line
     int_remap_map  g_remapped,m_remapped;
     remap_map remaps;
 #define INIT_FUNC  "__init__"

@@ -47,6 +47,8 @@ public:
  int init() override;
  void set_loop_on_main_m99(bool state) override;
  void set_in_startup_code(bool state) override;
+ void set_in_task(bool state) override;
+ void set_task_skipping(bool state) override;
 
 // the tool in the spindle and #5400-#5413, from the canon
  int load_tool_state();

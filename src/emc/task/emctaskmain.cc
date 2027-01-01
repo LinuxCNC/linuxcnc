@@ -53,6 +53,7 @@
 #include <stdlib.h>		// exit()
 #include <signal.h>		// signal(), SIGINT
 #include <float.h>		// DBL_MAX
+#include <sys/stat.h>		// stat(), mkdir()
 #include <sys/types.h>		// pid_t
 #include <unistd.h>		// fork()
 #include <sys/wait.h>		// waitpid(), WNOHANG, WIFEXITED
@@ -79,7 +80,6 @@ fpu_control_t __fpu_control = _FPU_IEEE & ~(_FPU_MASK_IM | _FPU_MASK_ZM | _FPU_M
 #include "nml_intf/interpl_nml.hh"		// NML_INTERP_LIST, interp_list
 #include <nml_intf/emcglb.h>		// EMC_INIFILE,NMLFILE, EMC_TASK_CYCLE_TIME
 #include "nml_intf/interp_return.hh"	// public interpreter return values
-#include "rs274ngc/interp_internal.hh"	// interpreter private definitions
 #include <libnml/nml/nml_oi.hh>
 #include "timeutil.hh"
 #include "task.hh"		// emcTaskCommand etc
@@ -89,6 +89,10 @@ fpu_control_t __fpu_control = _FPU_IEEE & ~(_FPU_MASK_IM | _FPU_MASK_ZM | _FPU_M
 
 using namespace linuxcnc;
 using namespace std::chrono_literals;
+
+#ifndef _
+#define _(s) gettext(s)
+#endif
 
 static emcmot_config_t emcmotConfig;
 
@@ -138,7 +142,6 @@ std::unique_ptr<NMLmsg> emcTaskCommand;
 volatile int done;
 static int emctask_shutdown(void);
 extern void backtrace(int signo);
-int _task = 1; // control preview behaviour when remapping
 static int joints = 0;
 uint64_t task_beat = 0;  // Task's main loop heartbeat counter
 
@@ -431,24 +434,16 @@ extern void emcTaskQueueTaskPlanSynchCmd();
 
 static EMC_TASK_INTERP interpResumeState = EMC_TASK_INTERP::IDLE;
 static int programStartLine = 0;	// which line to run program from
-// RUN FROM LINE (issue #246): 1 from an AUTO_RUN with a start line until the
-// skip ends. While it is set, nothing a skipped line produces -- at any call
-// level -- may leave interp_list: a queue-busting wait inside a remap or
-// subroutine used to send the queued commands to the machine before the skip
-// discarded them, so skipped code half-executed. Read by the interpreter as
-// #<_task_skipping> so a remap can skip its own side effects.
-extern int _task_skipping;	// defined in the interpreter library
-
+// RUN FROM LINE (issue #246): emcTaskPlanIsSkipping() is true from an AUTO_RUN
+// with a start line until the skip ends. While it is, nothing a skipped line
+// produces -- at any call level -- may leave interp_list: a queue-busting wait
+// inside a remap or subroutine used to send the queued commands to the machine
+// before the skip discarded them, so skipped code half-executed.
 static void skip_end(void)
 {
-    if (!_task_skipping) return;
-    _task_skipping = 0;
+    if (!emcTaskPlanIsSkipping()) return;
+    emcTaskPlanSetSkipping(false);
     programStartLine = 0;
-}
-
-static void skip_reset(void)
-{
-    _task_skipping = 0;
 }
 
 // Discard what a skipped line queued: report operator messages (as the skip
@@ -525,7 +520,7 @@ interpret_again:
 			 }
 		    } else {
 			readRetval = emcTaskPlanRead();
-                        readRetval = canon_refusal(readRetval, _task_skipping);
+                        readRetval = canon_refusal(readRetval, emcTaskPlanIsSkipping());
 			/*! \todo MGS FIXME
 			   This if() actually evaluates to if (readRetval != INTERP_OK)...
 			   *** Need to look at all calls to things that return INTERP_xxx values! ***
@@ -566,7 +561,7 @@ interpret_again:
 			    // main-program line at or after the start line runs --
 			    // also when the line before it never ran at level 0
 			    // (start line 1, a %-headed file).
-			    if (_task_skipping && programStartLine > 0
+			    if (emcTaskPlanIsSkipping() && programStartLine > 0
 				    && emcTaskPlanLevel() == 0
 				    && emcStatus->task.readLine >= programStartLine) {
 				CANON_UPDATE_END_POINT(emcStatus->motion.traj.actualPosition.tran.x,
@@ -584,7 +579,7 @@ interpret_again:
 			    // and execute it
 			    emcCanonLineStart();
 			    execRetval = emcTaskPlanExecute(NULL);
-                            execRetval = canon_refusal(execRetval, _task_skipping);
+                            execRetval = canon_refusal(execRetval, emcTaskPlanIsSkipping());
 			    // line number may need update after
 			    // returns from subprograms in external
 			    // files
@@ -601,7 +596,7 @@ interpret_again:
 				    || execRetval == INTERP_EXIT ) {
 				emcStatus->task.interpState =
 				    EMC_TASK_INTERP::WAITING;
-			    } else if (execRetval == INTERP_EXECUTE_FINISH && _task_skipping) {
+			    } else if (execRetval == INTERP_EXECUTE_FINISH && emcTaskPlanIsSkipping()) {
 				// RUN FROM LINE: a wait inside skipped code must not send
 				// the skipped commands to the machine. Discard below, do
 				// not wait, re-read nothing; one wait per task cycle.
@@ -630,7 +625,7 @@ interpret_again:
 			    // throw the results away if we're supposed to
 			    // read
 			    // through it
-			    if (_task_skipping) {
+			    if (emcTaskPlanIsSkipping()) {
 				// RUN FROM LINE: every block executed while skipping,
 				// at any call level, is discarded before anything can
 				// send it (formerly: only main-program lines, after the
@@ -799,7 +794,7 @@ void readahead_waiting(void)
 		emcStatus->task.interpState = EMC_TASK_INTERP::IDLE;
 	    }
 	    emcStatus->task.readLine = 0;
-	    skip_reset();	// run over: never carry "skipping" into MDI or the next run
+	    emcTaskPlanSetSkipping(false);	// run over: never carry "skipping" into MDI or the next run
 	} else {
 	    // still executing
         }
@@ -1632,7 +1627,6 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 
     case EMC_TASK_ABORT_TYPE:
 	// abort everything
-	skip_reset();
 	emcTaskAbort();
 	// KLUDGE call motion abort before state restore to make absolutely sure no
 	// stray restore commands make it down to motion
@@ -1887,8 +1881,7 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 	    emcTaskPlanOpen(emcStatus->task.file);
 	}
 	programStartLine = reinterpret_cast<EMC_TASK_PLAN_RUN *>(cmd)->line;
-	skip_reset();
-	_task_skipping = (programStartLine != 0);
+	emcTaskPlanSetSkipping(programStartLine != 0);
 	emcStatus->task.interpState = EMC_TASK_INTERP::READING;
 	emcStatus->task.task_paused = 0;
 	retval = 0;
