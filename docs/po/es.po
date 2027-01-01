@@ -16,7 +16,7 @@ msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: emc-developers@lists.sourceforge.net\n"
 "POT-Creation-Date: 2026-01-29 16:34+0000\n"
-"PO-Revision-Date: 2026-12-30 15:52+0000\n"
+"PO-Revision-Date: 2026-12-30 21:22+0000\n"
 "Last-Translator: Salvador Peña <sal@users.noreply.hosted.weblate.org>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: es\n"
@@ -162197,6 +162197,9 @@ msgid ""
 "variables, e.g. `%W1<=5` or `%W1=%W2`.  Compare cannot be placed in the "
 "right most side of the section display."
 msgstr ""
+"'Comparador'' - crea un bloque para comparar variables con valores u otras "
+"variables, p. ej. `%W1<=5` o `%W1=%W2`.  El comprador no puede colocarse en "
+"el extremo derecho de la sección de visualización."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:301
@@ -162205,6 +162208,10 @@ msgid ""
 "to variables, e.g. `%W2=7` or `%W1=%W2`.  ASSIGNMENT functions can only be "
 "placed at the right most side of the section display."
 msgstr ""
+"'Asignación de variable' - crea un bloque de asignación para que puedas "
+"asignar valores a variables, p.ej. `%W2=7` o `%W1=%W2`.  Las funciones de "
+"asignación solo pueden colocarse en el extremo derecho de la sección de "
+"visualización."
 
 #. type: Positional ($1) AttributeList argument for macro 'image'
 #: src/ladder/classic-ladder.adoc:302 src/ladder/classic-ladder.adoc:307
@@ -162219,24 +162226,26 @@ msgid ""
 "The config window shows the current project status and has the Modbus setup "
 "tabs."
 msgstr ""
+"La ventana de configuración muestra el estado del proyecto actual y tiene "
+"las pestañas de configuración de Modbus."
 
 #. type: Target for macro image
 #: src/ladder/classic-ladder.adoc:308
 #, fuzzy, no-wrap
 msgid "images/Config.png"
-msgstr "images/pncconf-gui.png"
+msgstr "images/Config.png"
 
 #. type: Title ==
 #: src/ladder/classic-ladder.adoc:310
 #, no-wrap
 msgid "Ladder objects"
-msgstr ""
+msgstr "Objectos ladder"
 
 #. type: Title ===
 #: src/ladder/classic-ladder.adoc:312
 #, no-wrap
 msgid "CONTACTS"
-msgstr ""
+msgstr "CONTACTOS"
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:315
@@ -162244,6 +162253,8 @@ msgid ""
 "Represent switches or relay contacts. They are controlled by the variable "
 "letter and number assigned to them."
 msgstr ""
+"Representan contactos de interruptores o relevadores. Son controlados por la "
+"letra y número de variable asignados a ellos."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:323
@@ -162259,6 +162270,18 @@ msgid ""
 "on.  If %Q1 coil is 'energized' then %Q1 N.O. contact would be on (and HAL "
 "pin `classicladder.0.out-01` would be true)."
 msgstr ""
+"La letra de variable puede ser B, I o Q y el número puede ser hasta de tres "
+"dígitos, p. ej. `%I2`, `%Q3` o `%B123`.  Una variable I es controlada por un "
+"pin HAL de entrada con un número correspondiente.  Las variables B son para "
+"contactos internos, controlados por una bobina B con un número "
+"correspondiente.  Las variables Q son controladas por una bobina Q con un "
+"número correspondiente (como un relevador con varios contactos).  P. ej., si "
+"el pin HAL `classicladder.0.in-00` es Verdadero, entonces el contacto N.A. "
+"%I0 estaría encendido (cerrado, verdadero o como quieras decirle).  Si la "
+"bobina %B7 está 'energizada' (encendida, verdadera, etc.) entonces el "
+"contacto N.A. %B7 estaría encendido.  Si la bobina %Q1 está 'energizada' "
+"entonces el contacto N.A. %Q1 estará encendido (y el pin HAL "
+"`classicladder.0.out-01` estará en Verdadero)."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:326
@@ -162266,6 +162289,9 @@ msgid ""
 "'N.O. Contact' - image:images/ladder_action_load.png[\"Normally Open "
 "Contact\"] (Normally Open)  When the variable is false the switch is off."
 msgstr ""
+"'Contacto N.A.' - image:images/ladder_action_load.png[\"Contacto normalmente "
+"abierto\"] (Normalmente abierto)  Cuando esta variable es Falso el "
+"interruptor está apagado."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:328
@@ -162273,6 +162299,9 @@ msgid ""
 "'N.C. Contact' - image:images/ladder_action_loadbar.png[\"Normally Closed "
 "Contact\"] (Normally Closed)  When the variable is false the switch is on."
 msgstr ""
+"'Contacto N.C.' - image:images/ladder_action_loadbar.png[\"Contacto "
+"normalmente cerrado\"] (Normalmente cerrado)  Cuando la variable es Falso el "
+"interruptor está encendido."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:329
@@ -162280,6 +162309,8 @@ msgid ""
 "'Rising Edge Contact' - When the variable changes from false to true, the "
 "switch is PULSED on."
 msgstr ""
+"'Contacto de flanco ascendente' - Cuando la variable cambia de Falso a "
+"Verdadero, el interruptor es encendido."
 
 #. type: Plain text
 #: src/ladder/classic-ladder.adoc:330
@@ -162287,6 +162318,8 @@ msgid ""
 "'Falling Edge Contact' - When the variable changes from true to false, the "
 "switch is PULSED on."
 msgstr ""
+"'Contacto de flanco descendente' - Cuando la variable cambia de Verdadero a "
+"False, el interruptor es encendido."
 
 #. type: Title ===
 #: src/ladder/classic-ladder.adoc:331
