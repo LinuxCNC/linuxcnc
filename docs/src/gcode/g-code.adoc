@@ -3736,6 +3736,7 @@ It is an error if:
 
 * Inverse time feed mode is active and a line with `G1`, `G2`, or `G3`  (explicitly or implicitly) does not have an F-word.
 * A new feed rate is not specified after switching to `G94` or `G95`
+* `G95` is active and `G74`, `G84`, `G86`, `G87` or `G88` uses another spindle than the one chosen with `G95`
 
 [[gcode:g96-g97]]
 == G96, G97 Spindle Control Mode(((G96, G97 Spindle Control Mode)))

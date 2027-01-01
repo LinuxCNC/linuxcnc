@@ -726,11 +726,21 @@ int Interp::convert_cycle(int motion,    //!< a G-code between G_81 and G_89, a 
         block->p_flag && block->p_number < 0.0),
        NCE_NEGATIVE_P_WORD_USED);
 
+  int spindle = settings->active_spindle;
   if (block->dollar_flag && (motion == G_74 || motion == G_84 || motion == G_86)) {
     CHKS((block->dollar_number < 0 || block->dollar_number >= settings->num_spindles),
          _("Invalid spindle ($) number in G74, G84 or G86 cycle"));
-    settings->active_spindle = (int)block->dollar_number;
+    spindle = (int)block->dollar_number;
   }
+  // these cycles stop and start their spindle: with G95 the feed has to
+  // follow the same one
+  CHKS((settings->feed_mode == FEED_MODE::UNITS_PER_REVOLUTION &&
+        (motion == G_74 || motion == G_84 || motion == G_86 ||
+         motion == G_87 || motion == G_88) &&
+        spindle != settings->g95_spindle),
+       _("%s uses spindle %d, but the feed per revolution (G95) follows spindle %d"),
+       toString((GCodes)motion).c_str(), spindle, settings->g95_spindle);
+  settings->active_spindle = spindle;
 
   plane = settings->plane;
   if (!block->r_flag) {
