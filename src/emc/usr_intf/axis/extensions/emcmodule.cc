@@ -962,7 +962,10 @@ static RCS_STATUS emcWaitCommandComplete(pyCommandChannel *s, double timeout) {
                 return failed ? RCS_STATUS::ERROR : stat->status;
            }
         }
+        // only the sleep runs without the GIL, the buffer of s->s is shared
+        Py_BEGIN_ALLOW_THREADS
         esleep(fmin(timeout - (now - start), EMC_COMMAND_DELAY));
+        Py_END_ALLOW_THREADS
     } while (etime() - start < timeout);
     return RCS_STATUS::UNINITIALIZED;
 }
