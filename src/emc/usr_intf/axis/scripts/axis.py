@@ -75,12 +75,28 @@ import linuxcnc
 from common.cycle_time import display_cycle_time
 from glnav import *
 
-if "AXIS_NO_HAL" in os.environ:
-    hal_present = 0;
-else:
-    hal_present = 1;
+class NoHalComponent(dict):
+    """Stands in for a HAL component: keeps what is written, other pins read 0"""
+    def __missing__(self, name): return 0
+    def newpin(self, *args): pass
+    def ready(self): pass
+    def exit(self): pass
 
-if hal_present == 1:
+class NoHal:
+    """Stands in for the hal module with AXIS_NO_HAL"""
+    class Type: BOOL = REAL = 0
+    class Dir: IN = OUT = 0
+    def component(self, name): return NoHalComponent()
+    def component_exists(self, name): return False
+    def component_is_ready(self, name): return False
+    def pin_has_writer(self, name): return False
+
+# With AXIS_NO_HAL the hal module is not imported, since that needs HAL's
+# shared memory.  The classes above fake the small part of it used here.
+hal_present = "AXIS_NO_HAL" not in os.environ
+if not hal_present:
+    hal = NoHal()
+else:
     import hal
 
 import configparser
@@ -920,30 +936,29 @@ class LivePlotter:
         vupdate(vars.exec_state, self.stat.exec_state)
         vupdate(vars.interp_state, self.stat.interp_state)
         vupdate(vars.queued_mdi_commands, self.stat.queued_mdi_commands)
-        if hal_present == 1:
-            notifications_clear = comp["notifications-clear"]
-            if self.notifications_clear != notifications_clear:
-                 self.notifications_clear = notifications_clear
-                 if self.notifications_clear:
-                     notifications.clear()
-            notifications_clear_info = comp["notifications-clear-info"]
-            if self.notifications_clear_info != notifications_clear_info:
-                 self.notifications_clear_info = notifications_clear_info
-                 if self.notifications_clear_info:
-                     notifications.clear("info")
-            notifications_clear_error = comp["notifications-clear-error"]
-            if self.notifications_clear_error != notifications_clear_error:
-                 self.notifications_clear_error = notifications_clear_error
-                 if self.notifications_clear_error:
-                     notifications.clear("error")
-            now_resume_inhibit = comp["resume-inhibit"]
-            global resume_inhibit
-            if resume_inhibit != now_resume_inhibit:
-                 resume_inhibit = now_resume_inhibit
-                 if resume_inhibit:
-                     root_window.tk.call("pause_image_override")
-                 else:
-                     root_window.tk.call("pause_image_normal")
+        notifications_clear = comp["notifications-clear"]
+        if self.notifications_clear != notifications_clear:
+             self.notifications_clear = notifications_clear
+             if self.notifications_clear:
+                 notifications.clear()
+        notifications_clear_info = comp["notifications-clear-info"]
+        if self.notifications_clear_info != notifications_clear_info:
+             self.notifications_clear_info = notifications_clear_info
+             if self.notifications_clear_info:
+                 notifications.clear("info")
+        notifications_clear_error = comp["notifications-clear-error"]
+        if self.notifications_clear_error != notifications_clear_error:
+             self.notifications_clear_error = notifications_clear_error
+             if self.notifications_clear_error:
+                 notifications.clear("error")
+        now_resume_inhibit = comp["resume-inhibit"]
+        global resume_inhibit
+        if resume_inhibit != now_resume_inhibit:
+             resume_inhibit = now_resume_inhibit
+             if resume_inhibit:
+                 root_window.tk.call("pause_image_override")
+             else:
+                 root_window.tk.call("pause_image_normal")
         self.update_program_time()
         vupdate(vars.task_mode, self.stat.task_mode)
         vupdate(vars.task_state, self.stat.task_state)
@@ -3084,8 +3099,6 @@ class TclCommands(nf.TclCommands):
             commands.set_view_z()
 
     def axis_activated(*args):
-        # this only makes sense if HAL is present on this machine
-        if not hal_present: return
         comp['jog.x'] = vars.ja_rbutton.get() == "x"
         comp['jog.y'] = vars.ja_rbutton.get() == "y"
         comp['jog.z'] = vars.ja_rbutton.get() == "z"
@@ -4139,51 +4152,50 @@ t.bind("<Button-4>", scroll_up)
 t.bind("<Button-5>", scroll_down)
 t.configure(state="disabled")
 
-if hal_present == 1 :
-    comp = hal.component("axisui")
-    comp.newpin("jog.x", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("jog.y", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("jog.z", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("jog.a", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("jog.b", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("jog.c", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("jog.u", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("jog.v", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("jog.w", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("jog.increment", hal.Type.REAL, hal.Dir.OUT)
-    comp.newpin("notifications-clear",hal.Type.BOOL,hal.Dir.IN)
-    comp.newpin("notifications-clear-info",hal.Type.BOOL,hal.Dir.IN)
-    comp.newpin("notifications-clear-error",hal.Type.BOOL,hal.Dir.IN)
-    comp.newpin("resume-inhibit",hal.Type.BOOL,hal.Dir.IN)
-    comp.newpin("error", hal.Type.BOOL, hal.Dir.OUT)
-    comp.newpin("abort", hal.Type.BOOL, hal.Dir.OUT)
+comp = hal.component("axisui")
+comp.newpin("jog.x", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("jog.y", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("jog.z", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("jog.a", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("jog.b", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("jog.c", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("jog.u", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("jog.v", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("jog.w", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("jog.increment", hal.Type.REAL, hal.Dir.OUT)
+comp.newpin("notifications-clear",hal.Type.BOOL,hal.Dir.IN)
+comp.newpin("notifications-clear-info",hal.Type.BOOL,hal.Dir.IN)
+comp.newpin("notifications-clear-error",hal.Type.BOOL,hal.Dir.IN)
+comp.newpin("resume-inhibit",hal.Type.BOOL,hal.Dir.IN)
+comp.newpin("error", hal.Type.BOOL, hal.Dir.OUT)
+comp.newpin("abort", hal.Type.BOOL, hal.Dir.OUT)
 
-    vars.has_ladder.set(hal.component_exists('classicladder_rt'))
+vars.has_ladder.set(hal.component_exists('classicladder_rt'))
 
-    if vcp:
-        import vcpparse
-        f = Tkinter.Frame(root_window)
-        if inifile.find("DISPLAY", "PYVCP_POSITION") == "BOTTOM":
-            f.grid(row=4, column=0, columnspan=6, sticky="nw", padx=4, pady=4)
-        else:
-            f.grid(row=0, column=4, rowspan=6, sticky="nw", padx=4, pady=4)
-        vcpparse.filename = vcp
-        vcpcomp = hal.component("pyvcp")
-        vcpparse.create_vcp(f, vcpcomp)
-        vcpcomp.ready()
-        vcp_frame = f
-        root_window.bind("<Control-e>", commands.toggle_show_pyvcppanel)
-        help2 += [("Ctrl-E", _("toggle PYVCP panel visibility"))]
+if hal_present and vcp:
+    import vcpparse
+    f = Tkinter.Frame(root_window)
+    if inifile.find("DISPLAY", "PYVCP_POSITION") == "BOTTOM":
+        f.grid(row=4, column=0, columnspan=6, sticky="nw", padx=4, pady=4)
     else:
-        widgets.menu_view.delete(_("Show PyVCP pan_el").replace("_", ""))
+        f.grid(row=0, column=4, rowspan=6, sticky="nw", padx=4, pady=4)
+    vcpparse.filename = vcp
+    vcpcomp = hal.component("pyvcp")
+    vcpparse.create_vcp(f, vcpcomp)
+    vcpcomp.ready()
+    vcp_frame = f
+    root_window.bind("<Control-e>", commands.toggle_show_pyvcppanel)
+    help2 += [("Ctrl-E", _("toggle PYVCP panel visibility"))]
+else:
+    widgets.menu_view.delete(_("Show PyVCP pan_el").replace("_", ""))
 
-    gladevcp = inifile.find("DISPLAY", "GLADEVCP")
-    if gladevcp:
-        f = Tkinter.Frame(root_window, container=1, borderwidth=0, highlightthickness=0)
-        f.grid(row=0, column=5, rowspan=6, sticky="nsew", padx=4, pady=4)
-    else:
-        f = None
-    gladevcp_frame = f
+gladevcp = inifile.find("DISPLAY", "GLADEVCP")
+if hal_present and gladevcp:
+    f = Tkinter.Frame(root_window, container=1, borderwidth=0, highlightthickness=0)
+    f.grid(row=0, column=5, rowspan=6, sticky="nsew", padx=4, pady=4)
+else:
+    f = None
+gladevcp_frame = f
 
 _dynamic_childs = {}
 # Call this later
@@ -4423,9 +4435,8 @@ root_window.tk.eval("update_maxvel_slider_vel $maxvel_slider_val")
 
 def forget(widget, *pins):
     if "AXIS_NO_AUTOCONFIGURE" in os.environ: return
-    if hal_present == 1:
-        for p in pins:
-            if hal.pin_has_writer(p): return
+    for p in pins:
+        if hal.pin_has_writer(p): return
     m = widget.winfo_manager()
     if m in ("grid", "pack"):
         widget.tk.call(m, "forget", widget._w)
@@ -4487,13 +4498,13 @@ if os.path.exists(rcfile):
 # call an empty function that can be overridden
 # by an .axisrc user_hal_pins() function
 # then set HAL component ready if the .axisui didn't
-if hal_present == 1 :
+if hal_present:
     user_hal_pins()
-    if not hal.component_is_ready('axisui'):
-        comp.ready()
+if not hal.component_is_ready('axisui'):
+    comp.ready()
 
 _dynamic_tabs(inifile)
-if hal_present == 1:
+if hal_present:
     load_gladevcp_panel()
     check_dynamic_tabs()
 else:
