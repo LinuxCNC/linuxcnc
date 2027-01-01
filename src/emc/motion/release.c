@@ -48,6 +48,7 @@ static unsigned refused_mask;    /* refused until the request drops */
 static unsigned released_axes;   /* axes of the released joints (joint_axes) */
 static double axis_ref[EMCMOT_MAX_AXIS];
 static int ref_state = -1;       /* motion_state of the references; -1: none yet */
+static int ref_kins = -1;        /* switchkins_type of the references */
 static int violated;
 
 /* per joint, where the machine stood when last read: the axes a planner
@@ -135,6 +136,9 @@ static double row_max(double jac[EMCMOT_MAX_JOINTS][EMCMOT_MAX_AXIS], int joint_
     int axis_num;
 
     for (axis_num = 0; axis_num < EMCMOT_MAX_AXIS; axis_num++) {
+        if (!isfinite(jac[joint_num][axis_num])) {
+            return -1.0;        /* near a singularity: cannot say */
+        }
         m = fmax(m, fabs(jac[joint_num][axis_num]));
     }
     return m;
@@ -154,6 +158,9 @@ static int axes_of_joint(int joint_num, double joint_pos[EMCMOT_MAX_JOINTS],
     unsigned axes = 0;
     int axis_num, r;
 
+    if (m < 0.0) {
+        return -1;
+    }
     for (axis_num = 0; axis_num < EMCMOT_MAX_AXIS; axis_num++) {
         if (m > 0.0 && fabs(jac[joint_num][axis_num]) > REL_EPS * m) {
             axes |= 1u << axis_num;
@@ -166,7 +173,11 @@ static int axes_of_joint(int joint_num, double joint_pos[EMCMOT_MAX_JOINTS],
         return -1;
     }
     for (axis_num = 0; axis_num < EMCMOT_MAX_AXIS; axis_num++) {
-        if (fabs(pose_axis(&moved, axis_num) - pose_axis(at, axis_num)) > REL_EPS) {
+        double d = pose_axis(&moved, axis_num) - pose_axis(at, axis_num);
+        if (!isfinite(d)) {
+            return -1;
+        }
+        if (fabs(d) > REL_EPS) {
             axes |= 1u << axis_num;
         }
     }
@@ -223,13 +234,13 @@ static int partner_of(unsigned mask)
     }
     for (r = 0; r < NO_OF_KINS_JOINTS; r++) {
         double mr = row_max(jac, r);
-        if (!(mask & (1u << r)) || mr == 0.0) {
+        if (!(mask & (1u << r)) || mr <= 0.0) {
             continue;
         }
         for (k = 0; k < NO_OF_KINS_JOINTS; k++) {
             double mk = row_max(jac, k);
             int same = 1;
-            if ((mask & (1u << k)) || mk == 0.0 || !GET_JOINT_ACTIVE_FLAG(&joints[k])) {
+            if ((mask & (1u << k)) || mk <= 0.0 || !GET_JOINT_ACTIVE_FLAG(&joints[k])) {
                 continue;
             }
             for (a = 0; a < EMCMOT_MAX_AXIS && same; a++) {
@@ -276,6 +287,7 @@ static void take_refs(double *pcmd_p[])
         axis_ref[axis_num] = *pcmd_p[axis_num];
     }
     ref_state = emcmotStatus->motion_state;
+    ref_kins = emcmotStatus->switchkins_type;
     violated = 0;
 }
 
@@ -402,7 +414,10 @@ void release_update(double *pcmd_p[])
         released_axes = axes_of(released_mask);
     }
 
-    if (released_mask != before || ref_state != (int)emcmotStatus->motion_state) {
+    /* a kinematics switch reads the point again from the joints: the
+       axes move without a planner */
+    if (released_mask != before || ref_state != (int)emcmotStatus->motion_state
+        || ref_kins != emcmotStatus->switchkins_type) {
         take_refs(pcmd_p);
     }
     if (released_mask != before) {
