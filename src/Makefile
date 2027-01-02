@@ -397,11 +397,6 @@ build-software: $(INFILES)
 # as a tree copy. Anything in the ../include directory is copied as-is. All
 # file and directory permissions should be correct in the ../include directory.
 
-# Add converting of %.po files
-TARGETS += $(patsubst po/%.po, ../share/locale/%/LC_MESSAGES/linuxcnc.mo, $(wildcard po/*.po))
-TARGETS += $(patsubst po/gmoccapy/%.po, ../share/locale/%/LC_MESSAGES/gmoccapy.mo, $(wildcard po/gmoccapy/*.po))
-TARGETS += $(patsubst po/%.po, objects/%.msg, $(wildcard po/*.po))
-
 # tooledit as standalone app:
 TARGETS += ../bin/tooledit
 ../bin/tooledit: Makefile
@@ -621,8 +616,6 @@ install-dirs:
 		$(DESTDIR)$(mandir)/man1 \
 		$(DESTDIR)$(mandir)/man3 \
 		$(DESTDIR)$(mandir)/man9 \
-		$(DESTDIR)$(tcldir)/msgs \
-		$(DESTDIR)$(localedir)/de/LC_MESSAGES \
 		$(DESTDIR)$(datadir)/axis/images \
 		$(DESTDIR)$(datadir)/axis/tcl \
 		$(DESTDIR)$(datadir)/gscreen/images \
@@ -639,6 +632,9 @@ install-dirs:
 		$(DESTDIR)$(datadir)/linuxcnc/pncconf \
 		$(DESTDIR)$(datadir)/linuxcnc/pncconf/pncconf-help \
 		$(DESTDIR)$(datadir)/linuxcnc/hallib
+ifeq ($(USE_NLS),yes)
+	$(DIR) $(DESTDIR)$(tcldir)/msgs $(DESTDIR)$(localedir)/de/LC_MESSAGES
+endif
 
 install-kernel-indep: install-dirs
 ifeq ($(BUILD_MANPAGES),yes)
@@ -647,7 +643,9 @@ ifeq ($(BUILD_MANPAGES),yes)
 	$(FILE) $(wildcard ../docs/build/man/man9/*.9) $(DESTDIR)$(mandir)/man9
 endif
 ifeq ($(BUILD_GUI),yes)
+ifeq ($(USE_NLS),yes)
 	$(FILE) objects/*.msg $(DESTDIR)$(tcldir)/msgs
+endif
 endif
 	$(EXE) ../scripts/realtime $(DESTDIR)$(prefix)/lib/linuxcnc
 	$(EXE) ../scripts/halrun $(DESTDIR)$(bindir)

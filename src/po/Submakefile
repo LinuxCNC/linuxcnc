@@ -1,3 +1,5 @@
+ifeq ($(USE_NLS),yes)
+
 ../share/locale/%/LC_MESSAGES/linuxcnc.mo: po/%.po
 	$(ECHO) Compiling localized message catalog $@
 	@mkdir -p $(dir $@)
@@ -33,6 +35,8 @@ TARGETS += $(patsubst po/%.po, \
 TARGETS += $(patsubst po/gmoccapy/%.po, \
 	../share/locale/%/LC_MESSAGES/gmoccapy.mo, \
 	$(wildcard po/gmoccapy/*.po))
+
+TARGETS += $(patsubst po/%.po, objects/%.msg, $(wildcard po/*.po))
 
 TCLSRCS := \
 	../tcl/bin/emccalib.tcl \
@@ -154,3 +158,5 @@ postatus::
 	@for p in po/gmoccapy/*.pot po/gmoccapy/*.po; do \
 	    echo -n "$$p ";  msgfmt --statistics -o /dev/null $$p; \
 	done
+
+endif # USE_NLS

@@ -419,6 +419,15 @@ elif ! test `$CC -dumpversion | cut -d '.' -f 1` -gt 2 ; then
   AC_MSG_ERROR([Compilers older than gcc 3.x are no longer supported])
 fi
 
+# Numeric parsing always needs locale.h. Check it before pybind11 includes
+# it indirectly through <clocale>.
+AC_CHECK_HEADERS([locale.h], [], [
+  AC_MSG_ERROR([locale.h is missing or unusable.
+Check your compiler and system headers, or specify an additional
+include directory with CPPFLAGS="-I/path/to/include".
+See config.log for details.])
+])
+
 #
 # HAL pin accessors use 64-bit atomics. A non-lock-free fallback (libatomic)
 # uses process-local locks, which do not protect HAL shared memory.
@@ -1007,12 +1016,6 @@ AC_SUBST(YAPPS)
 
 # MANDB empty is handled in doc/Submakefile
 AC_PATH_PROG(MANDB, mandb, "")
-
-AC_PATH_PROG(INTLTOOL_EXTRACT, intltool-extract, "none", $SPATH)
-if test "$INTLTOOL_EXTRACT" = "none"
-then
-    AC_MSG_ERROR([intltool-extract not found])
-fi
 
 AC_ARG_WITH(rmmod,
     AS_HELP_STRING(
@@ -1730,22 +1733,41 @@ AC_SUBST([READLINE_LIBS])
 # if you don't have nls tools, allow a way out!
 
 AC_ARG_ENABLE(nls,
-    AS_HELP_STRING([--disable-nls], [Do not use NLS.]),
-              USE_NLS=no, USE_NLS=yes)
+    AS_HELP_STRING([--disable-nls], [Skip program message catalogs and use untranslated interpreter messages]),
+    [USE_NLS=$enableval],
+    [USE_NLS=yes])
 AC_SUBST(USE_NLS)
 
 if test "$USE_NLS" = "yes"; then
-  AC_CHECK_HEADERS(locale.h)
-  AC_CHECK_FUNCS(setlocale)
-  AC_SUBST(HAVE_LOCALE_H)
+  AC_CHECK_HEADERS([libintl.h], [], [
+    AC_MSG_ERROR([libintl.h is missing or unusable.
+Specify its include directory with CPPFLAGS="-I/path/to/include"
+or use --disable-nls for a standalone rs274 build.])
+  ])
+  AC_DEFINE([ENABLE_NLS], [1], [Define to translate interpreter messages.])
+  AC_PATH_PROG(INTLTOOL_EXTRACT, intltool-extract, "none", $SPATH)
+  if test "$INTLTOOL_EXTRACT" = "none"; then
+    AC_MSG_ERROR([intltool-extract not found])
+  fi
+
+  AC_PATH_PROG(XGETTEXT,xgettext,none)
+  XGETTEXT_TCL_WORKS=no
+  if test "$XGETTEXT" = "none"; then
+    AC_MSG_ERROR(install gettext 0.14.5 or above)
+  fi
+  AC_SUBST(XGETTEXT)
+
+  AC_PATH_PROG(MSGFMT,msgfmt,none)
+  if test "$MSGFMT" = "none"; then
+    AC_MSG_ERROR(install gettext 0.14.5 or above)
+  fi
+  AC_SUBST(MSGFMT)
 
 # Add languages here when they are translated.
 # Grep the LINGUAS file.
   LANGUAGES=""
   AC_SUBST(LANGUAGES)
-  AC_CHECK_HEADERS(libintl.h)
   AC_CHECK_LIB(intl,gettext)
-  AC_SUBST(HAVE_LIBINTL_H)
   AC_SUBST(HAVE_LIBINTL)
 
 # The default locale directory is /usr/share/locale - This is generally fixed
@@ -1772,19 +1794,6 @@ fi
 
 #restore LIBS
 LIBS="$X_LIBS $temp_LIBS"
-
-AC_PATH_PROG(XGETTEXT,xgettext,none)
-XGETTEXT_TCL_WORKS=no
-if test "$XGETTEXT" = "none"; then
-   AC_MSG_ERROR(install gettext 0.14.5 or above)
-fi
-AC_SUBST(XGETTEXT)
-
-AC_PATH_PROG(MSGFMT,msgfmt,none)
-if test "$MSGFMT" = "none"; then
-   AC_MSG_ERROR(install gettext 0.14.5 or above)
-fi
-AC_SUBST(MSGFMT)
 
 if test "$PYTHON" = "none"; then
     AC_MSG_ERROR([Python missing.  Install it or specify --disable-python to skip the parts of LinuxCNC that depend on Python])

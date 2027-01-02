@@ -58,6 +58,7 @@ kernelvers = @KERNEL_VERS@
 # i18n variables:
 
 package = @PACKAGE@
+USE_NLS = @USE_NLS@
 localedir = @LOCALEDIR@
 LANGUAGES = @LANGUAGES@
 
