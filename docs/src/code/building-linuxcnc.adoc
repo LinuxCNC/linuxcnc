@@ -327,10 +327,11 @@ $ DEB_BUILD_OPTIONS=nocheck dpkg-buildpackage -uc -B
 Building Debian packages is performed with the `dpkg-buildpackage` tool that is
 provided by the `dpkg-dev` package. Its execution comes with a series of prerequisites
 that are detailed below:
- * general build infrastructure shall be installed, i.e. compilers, etc.
- * build-time dependencies are to be installed, i.e. header files for external code libraries used,
-   as described in the section <<Satisfying-Build-Dependencies,Satisfying Build Dependencies>>.
- * file in debian folder need to be complete that describe the package
+
+* general build infrastructure shall be installed, i.e. compilers, etc.
+* build-time dependencies are to be installed, i.e. header files for external code libraries used,
+  as described in the section <<Satisfying-Build-Dependencies,Satisfying Build Dependencies>>.
+* file in debian folder need to be complete that describe the package
 
 Build tools have been gathered as a virtual package named `build-essential`. To install it, run:
 

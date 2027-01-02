@@ -133,7 +133,7 @@ image::images/tkemc-interp.png["TkLinuxCNC Interpreter / program control",align=
 .Control Buttons
 The buttons in the lower part of TkLinuxCNC are used to control the
 execution of a program:
-+
+
 * 'Open' to load a program,
 * 'Verify' to check it for errors,
 * 'Run' to start the actual cutting,
