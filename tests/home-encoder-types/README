@@ -1,0 +1,12 @@
+Homes one joint of every encoder type at the same time and checks where
+the machine origin ends up.
+
+The HAL file simulates the machine: machine-pos-N is the true position of
+joint N, which homing cannot change. Each encoder type has a place whose
+joint position is known from the INI file (the switch, the index pulse,
+the zero of an absolute encoder). After homing, the joint position must
+be the distance from that place plus the offset in the INI file, and the
+joint must stand at HOME if its type makes a final move.
+
+Everything is then moved, unhomed and homed again: the origin must come
+back to the same place.
