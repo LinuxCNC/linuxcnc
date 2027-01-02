@@ -52,7 +52,9 @@ def drain_errors():
         err = e.poll()
         if not err:
             return msgs
-        msgs.append(err[1])
+        # a realtime host may report a late servo period; not this test's error
+        if "Unexpected realtime delay" not in err[1]:
+            msgs.append(err[1])
 
 
 def wait_idle(timeout=15.0):
