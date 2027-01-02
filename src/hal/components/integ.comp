@@ -11,10 +11,9 @@ license "GPL";
 author "Jeff Epler";
 ;;
 FUNCTION(_) {
-    rtapi_real val = out;
-    if(reset) val = 0.0;
-    else out_set(val += gain * in * fperiod);
+    rtapi_real val = reset ? 0.0 : out + gain * in * fperiod;
     rtapi_real tmp;
-    if(val > (tmp = max_)) out_set(tmp);
-    if(val < (tmp = min_)) out_set(tmp);
+    if(val > (tmp = max_)) val = tmp;
+    if(val < (tmp = min_)) val = tmp;
+    out_set(val);
 }
