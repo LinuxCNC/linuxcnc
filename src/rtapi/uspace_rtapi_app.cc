@@ -50,7 +50,7 @@ void WithRoot::init(uid_t ruid_ini, uid_t euid_ini) {
 
 RtapiTask::RtapiTask()
     : magic{}, id{}, owner{}, stacksize{}, prio{}, period{}, nextstart{}, pll_correction{},
-      pll_correction_limit{}, arg{}, taskcode{}
+      pll_correction_limit{}, late_cycles{}, next_delay_message{}, arg{}, taskcode{}
 
 {
 }
@@ -167,19 +167,29 @@ RtapiTask *RtapiApp::get_task(int task_id) {
     return task;
 }
 
-void RtapiApp::unexpected_realtime_delay(RtapiTask *task, int /*nperiod*/) {
-    static int printed = 0;
-    if (!printed) {
-        rtapi_print_msg(
-            RTAPI_MSG_ERR,
-            "Unexpected realtime delay on task %d with period %ld\n"
-            "This Message will only display once per session.\n"
-            "Run the Latency Test and resolve before continuing.\n",
-            task->id,
-            task->period
-        );
-        printed = 1;
-    }
+void RtapiApp::unexpected_realtime_delay(RtapiTask *task, long long now, long long late) {
+    static const long long message_interval = 300 * 1000000000LL;
+
+    task->late_cycles++;
+    if (now < task->next_delay_message)
+        return;
+
+    char how_late[40] = "";
+    if (late > 0)
+        rtapi_snprintf(how_late, sizeof(how_late), ": %lld us late", late / 1000);
+    // Keep the first words and the three lines, tests and GUIs filter on them
+    rtapi_print_msg(
+        RTAPI_MSG_ERR,
+        "Unexpected realtime delay on task %d with period %ld%s\n"
+        "Late cycles since the last message: %ld. Shown at most once every 5 minutes.\n"
+        "Run the Latency Test and resolve before continuing.\n",
+        task->id,
+        task->period,
+        how_late,
+        task->late_cycles
+    );
+    task->late_cycles = 0;
+    task->next_delay_message = now + message_interval;
 }
 
 long RtapiApp::clock_set_period(long nsecs) {
