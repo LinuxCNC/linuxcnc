@@ -63,10 +63,6 @@
 #include <kinematics_user.h>
 #include <hal.h>
 
-int _task = 0; // control preview behaviour when remapping
-
-
-
 namespace py = pybind11;
 
 // What `next_line` hands the canon: the interpreter's active settings and its

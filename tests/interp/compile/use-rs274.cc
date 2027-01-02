@@ -45,7 +45,6 @@ int main() {
 // this is junk that you have to define in exactly this way because of how mah
 // implemented the python "remap" functionality of the interpreter
 // (and it needs Python.h for the definition of struct inttab)
-int _task = 0;
 char _parameter_file_name[LINELEN];
 
 extern "C" PyObject* PyInit_interpreter(void);

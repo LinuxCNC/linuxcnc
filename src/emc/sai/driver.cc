@@ -631,8 +631,6 @@ instructions are printed to stdout (with printf), the instructions get
 redirected and the user does not see them.
 
 */
-int _task = 0; // control preview behaviour when remapping
-
 int main (int argc, char ** argv)
 {
   int status;
@@ -650,6 +648,7 @@ int main (int argc, char ** argv)
   char *inifile = NULL;
   const char *start_position = NULL;
   int log_level = -1;
+  bool in_task = false;
   std::string interp;
 
   setvbuf(stdout, NULL, _IONBF, 0);
@@ -676,7 +675,7 @@ int main (int argc, char ** argv)
           case 'l': log_level = atoi(optarg); break;
           case 'g': go_flag = !go_flag; break;
           case 'i': inifile = optarg; break;
-          case 'T': _task = 1; break;
+          case 'T': in_task = true; break;
           case 'P': start_position = optarg; break;
           case '?': default: goto usage;
       }
@@ -712,6 +711,8 @@ usage:
     pinterp = interp_from_shlib(interp.c_str());
   }
   if(!pinterp) pinterp = new Interp;
+
+  pinterp->set_in_task(in_task);
 
   for(; !go_flag ;)
     {

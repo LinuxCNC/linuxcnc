@@ -32,7 +32,6 @@
 #include "boost_pyenum_macros.hh"
 
 namespace bp = boost::python;
-extern int _task;  // zero in gcodemodule, 1 in milltask
 
 #include <rs274ngc/rs274ngc.hh>
 #include "nml_intf/interp_return.hh"
@@ -118,7 +117,7 @@ static  ParamClass param_wrapper ( Interp & inst) {
     return ParamClass(inst);
 }
 
-static int get_task(Interp & /*i*/) { return _task; };
+static int get_task(Interp &i) { return i._setup.in_task; };
 static const char *get_filename(Interp &i) { return i._setup.filename; };
 static const char *get_linetext(Interp &i) { return i._setup.linetext; };
 

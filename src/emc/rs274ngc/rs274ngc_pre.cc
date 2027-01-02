@@ -1376,6 +1376,14 @@ void Interp::set_in_startup_code(bool state) {
     _setup.in_startup_code = state;
 }
 
+void Interp::set_in_task(bool state) {
+    _setup.in_task = state;
+}
+
+void Interp::set_task_skipping(bool state) {
+    _setup.task_skipping = state;
+}
+
 
 /***********************************************************************/
 

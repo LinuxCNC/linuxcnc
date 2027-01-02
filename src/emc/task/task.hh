@@ -49,6 +49,8 @@ void emcTaskFlushForSynch();
 int emcTaskSetMode(EMC_TASK_MODE mode);
 int emcTaskSetState(EMC_TASK_STATE state);
 int emcTaskPlanInit();
+void emcTaskPlanSetSkipping(bool state);
+bool emcTaskPlanIsSkipping();
 int emcTaskPlanSetWait();
 int emcTaskPlanIsWait();
 int emcTaskPlanClearWait();

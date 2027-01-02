@@ -1,0 +1,4 @@
+G1 X1 (skipped; no feed rate set: this line is an error)
+G0 Y1 (skipped; never reached)
+G0 Z2 (START LINE)
+M2

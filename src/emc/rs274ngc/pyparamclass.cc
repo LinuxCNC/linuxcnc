@@ -25,7 +25,6 @@
 #include <map>
 
 namespace bp = boost::python;
-extern int _task;  // zero in gcodemodule, 1 in milltask
 
 #include <rs274ngc/rs274ngc.hh>
 #include "nml_intf/interp_return.hh"
