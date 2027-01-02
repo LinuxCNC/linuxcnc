@@ -1788,6 +1788,10 @@ int emcPositionLoad() {
 
 
 int emcPositionSave() {
+    // The joint positions are not known until the motion controller has run.
+    // Keep the saved ones.
+    if(emcmotStatus.heartbeat == 0) return 0;
+
     IniFile ini(emc_inifile);
     if(!ini) {
         return -1;
