@@ -11,6 +11,9 @@ import sys
 import os
 import time
 import math
+import threading
+import numpy as np
+from rs274 import glcanon_bake
 from rs274.interpret import StatMixin
 
 JOINTS = 5
@@ -224,6 +227,33 @@ if abs(d[0] - 1.0) > 1e-4 or abs(d[1]) > 1e-4 or abs(d[2]) > 1e-4:
 mdi("G49", "G0 B0", "G53 G0 X0 Y0 Z0")
 drain()
 
+# --- the tool on the part under the machine frame type ----------------------
+# the machine frame type's work frame is the machine's, so that its machine
+# jog stays on the slides; the tool frame in status, which a display draws
+# the tool on the part with, is still the primary type's, turned with the
+# table: transpose(table) * head, entry (a, b) column a of the one dotted
+# with column b of the other
+def tool_on_part(b, cc):
+    rb, rc = math.radians(b), math.radians(cc)
+    table = [(math.cos(rc), math.sin(rc), 0), (-math.sin(rc), math.cos(rc), 0), (0, 0, 1)]
+    head = [(math.cos(rb), 0, -math.sin(rb)), (0, 1, 0), (math.sin(rb), 0, math.cos(rb))]
+    return [sum(table[a][k] * head[n][k] for k in range(3)) for a in range(3) for n in range(3)]
+
+def expect_tool_frame(what, want):
+    s.poll()
+    got = s.tool_frame
+    print("%-34s %s" % (what, " ".join("%.4f" % v for v in got) if got else got))
+    if got is None or max(abs(p - q) for p, q in zip(got, want)) > 1e-9:
+        error("%s: expected %s" % (what, " ".join("%.4f" % v for v in want)))
+
+mdi("G49", "G53 G0 X0 Y0 Z0 B30 C90")
+expect_type("G49 with the head and table turned", 0)
+expect_tool_frame("tool frame under G13.1", tool_on_part(30, 90))
+mdi("G43.4 H1")
+expect_tool_frame("tool frame under the tip", tool_on_part(30, 90))
+mdi("G49", "G53 G0 X0 Y0 Z0 B0 C0")
+drain()
+
 # --- an abort part way through a joint interpolated move --------------------
 # under the tip with B turning, the joints run on a line in joint space
 # while the tip leaves the chord between the ends; stopped part way, the
@@ -378,6 +408,94 @@ expect_preview("G53 on the plain identity", "g53.ngc", "g535.ngc")
 expect_restated("on the plain identity", (True, False))
 expect_run("G53 on the plain identity", "g53.ngc", "G53 G0 X0")
 mdi("G13.1")
+drain()
+
+# --- the preview draws the tool on the part whatever type is in force --------
+# the live plot, at whose end a display draws the tool, against status
+plot = linuxcnc.positionlogger(linuxcnc.stat(), *[(255, 255, 255, 255)] * 6, "XYZ", 0)
+sampler = threading.Thread(target=plot.start, args=(0.002,), daemon=True)
+sampler.start()
+
+def tool_at(what):
+    # the plot once it has caught up with the tool on the part in status
+    deadline = time.time() + 5
+    while True:
+        s.poll()
+        part = [s.part_position[i] - s.tool_offset[i] for i in range(3)]
+        got = plot.last(0)[:3]
+        if max(abs(a - b) for a, b in zip(part, got)) < 1e-4:
+            return part
+        if time.time() > deadline:
+            error("%s: the live plot is at %s, status has the tool on the part at %s" % (what, got, part))
+            return part
+        time.sleep(0.002)
+
+def plotted():
+    raw, n, _ = plot.points()
+    return np.frombuffer(raw, dtype=glcanon_bake.LOGGER_DTYPE, count=n)['pos'].copy()
+
+def expect_tool(what, got, want, tol=1e-6):
+    print("%-34s %s" % (what, " ".join("%.4f" % v for v in got)))
+    if max(abs(a - b) for a, b in zip(got, want)) > tol:
+        error("%s: expected the tool at %s" % (what, " ".join("%.4f" % v for v in want)))
+
+# the program as the renderer hands it to a display, with no display
+class Rendered(StatMixin, gcode.RendererCanon):
+    def __init__(self):
+        StatMixin.__init__(self, s, 0)
+        self.program_geometry = glcanon_bake.ProgramGeometry(geometry="XYZ")
+        self.program_geometry.configure(want_axis_positions=True)
+        self.parameter_file = "sim.var"
+    def adopt_geometry(self, program):
+        self.program_geometry.adopt(program, {"dwell": (1, 0, 0, 1), "m1xx": (0, 0, 1, 1)})
+    def comment(self, text): pass
+    def message(self, text): pass
+    def check_abort(self): return False
+    def next_line(self, state): pass
+    def change_tool(self, pocket): pass
+
+turn = ["G43 H1", "G0 B30 C20", "G1 X10 Y5 Z20 F60000", "G1 C60"]
+s.poll()
+drawn = Rendered()
+with open("turn.ngc", "w") as f:
+    f.write("\n".join(turn) + "\nM2\n")
+result, line = gcode.parse("turn.ngc", drawn, preview_helpers.preview_initcodes(
+    s, linuxcnc.ini(os.environ["INI_FILE_NAME"])))
+os.unlink("turn.ngc")
+if result > gcode.MIN_ERROR:
+    error("the preview stops at line %d: %s" % (line, gcode.strerror(result)))
+
+mdi(*turn[:-1], "G1 C40")
+half = tool_at("half way round")
+s.poll()
+if max(abs(s.position[i] - s.part_position[i]) for i in range(3)) < 1:
+    error("the slides and the tool on the part read the same, this checks nothing")
+# a switch moves the numbers and not the tool: the same place as the tip
+# kinematics has it, and nothing drawn on the way there and back
+before = len(plotted())
+mdi("G12.1 P1")
+s.poll()
+expect_tool("on the part under the tip", [s.position[i] - s.tool_offset[i] for i in range(3)], half)
+expect_tool("the live plot after the switch", tool_at("after the switch"), half)
+mdi("G13.1", "G12.1 P1", "G13.1")
+expect_tool("and after some more", tool_at("after some more"), half)
+strays = np.abs(plotted()[max(before - 1, 0):] - np.array(half)).max(axis=1)
+if strays.max() > 1e-3:
+    error("the switches drew a line of %.3f in the live plot" % strays.max())
+# and the program was drawn through the points the machine passes, the
+# turn of the table included
+mdi(turn[-1])
+end = tool_at("at the end")
+geometry = drawn.program_geometry
+for angle, want in ((40, half), (60, end)):
+    at = np.nonzero(np.abs(geometry.axis_position("C") - angle) < 1e-4)[0]
+    if not len(at):
+        error("the preview draws no point at C%d" % angle)
+        continue
+    expect_tool("the preview at C%d" % angle, geometry.positions()[at[-1]] * 25.4, want, 1e-3)
+plot.stop()
+sampler.join(5)
+mdi("G49", "G0 B0 C0", "G53 G0 X0 Y0 Z0")
 drain()
 
 for f in ("sim.var", "sim.var.bak"):

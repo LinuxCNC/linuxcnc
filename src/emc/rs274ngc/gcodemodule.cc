@@ -1116,6 +1116,49 @@ void *GET_EXTERNAL_KINEMATICS(const KinematicsUserOps **ops, const char **why) {
 }
 void SET_NAIVECAM_TOLERANCE(double /*tolerance*/) { }
 
+// The renderer's points on the part, through the interpreter of the parse:
+// whether the type in force reads back onto the part is asked once per
+// type, then each point is mapped. The answer belongs to one parse.
+struct OnPart {
+    int kins_type = -1;                 // the type the answer is for
+    bool ready = false;
+};
+static OnPart on_part;
+
+// A renderer's point, in inches with the tool offset out, through one of
+// the interpreter's kinematics maps, which work in the machine's units with
+// the tool offset in.
+template<typename Map>
+static bool through_kins(const Point9 &at, const Point9 &tool, Point9 &out, Map map) {
+    // inches to the machine's units; the angles are degrees either way
+    double scale = 25.4 * GET_EXTERNAL_LENGTH_UNITS();
+    double world[P9_COUNT], got[P9_COUNT];
+    for(int i = 0; i < P9_COUNT; i++) {
+        double v = at[i] + tool[i];
+        world[i] = (parse_state.angular >> i) & 1 ? v : v * scale;
+    }
+    if(!map(world, got)) return false;
+    for(int i = 0; i < P9_COUNT; i++) {
+        double v = (parse_state.angular >> i) & 1 ? got[i] : got[i] / scale;
+        out[i] = v - tool[i];
+    }
+    return true;
+}
+
+bool point_on_part(const Point9 &at, const Point9 &tool, Point9 &out) {
+    Interp *interp = dynamic_cast<Interp*>(parse_state.pinterp);
+    if(!interp || parse_state.interp_error) return false;
+    setup_pointer s = &interp->_setup;
+    if(s->kins_type != on_part.kins_type) {
+        on_part.kins_type = s->kins_type;
+        on_part.ready = interp->kins_part_ready(s);
+    }
+    if(!on_part.ready) return false;
+    return through_kins(at, tool, out, [&](const double *world, double *part) {
+        return interp->kins_on_part(s, world, part);
+    });
+}
+
 #define RESULT_OK (result == INTERP_OK || result == INTERP_EXECUTE_FINISH)
 
 // The parse. `initcodes` is the list of the new signature or null for the
@@ -1224,6 +1267,7 @@ static py::object parse_file(const char *f, py::handle canon,
     // the last parse ended on is not the machine's: the GUI restates it
     parse_state.tool_offset = {};
     read_kins_types();
+    on_part = OnPart();
 
     // A canon without get_tool_in_spindle(), or one answering None, starts
     // with no tool.

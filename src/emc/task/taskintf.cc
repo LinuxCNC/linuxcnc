@@ -1709,6 +1709,11 @@ int emcTrajUpdate(EMC_TRAJ_STAT * stat)
 
     stat->actualPosition = emcmotStatus.carte_pos_fb;
 
+    stat->part_position = emcmotStatus.part_pos_cmd;
+
+    for (int i = 0; i < 3 * 3; i++) { stat->tool_frame[i] = emcmotStatus.tool_frame[i]; }
+    stat->tool_frame_ok = emcmotStatus.tool_frame_ok;
+
     stat->velocity = emcmotStatus.vel;
     stat->acceleration = emcmotStatus.acc;
     stat->maxAcceleration = TrajConfig.MaxAccel;

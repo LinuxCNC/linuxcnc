@@ -983,6 +983,19 @@ Selecting a kinematics does not move the machine. It changes how joint
 positions and coordinate positions map onto each other, so the position
 readout can change even though nothing has moved.
 
+The G-code preview, the backplot and the tool shown in a display stay on
+the part whichever kinematics is selected: the module's primary
+kinematics, the one that follows the part, places the tool against the
+part from the joints, so a switch moves nothing on the screen. Under the
+machine frame kinematics with a head or a table tilted, the slides alone
+do not say where the tool cuts the part; the preview draws each move
+where it does, as the primary kinematics would, and a rotary move as the
+curve the tool sweeps across the part. Status has the point as
+`part_position`. The preview evaluates the kinematics outside realtime for
+this; with a module that runs only in realtime it draws the coordinates of
+the type in force. The grid of a tilted work plane is drawn in the
+coordinates of the type in force.
+
 The active kinematics is available to the program as the read-only
 parameter '#<_kins_type>', which lets a subroutine put back whatever was
 selected before it ran:

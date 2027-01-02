@@ -298,6 +298,11 @@ see <<python:reading-ini-values,ReadingINI file values>> for an example.
 *optional_stop*:: '(returns integer)' -
   option stop flag.
 
+*part_position*:: '(returns tuple of floats)' -
+  the commanded joints as the module's primary kinematics type, the one that follows the part, reads them: where the tool stands against the part, in machine units.
+  The same as *position*, except under another type of a switchable module, the machine frame type <<gcode:g12.1-g13.1,G13.1>> selects, where *position* is in machine coordinates.
+  The backplot of the G-code preview is drawn from it, minus the tool offset.
+
 *paused*:: '(returns boolean)' -
   `motion paused` flag.
 
@@ -382,6 +387,11 @@ see <<python:reading-ini-values,ReadingINI file values>> for an example.
 *taskbeat*:: '(returns integer)' -
   task main loop heartbeat counter. Increments every task cycle.
   Rate is determined by `[TASK]CYCLE_TIME` in the INI file.
+
+*tool_frame*:: '(returns tuple of floats or None)' -
+  orientation of the tool in the work frame at the commanded joints, nine values row by row; its columns are the tool's X, Y and Z, Z pointing from the tip towards the holder.
+  Under an identity type of a switchable module, or a machine frame type that is not primary, the frames are the primary type's, the one that follows the part, so a display can draw the tool against the part there too.
+  None where no type reports tool and work frames.
 
 *tool_from_pocket*:: '(returns integer)' -
   pocket number for the currently loaded tool (0 if no tool loaded).

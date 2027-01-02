@@ -512,9 +512,18 @@ private:
     // One record vertex at `at`, writing its per-plane position to `points`.
     void mark(int line_number, const Point9 &at, unsigned char kind,
               PlanePoints *points);
-    void write_vertex(const Point9 &pts9, int line_number, unsigned char kind,
-                      PlanePoints *points);
-    void accumulate_extents(const Point9 &p1, const Point9 &p2);
+    // A vertex at `axes`, drawn at `drawn`: the same point but under the
+    // machine frame kinematics, where on_part() has moved it.
+    void write_vertex(const Point9 &axes, const Point9 &drawn, int line_number,
+                      unsigned char kind, PlanePoints *points);
+    void accumulate_extents(const Point9 &p1, const Point9 &p2,
+                            const Point9 &d1, const Point9 &d2);
+    // Where a point of the chain is drawn: where the tool stands against the
+    // part, which under the machine frame kinematics the slides' own world
+    // does not say, and the point itself everywhere else.
+    void on_part(const Point9 &at, Point9 &out) const {
+        if(!point_on_part(at, tool_, out)) out = at;
+    }
     bool read_planes();
     // program_geometry.machine_limits -> the estimator, or none.
     bool read_limits();

@@ -49,6 +49,17 @@ KINEMATICS_INVERSE_FLAGS iflags = 0;
 // old modules export no kinematicsJacobian; a jog on them is bounded by
 // the axis limits alone, as before
 #pragma weak kinematicsJacobian
+// nor kinematicsIsIdentity
+#pragma weak kinematicsIsIdentity
+// nor the frames; the status then reports none and a GUI keeps its own
+// idea of the tool orientation
+#pragma weak kinematicsToolFrame
+#pragma weak kinematicsWorkFrame
+// and only modules built on switchkins.c those of another type, and its
+// forward
+#pragma weak kinematicsToolFrameOf
+#pragma weak kinematicsWorkFrameOf
+#pragma weak kinematicsForwardOf
 
 /*! \todo FIXME - debugging - uncomment the following line to log changes in
    JOINT_FLAG and MOTION_FLAG */
@@ -2560,6 +2571,99 @@ static void output_to_hal(void)
 
 }
 
+/* The type that follows the part, the module's working transform, or -1
+   where the module declares none. */
+static int primary_kins_type(void)
+{
+    int k, f;
+
+    for (k = 0; k < SWITCHKINS_MAX_TYPES; k++) {
+        f = emcmotStatus->switchkins_flags[k];
+        if (f >= 0 && (f & KINSTYPE_PRIMARY)) { return k; }
+    }
+    return -1;
+}
+
+/* The commanded joints as the primary type reads them, where the tool
+   stands against the part: the commanded position itself on that type, or
+   where no type is declared primary, and the primary type's forward under
+   any other.  A display draws the tool there, so under the machine frame
+   type G13.1 selects it is on the part as under the tool centre point
+   type, and a switch between them moves nothing.  Where the forward fails
+   the last answer stands. */
+static void update_part_pos(void)
+{
+    double joint_pos[EMCMOT_MAX_JOINTS] = {0,};
+    KINEMATICS_FORWARD_FLAGS ff = 0;
+    KINEMATICS_INVERSE_FLAGS inv = 0;
+    /* the last answer is the estimate an iterative forward starts from */
+    EmcPose pos = emcmotStatus->part_pos_cmd;
+    int j, primary = primary_kins_type();
+
+    if (primary < 0 || primary == switchkins_type || !kinematicsForwardOf) {
+        emcmotStatus->part_pos_cmd = emcmotStatus->carte_pos_cmd;
+        return;
+    }
+    for (j = 0; j < NO_OF_KINS_JOINTS; j++) { joint_pos[j] = joints[j].pos_cmd; }
+    if (kinematicsForwardOf(primary, joint_pos, &pos, &ff, &inv) == 0) {
+        emcmotStatus->part_pos_cmd = pos;
+    }
+}
+
+/* The tool frame in the work frame, transpose(work) * tool as
+   toolFrameInWork() has it, at the commanded joints, for the status. */
+static void update_tool_frame(void)
+{
+    double joint_pos[EMCMOT_MAX_JOINTS] = {0,};
+    PmRotationMatrix work, tool;
+    const PmCartesian *w[3] = { &work.x, &work.y, &work.z };
+    const PmCartesian *t[3] = { &tool.x, &tool.y, &tool.z };
+    int j, a, b, f, k, primary = -1;
+
+    emcmotStatus->tool_frame_ok = 0;
+    if (!kinematicsToolFrame || !kinematicsWorkFrame) { return; }
+    /* trivkins has no say in where the tool points, kinstype=both included */
+    if (emcmotConfig->kinType == KINEMATICS_IDENTITY
+        || (kinematicsIsIdentity && kinematicsIsIdentity())) { return; }
+    for (j = 0; j < NO_OF_KINS_JOINTS; j++) { joint_pos[j] = joints[j].pos_cmd; }
+    /* an identity type turns neither frame whatever the rotaries do, and a
+       machine frame type may leave the table out of its work frame.  The
+       primary type, the one that follows the part, still knows: a display
+       under either shows the tool against the part as it has them.  A type
+       that is primary and machine both, a robot's flange, has its own. */
+    if (switchkins_type >= 0 && switchkins_type < SWITCHKINS_MAX_TYPES) {
+        f = emcmotStatus->switchkins_flags[switchkins_type];
+        if (f >= 0 && ((f & KINSTYPE_IDENTITY)
+                       || ((f & KINSTYPE_MACHINE) && !(f & KINSTYPE_PRIMARY)))) {
+            k = primary_kins_type();
+            if (kinematicsToolFrameOf && kinematicsWorkFrameOf && k >= 0
+                && !(emcmotStatus->switchkins_flags[k] & KINSTYPE_IDENTITY)) {
+                primary = k;
+            } else if (f & KINSTYPE_IDENTITY) {
+                return;
+            }
+        }
+    }
+    if (primary >= 0) {
+        if (kinematicsWorkFrameOf(primary, joint_pos, &work, &fflags) != 0
+            || kinematicsToolFrameOf(primary, joint_pos, &tool, &fflags) != 0) {
+            return;
+        }
+    } else if (kinematicsWorkFrame(joint_pos, &work, &fflags) != 0
+               || kinematicsToolFrame(joint_pos, &tool, &fflags) != 0) {
+        return;
+    }
+    /* entry (a, b) is column a of the work frame dotted with column b of
+       the tool frame */
+    for (a = 0; a < 3; a++) {
+        for (b = 0; b < 3; b++) {
+            emcmotStatus->tool_frame[3 * a + b] = w[a]->x * t[b]->x
+                + w[a]->y * t[b]->y + w[a]->z * t[b]->z;
+        }
+    }
+    emcmotStatus->tool_frame_ok = 1;
+}
+
 static void update_status(void)
 {
     int joint_num, axis_num, dio, aio, misc_error;
@@ -2627,6 +2731,8 @@ static void update_status(void)
     emcmotStatus->eoffset_pose.w      = axis_get_ext_offset_curr_pos(8);
 
     emcmotStatus->external_offsets_applied = hal_get_bool(emcmot_hal_data->eoffset_active);
+    update_part_pos();
+    update_tool_frame();
 
     for (dio = 0; dio < emcmotConfig->numDIO; dio++) {
 	emcmotStatus->synch_di[dio] = hal_get_bool(emcmot_hal_data->synch_di[dio]);
