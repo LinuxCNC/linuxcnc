@@ -142,8 +142,14 @@ shmget_again:
   /* and map it into process space */
   shmem->mem = shmat(shmem->id, NULL, 0);
   if ((ssize_t) (shmem->mem) == -1) {
-    rtapi_print_msg(RTAPI_MSG_ERR, "rtapi_shmem_new failed due to shmat()\n");
-    return -errno;
+    int err = errno;
+    /* the last other user may have removed the segment since shmget() */
+    if((err == EINVAL || err == EIDRM) && shmget_retries-- > 0) {
+      sched_yield();
+      goto shmget_again;
+    }
+    rtapi_print_msg(RTAPI_MSG_ERR, "rtapi_shmem_new failed due to shmat(key=0x%08x): %s\n", key, strerror(err));
+    return -err;
   }
 
   long pagesize = sysconf(_SC_PAGESIZE);
