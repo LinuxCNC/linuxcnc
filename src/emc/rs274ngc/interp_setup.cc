@@ -157,6 +157,7 @@ setup::setup() :
     sequence_number(0),
     num_spindles(0),
     active_spindle(0),
+    g95_spindle(0),
     speed {0.0},
     spindle_mode{SPINDLE_MODE::CONSTANT_RPM},
     css_maximum{0.0},

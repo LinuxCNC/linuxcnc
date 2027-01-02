@@ -927,7 +927,7 @@ int Interp::convert_arc(int move,        //!< either G_2 (cw arc) or G_3 (ccw ar
   } else if(settings->feed_mode == FEED_MODE::UNITS_PER_REVOLUTION) {
     CHKS((settings->feed_rate == 0.0),
         NCE_CANNOT_MAKE_ARC_WITH_ZERO_FEED_RATE);
-    CHKS((settings->speed[settings->active_spindle] == 0.0),
+    CHKS((settings->speed[settings->g95_spindle] == 0.0),
 	_("Cannot feed with zero spindle speed in feed per rev mode"));
   } else if (settings->feed_mode == FEED_MODE::INVERSE_TIME) {
     CHKS((!block->f_flag),
@@ -2865,6 +2865,7 @@ int Interp::convert_feed_mode(int g_code,        //!< g_code being executed (mus
     enqueue_COMMENT("interpreter: feed mode set to units per revolution");
 #endif
     settings->feed_mode = FEED_MODE::UNITS_PER_REVOLUTION;
+    settings->g95_spindle = settings->active_spindle;
     enqueue_SET_FEED_MODE(settings->active_spindle , 1);
     settings->feed_rate = 0.0;
     enqueue_SET_FEED_RATE(0);
@@ -5646,7 +5647,7 @@ int Interp::convert_straight(int move,   //!< either G_0 or G_1
       CHKS((settings->feed_rate == 0.0), NCE_CANNOT_DO_G1_WITH_ZERO_FEED_RATE);
     } else if (settings->feed_mode == FEED_MODE::UNITS_PER_REVOLUTION) {
       CHKS((settings->feed_rate == 0.0), NCE_CANNOT_DO_G1_WITH_ZERO_FEED_RATE);
-      CHKS((settings->speed[settings->active_spindle] == 0.0),
+      CHKS((settings->speed[settings->g95_spindle] == 0.0),
     		  (_("Cannot feed with zero spindle speed in feed per rev mode")));
     } else if (settings->feed_mode == FEED_MODE::INVERSE_TIME) {
       CHKS((!block->f_flag),
