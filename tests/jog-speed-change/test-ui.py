@@ -98,6 +98,22 @@ def ends(joint, by):
     settled()
     drain()
 
+def leave(what, switch, mode):
+    # let go of a world jog and leave teleop at once: the axis brakes first,
+    # and wait_complete() returns with the new mode in
+    c.jog(linuxcnc.JOG_CONTINUOUS, False, 0, FAST)
+    wait_for("axis X at speed", lambda: hal.get_value("axis.x.teleop-vel-cmd") == FAST)
+    c.jog(linuxcnc.JOG_STOP, False, 0)
+    switch()
+    c.wait_complete(30)
+    s.poll()
+    print("%s: motion mode %d" % (what, s.motion_mode))
+    if s.motion_mode != mode:
+        error("%s: motion mode %d, not %d" % (what, s.motion_mode, mode))
+        wait_for(what, lambda: s.motion_mode == mode)
+    settled()
+    drain()
+
 h = hal.component("test-ui")
 h.ready()
 
@@ -134,6 +150,13 @@ wait_for("axis Z to end on its limit",
          and abs(limit - hal.get_value("joint.2.pos-cmd")) <= 1e-6, timeout=10)
 print("axis Z: stopped %.3g from its limit" % (limit - hal.get_value("joint.2.pos-cmd")))
 drain()
+
+# out of teleop while the axis still brakes; the samples show a sudden stop
+leave("teleop to joint mode", lambda: c.teleop_enable(0), linuxcnc.TRAJ_MODE_FREE)
+c.teleop_enable(1)
+c.wait_complete(30)
+wait_for("teleop mode", lambda: s.motion_mode == linuxcnc.TRAJ_MODE_TELEOP)
+leave("teleop to MDI", lambda: c.mode(linuxcnc.MODE_MDI), linuxcnc.TRAJ_MODE_COORD)
 
 # every servo cycle: the speed comes down to SLOW within the acceleration
 # limit, it does not drop at once; and every jog runs one way, so a speed

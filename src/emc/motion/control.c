@@ -268,7 +268,8 @@ void emcmotController(void *arg, long period)
         handle_jjogwheels();
     }
     if (!emcmotStatus->on_soft_limit && !hal_get_bool(emcmot_hal_data->jog_inhibit)) {  // change from teleop to move off joint soft limit
-        axis_handle_jogwheels(GET_MOTION_TELEOP_FLAG(), GET_MOTION_ENABLE_FLAG(), get_homing_is_active());
+        // no new wheel jogs once a switch out of teleop is asked for: it waits for rest
+        axis_handle_jogwheels(GET_MOTION_TELEOP_FLAG() && emcmotInternal->teleoperating, GET_MOTION_ENABLE_FLAG(), get_homing_is_active());
     }
     if (   (emcmotStatus->motion_state == EMCMOT_MOTION_FREE)
         && do_homing()) {
@@ -1085,6 +1086,11 @@ void emcmotToolOffsetChanged(const EmcPose *from, const EmcPose *to,
     }
 }
 
+/* servo cycles since the last teleop move, up to the four points a cubic
+   spans: then the joints, which follow through the cubics, are at rest too */
+#define TELEOP_REST_CYCLES 4
+static int teleop_rest_cycles = TELEOP_REST_CYCLES;
+
 static void set_operating_mode(void)
 {
     int joint_num;
@@ -1149,6 +1155,13 @@ static void set_operating_mode(void)
 	SET_MOTION_ENABLE_FLAG(1);
 	/* clear any outstanding motion errors when going into enabled state */
 	SET_MOTION_ERROR_FLAG(0);
+    }
+
+    /* a switch out of teleop waits for the jogs to come to rest; in position
+       and the new mode then show in the same cycle */
+    if (GET_MOTION_TELEOP_FLAG() && !emcmotInternal->teleoperating
+        && teleop_rest_cycles >= TELEOP_REST_CYCLES) {
+        SET_MOTION_INPOS_FLAG(1);
     }
 
     /* check for entering teleop mode */
@@ -1941,6 +1954,19 @@ static void get_pos_cmds(long period)
 	    emcmotStatus->overrideLimitMask = 0;
 	    emcmotInternal->overriding = 0;
 	}
+
+        /* not in position while a jog runs or brakes, or while a switch out
+           of teleop is pending. An external offset does not count. */
+        if (axis_teleop_is_moving()) {
+            teleop_rest_cycles = 0;
+        } else if (teleop_rest_cycles < TELEOP_REST_CYCLES) {
+            teleop_rest_cycles++;
+        }
+        if (teleop_rest_cycles >= TELEOP_REST_CYCLES && emcmotInternal->teleoperating) {
+            SET_MOTION_INPOS_FLAG(1);
+        } else {
+            SET_MOTION_INPOS_FLAG(0);
+        }
 
 	/* end of teleop mode */
 

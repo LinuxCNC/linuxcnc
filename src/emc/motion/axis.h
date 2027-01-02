@@ -22,6 +22,7 @@ void axis_jog_incr(int axis_num, double offset, double vel, long servo_period);
 bool axis_jog_abort_all(bool immediate);
 bool axis_jog_abort(int axis_num, bool immediate);
 bool axis_jog_is_active(void);
+bool axis_teleop_is_moving(void);
 
 void axis_output_to_hal(double *pcmd_p[]);
 
