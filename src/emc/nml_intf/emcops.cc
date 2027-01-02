@@ -147,6 +147,7 @@ EMC_TASK_STAT::EMC_TASK_STAT()
     block_delete_state(OFF),
     input_timeout(OFF),
     file{},
+    motionFile{},
     command{},
     ini_filename{},
     g5x_offset{},

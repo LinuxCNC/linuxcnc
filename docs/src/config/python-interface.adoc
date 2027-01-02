@@ -171,7 +171,8 @@ see <<python:reading-ini-values,ReadingINI file values>> for an example.
   current feedrate override, 1.0 = 100%.
 
 *file*:: '(returns string)' -
-  currently loaded G-code filename with path.
+  currently loaded G-code filename with path. It stays the same while the
+  program runs a subroutine or remap from another file, see *motion_file*.
 
 *flood*:: '(returns integer)' -
   Flood status, either FLOOD_OFF or FLOOD_ON.
@@ -276,6 +277,11 @@ see <<python:reading-ini-values,ReadingINI file values>> for an example.
 
 *mist*:: '(returns integer)' -
   Mist status, either MIST_OFF or MIST_ON
+
+*motion_file*:: '(returns string)' -
+  file of the line motion is currently executing, with path. This is the
+  subroutine or remap file while the program is inside one, and the same as
+  *file* when no program is running.
 
 *motion_line*:: '(returns integer)' -
   source line number motion is currently executing. Relation

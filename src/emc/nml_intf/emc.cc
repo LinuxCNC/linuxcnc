@@ -1281,6 +1281,7 @@ void EMC_TASK_STAT::update(CMS * cms)
     cms->update(block_delete_state);
     cms->update(input_timeout);
     cms->update(file, LINELEN);
+    cms->update(motionFile, LINELEN);
     cms->update(command, LINELEN);
     cms->update(ini_filename, LINELEN);
     EmcPose_update(cms, &g5x_offset);

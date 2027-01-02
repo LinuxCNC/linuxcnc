@@ -711,7 +711,7 @@ class GcodeDisplay(EditorBase, _HalWidgetBase):
         self.selectAll(False)
 
     def moveMarker(self, line):
-        if STATUS.is_auto_running() and STATUS.stat.file == '':
+        if STATUS.is_auto_running() and STATUS.stat.motion_file == '':
             self.last_line = 0
             return
         self.markerDeleteHandle(self.currentHandle)

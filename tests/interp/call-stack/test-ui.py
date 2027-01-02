@@ -8,6 +8,9 @@
 # has already returned to the main program and read to EOF.  A call stack taken
 # from the live interpreter would be empty (or hold stale frames) at that point;
 # one taken from the executing move's StateTag still names outer/inner.
+#
+# Also checks that stat.file stays the loaded program through the subroutines,
+# while stat.motion_file follows the executing move into their files.
 
 import linuxcnc
 import linuxcnc_util
@@ -67,6 +70,9 @@ if s.interp_state == linuxcnc.INTERP_IDLE:
 saw_depth2 = None
 saw_lagging_stack = False
 last_shown = None
+program = s.file
+files = set()
+motion_files = set()
 eof_line = 0
 with open(ngcfile) as f:
     eof_line = len(f.readlines())
@@ -77,6 +83,9 @@ while s.interp_state != linuxcnc.INTERP_IDLE and time.time() - start < GCODETIME
     s.poll()
     stack = s.call_stack
     level = s.call_level
+    files.add(s.file)
+    if s.interp_state != linuxcnc.INTERP_IDLE:
+        motion_files.add(os.path.basename(s.motion_file))
 
     # Invariant: depth and frames must come from the same point in the program.
     if len(stack) != level:
@@ -124,7 +133,15 @@ if not saw_lagging_stack:
     fail("call stack never lagged the interpreter; it is not reporting the "
          "executing move")
 
+if os.path.basename(program) != "test.ngc" or files != {program}:
+    fail("stat.file was {} while running, expected only test.ngc".format(files))
+if not {"outer.ngc", "inner.ngc"} <= motion_files:
+    fail("stat.motion_file was only {}".format(motion_files))
+
 s.poll()
+if s.motion_file != s.file:
+    fail("motion_file is '{}' after program end, expected '{}'".format(
+        s.motion_file, s.file))
 if s.call_level != 0:
     fail("call_level is {} after program end, expected 0".format(s.call_level))
 if len(s.call_stack) != 0:
