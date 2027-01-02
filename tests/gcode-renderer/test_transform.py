@@ -18,6 +18,7 @@ Needs the built ``gcode`` extension.
 """
 import os
 import sys
+import types
 import unittest
 
 import numpy as np
@@ -26,6 +27,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 import line9_reference as ref                             # noqa: E402
 import programs                                           # noqa: E402
+import rs274.glcanon                                      # noqa: E402
 import rs274.glcanon_bake as bake                         # noqa: E402
 from canon import parse                                   # noqa: E402
 
@@ -66,7 +68,7 @@ RO_ROTARY = offsets(respect_offsets=True, coords="XYZABC")
 #: The same, rotating about a point that is not the origin.
 RO_OFFSET = offsets(respect_offsets=True, coords="XYZABC",
                     x=0.3, y=-0.7, z=1.1)
-#: A freshly started GUI: rotary letters in the GEOMETRY string are no-ops.
+#: No axes named: rotary letters in the GEOMETRY string are no-ops.
 RO_NONE = offsets()
 
 
@@ -200,6 +202,46 @@ class TransformDifferentials(unittest.TestCase):
             with self.subTest(geometry=geometry):
                 np.testing.assert_array_equal(self.positions(geometry),
                                               self.positions("XYZ"))
+
+
+class FourthAxis(unittest.TestCase):
+    """A cut wrapped round a bar on A, through the offsets the widget reads
+    off status: G54 on the bar's centreline, the cut 20 mm off it."""
+
+    WRAP = ("G21 G17 G90\nG10 L2 P1 X0 Y-50 Z-80\nG54\n"
+            "G0 X0 Y0 Z20 A0\nG1 X30 A360 F1000\nM2\n")
+
+    def radii(self, geometry, linear_units):
+        """The cut's distances from the drawn X axis, in mm."""
+        class Widget(rs274.glcanon.GlCanonDraw):
+            def __init__(self):
+                self.trajcoordinates = "XYZA"
+                self.stat = types.SimpleNamespace(
+                    linear_units=linear_units,
+                    g5x_offset=[v * linear_units for v in (0, -50, -80)],
+                    g92_offset=[0, 0, 0])
+            def get_geometry(self): return geometry
+        record = parse(self.WRAP, geometry,
+                       ro=Widget().rotation_offsets()).program_geometry
+        cut = record.positions()[record.kinds == bake.KIND_FEED] * 25.4
+        self.assertGreater(len(cut), 10)
+        # all the way round, not a line
+        self.assertGreater(float(np.ptp(cut[:, 1])), 30)
+        return np.hypot(cut[:, 1], cut[:, 2])
+
+    # GEOMETRY = AXYZ and !AXYZ, reversed as the GUIs hand them over; status
+    # is in machine units, mm and inch
+    def test_wraps_about_the_machine_origin(self):
+        for units in (1.0, 1 / 25.4):
+            with self.subTest(linear_units=units):
+                np.testing.assert_allclose(self.radii("ZYXA", units),
+                                           np.hypot(50, 60), atol=1e-3)
+
+    def test_wraps_about_the_work_offset(self):
+        for units in (1.0, 1 / 25.4):
+            with self.subTest(linear_units=units):
+                np.testing.assert_allclose(self.radii("ZYXA!", units),
+                                           20, atol=1e-3)
 
 
 class FoamPlanes(unittest.TestCase):

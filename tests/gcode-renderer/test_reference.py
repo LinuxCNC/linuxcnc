@@ -53,8 +53,7 @@ SAMPLE_POINTS = [
     pt9(x=10, y=-5, z=2.5, a=15, b=-20, c=200, u=1, v=-2, w=3),
 ]
 
-# Geometry strings with NO rotary letters: axis_mask is irrelevant, so these are
-# safe to compare against the (process-global, sticky-mask) C state in any order.
+# Geometry strings with NO rotary letters: axis_mask is irrelevant.
 NONROTARY_GEOMETRIES = [
     "XYZ",
     "XYZUVW",
@@ -67,11 +66,7 @@ NONROTARY_GEOMETRIES = [
     "!XYZ",        # '!' is a no-op inside vertex9 (only flips respect_offsets)
     "XY;UV",       # ';' is a no-op inside vertex9 (foam plane split is higher up)
 ]
-# NB: geometries containing A/B/C are deliberately excluded here. The C
-# `roffsets.axis_mask` is OR-only (never cleared), so once any test enables a
-# rotary axis the mask stays set process-wide; an ABC geometry would then rotate
-# even with respect_offsets=0, making the comparison order-dependent. ABC
-# behaviour is covered explicitly (mask on) in test_reference_matches_c_rotary.
+# Geometries containing A/B/C are in test_reference_matches_c_rotary.
 
 
 class VertexTransform(unittest.TestCase):
@@ -104,8 +99,6 @@ class VertexTransform(unittest.TestCase):
 
     @unittest.skipUnless(_HAVE_LINUXCNC, "linuxcnc extension not importable")
     def test_reference_matches_c_nonrotary(self):
-        # Force respect_offsets off; non-rotary geometries ignore axis_mask, so
-        # the sticky C mask cannot perturb these regardless of test order.
         linuxcnc.gui_respect_offsets("", 0)
         ro = RotationOffsets(respect_offsets=False)
         for geo in NONROTARY_GEOMETRIES:
@@ -116,18 +109,20 @@ class VertexTransform(unittest.TestCase):
 
     @unittest.skipUnless(_HAVE_LINUXCNC, "linuxcnc extension not importable")
     def test_reference_matches_c_rotary(self):
-        # Setting the mask ON is deterministic regardless of prior state (the C
-        # mask is OR-only), so ABC-rotation cases compare cleanly.
-        coords = "XYZABC"
-        linuxcnc.gui_respect_offsets(coords, 1)
-        ro = RotationOffsets(respect_offsets=True, coords=coords)
-        for geo in ["XYZA", "XYZB", "XYZC", "XYZABC", "XYZ-AB", "!CXYZ"]:
-            for p in SAMPLE_POINTS:
-                with self.subTest(geometry=geo, point=p):
-                    r = ref.vertex9(p, geo, ro)
-                    c = linuxcnc.vertex9(geo, p)
-                    for a, b in zip(r, c):
-                        self.assertAlmostEqual(a, b, places=10)
+        # with and without respecting the offsets, and with an axis the
+        # machine does not have, whose letter then does nothing
+        for respect in (0, 1):
+            for coords in ("XYZABC", "XYZA", "XYZ"):
+                linuxcnc.gui_respect_offsets(coords, respect)
+                ro = RotationOffsets(respect_offsets=respect, coords=coords)
+                for geo in ["XYZA", "XYZB", "XYZC", "XYZABC", "XYZ-AB", "!CXYZ"]:
+                    for p in SAMPLE_POINTS:
+                        with self.subTest(respect=respect, coords=coords,
+                                          geometry=geo, point=p):
+                            r = ref.vertex9(p, geo, ro)
+                            c = linuxcnc.vertex9(geo, p)
+                            for a, b in zip(r, c):
+                                self.assertAlmostEqual(a, b, places=10)
 
 
 class Line9Subdivision(unittest.TestCase):

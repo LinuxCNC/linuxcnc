@@ -170,8 +170,8 @@ BakedPart = dict[str, Any]
 class RotationOffsets:
     """Mirror of the C global ``roffsets`` (from ``gui_respect_offsets``).
 
-    ``respect_offsets`` selects the offset-respecting rotation branch; when true
-    the A/B/C mask bits are set for each rotary letter present in ``coords``.
+    ``respect_offsets`` selects the offset-respecting rotation branch; the
+    A/B/C mask bits are set for each rotary letter present in ``coords``.
     A/B/C in the GEOMETRY string only rotate when the matching bit is set.
     """
 
@@ -182,13 +182,12 @@ class RotationOffsets:
         self.y = float(y)
         self.z = float(z)
         self.axis_mask = 0
-        if self.respect_offsets:
-            if "A" in coords:
-                self.axis_mask |= AXIS_MASK_A
-            if "B" in coords:
-                self.axis_mask |= AXIS_MASK_B
-            if "C" in coords:
-                self.axis_mask |= AXIS_MASK_C
+        if "A" in coords:
+            self.axis_mask |= AXIS_MASK_A
+        if "B" in coords:
+            self.axis_mask |= AXIS_MASK_B
+        if "C" in coords:
+            self.axis_mask |= AXIS_MASK_C
 
 
 DEFAULT_OFFSETS = RotationOffsets()

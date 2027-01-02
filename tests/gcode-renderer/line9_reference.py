@@ -34,10 +34,10 @@ class RotationOffsets:
     """Explicit mirror of the C-side global ``roffsets``.
 
     In C this is populated by ``linuxcnc.gui_respect_offsets(coords, respect)``:
-    ``respect`` toggles the offset-respecting rotation branch, and when it is
-    true the A/B/C bits are OR-ed into ``axis_mask`` for each rotary letter
-    present in ``coords`` (``[TRAJ]COORDINATES``). vertex9 only applies an
-    A/B/C rotation when the matching ``axis_mask`` bit is set.
+    ``respect`` toggles the offset-respecting rotation branch, and the A/B/C
+    bits of ``axis_mask`` are set for the rotary letters present in ``coords``
+    (``[TRAJ]COORDINATES``). vertex9 only applies an A/B/C rotation when the
+    matching ``axis_mask`` bit is set.
     """
 
     def __init__(self, respect_offsets=False, coords="", x=0.0, y=0.0, z=0.0):
@@ -46,17 +46,16 @@ class RotationOffsets:
         self.y = float(y)
         self.z = float(z)
         self.axis_mask = 0
-        if self.respect_offsets:
-            if "A" in coords:
-                self.axis_mask |= AXIS_MASK_A
-            if "B" in coords:
-                self.axis_mask |= AXIS_MASK_B
-            if "C" in coords:
-                self.axis_mask |= AXIS_MASK_C
+        if "A" in coords:
+            self.axis_mask |= AXIS_MASK_A
+        if "B" in coords:
+            self.axis_mask |= AXIS_MASK_B
+        if "C" in coords:
+            self.axis_mask |= AXIS_MASK_C
 
 
-#: Default state: no offset-respecting rotation, empty mask (rotary letters in
-#: the GEOMETRY string are no-ops). Matches a freshly started GUI.
+#: Default state: no offset-respecting rotation, no axes, so an empty mask
+#: (rotary letters in the GEOMETRY string are no-ops).
 DEFAULT_OFFSETS = RotationOffsets()
 
 
