@@ -120,6 +120,7 @@
 #define NCE_NEGATIVE_M_CODE_USED _("Negative m code used")
 #define NCE_NEGATIVE_OR_ZERO_Q_VALUE_USED _("Negative or zero q value used")
 #define NCE_NEGATIVE_P_WORD_USED _("Negative p word used")
+#define NCE_NEGATIVE_PECK_CLEARANCE_USED _("Negative peck clearance used")
 #define NCE_NEGATIVE_SPINDLE_SPEED_USED _("Negative spindle speed used")
 #define NCE_NEGATIVE_TOOL_ID_USED _("Negative tool id (tool not found)")
 #define NCE_NESTED_COMMENT_FOUND _("Nested comment found")

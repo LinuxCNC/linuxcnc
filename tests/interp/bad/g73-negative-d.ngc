@@ -1,0 +1,5 @@
+;Negative peck clearance used
+G21 G90 F100
+G0 X0 Y0 Z1
+G73 Z-3 R1 Q1 D-0.5
+M2
