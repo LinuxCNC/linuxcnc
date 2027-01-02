@@ -198,6 +198,29 @@ if not wait_for(lambda: all(s.homed[:3]), 5.0) or not seen_pair:
 else:
     print("%-28s homed" % "home all")
 
+# Homing the pair while joint 0 is still homing starts it next to joint
+# 0, and all three finish homed (#3314).
+sets("j0swpos", pos(0) - 3.0)
+sets("j1swpos", pos(1) - 3.0)
+sets("j2swpos", pos(2) - 3.0)
+errors()
+c.teleop_enable(0)
+c.wait_complete()
+c.home(0)
+c.wait_complete()
+if not wait_for(lambda: s.joint[0]["homing"], 5.0):
+    fail("concurrent: joint 0 did not start homing")
+c.home(1)
+if not wait_for(lambda: s.joint[0]["homing"] and s.joint[1]["homing"] and s.joint[2]["homing"], 5.0):
+    fail("concurrent: the pair did not start while joint 0 was homing")
+if not wait_for(lambda: all(s.homed[:3]) and not any(j["homing"] for j in s.joint[:3]), 30.0):
+    fail("concurrent: homed=%d,%d,%d" % tuple(s.homed[:3]))
+else:
+    print("%-28s homed" % "pair joins joint 0")
+msgs = errors()
+if msgs:
+    fail("concurrent: unexpected errors %s" % msgs)
+
 c.state(linuxcnc.STATE_ESTOP)
 c.wait_complete()
 
