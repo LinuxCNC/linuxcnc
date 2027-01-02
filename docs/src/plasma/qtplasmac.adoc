@@ -2472,7 +2472,7 @@ It is a good idea to switch back to the torch at the end of the program before t
 
 The user can switch between the torch and the scribe any number of times during a program by using the appropriate G-codes.
 
-Issuing *M3 S1* (without $_n_) will cause the machine to behave as if an *M3 $0 S1* had been issued and issuing *M5* (without $_n_) will cause the machine to behave as if an *M5 $0* had been issued.
+Issuing *M3 S1* (without $_n_) will cause the machine to behave as if an *M3 $0 S1* had been issued and issuing *M5* (without $_n_) will stop all tools, as *M5 $-1* does.
 This will control the torch firing by default in order to provide backward compatibility for previous G-code files.
 
 WARNING: If there is an existing manual tool change parameter set in the _<machine_name>_.hal file then QtPlasmaC will convert it to an automatic tool change.

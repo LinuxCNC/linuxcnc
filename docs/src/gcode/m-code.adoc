@@ -109,7 +109,8 @@ on what using % does not do.
 * 'M5 [$n]' - stop the selected spindle.
 
 Use $ to operate on specific spindles.
-If $ is omitted then the commands default to operating on spindle 0.
+If $ is omitted then 'M3' and 'M4' operate on spindle 0, and 'M5' stops all spindles.
+Use 'M5 $0' to stop only spindle 0.
 Use $-1 to operate on all active spindles.
 
 This example will start spindles 0, 1, and 2 simultaneously at different
