@@ -10,7 +10,6 @@ USERSRCS += $(EMCSVRSRCS)
 	$(Q)$(CXX) -o $@ $^ -lfmt $(LDFLAGS)
 TARGETS += ../bin/linuxcncsvr
 
-# disabled:	emc/task/iotaskintf.cc
 MILLTASKSRCS := \
 	emc/motion/emcmotglb.c \
 	emc/task/emctask.cc \
