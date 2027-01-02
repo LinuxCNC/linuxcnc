@@ -15,6 +15,8 @@
 ********************************************************************/
 
 #include "strutil.hh"
+#include <algorithm>
+#include <errno.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <fmt/format.h>
@@ -807,26 +809,29 @@ int sendProgramOpen(const char *program)
             return -1;
         }
 
-        /* send complete file content in chunks of sizeof(msg.remote_buffer) */
-        while(!(feof(fd))) {
-            size_t bytes_read = fread(&msg.remote_buffer, 1, sizeof(msg.remote_buffer), fd);
-            /* read error? */
-            if(bytes_read <= 0 && ferror(fd)) {
-                log_error("fread({}) error: {}\n", program, strerror(errno));
+        // An empty file still sends one filename-only request.
+        size_t remaining = msg.remote_filesize;
+        do {
+            const size_t count = std::min(remaining, sizeof(msg.remote_buffer));
+            if (fread(msg.remote_buffer, 1, count, fd) != count) {
+                log_error("fread({}) error: {}\n", program, strerror(ferror(fd) ? errno : EIO));
+                // Discard any chunks already accepted by task before a retry.
+                if (remaining < msg.remote_filesize) {
+                    EMC_TASK_PLAN_CLOSE close_msg;
+                    if (emcCommandSend(close_msg) != 0 || emcCommandWaitDone() != 0)
+                        log_error("Failed to discard partial upload of {}\n", program);
+                }
                 res = -1;
                 break;
             }
-            /* save amount of bytes written to buffer */
-            msg.remote_buffersize = bytes_read;
-            /* send chunk */
-            emcCommandSend(msg);
-            /* error happened? */
-            if(emcCommandWaitDone() != 0) {
+            msg.remote_buffersize = count;
+            if (emcCommandSend(msg) != 0 || emcCommandWaitDone() != 0) {
                 log_error("emcCommandSend() error\n");
                 res = -1;
                 break;
             }
-        }
+            remaining -= count;
+        } while (remaining > 0);
         fclose(fd);
         return res;
     }
