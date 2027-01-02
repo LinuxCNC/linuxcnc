@@ -59,6 +59,8 @@
 #include <ctype.h>		// isspace()
 #include <libintl.h>
 #include <locale.h>
+#include <deque>
+#include <memory>
 #include "motion/usrmotintf.h"
 #include <rtapi_string.h>	// rtapi_strlcpy()
 #include "tooldata/tooldata.hh"
@@ -92,10 +94,10 @@ using namespace std::chrono_literals;
 
 static emcmot_config_t emcmotConfig;
 
-/* time after which the user interface is declared dead
- * because it wouldn't read any more messages
+/* how many operator messages task keeps for a user interface
+ * that does not read them, the oldest goes first
  */
-#define DEFAULT_EMC_UI_TIMEOUT 5.0
+#define MAX_PENDING_MESSAGES 200
 
 
 // NML channels
@@ -168,44 +170,50 @@ void emctask_quit(int sig)
     signal(sig, emctask_quit);
 }
 
-/* make sure at least space bytes are available on
- * error channel; wait a bit to drain if needed
- */
-int emcErrorBufferOKtoWrite(int space, const char *caller)
+// operator messages the error channel had no room for yet, oldest first
+static std::deque<std::unique_ptr<NMLmsg>> pendingMessages;
+
+// hand the user interface as many pending messages as the channel has room for
+static int sendPendingMessages()
 {
-    // check channel for validity
-    if (emcErrorBuffer == NULL)
-	return -1;
-    if (!emcErrorBuffer->valid())
-	return -1;
+    int retval = 0;
 
-    double send_errorchan_timout = etime() + DEFAULT_EMC_UI_TIMEOUT;
-
-    while (etime() < send_errorchan_timout) {
-	if (emcErrorBuffer->get_space_available() < space) {
-	    esleep(10ms);
-	    continue;
-	} else {
+    while (!pendingMessages.empty()) {
+	NMLmsg &msg = *pendingMessages.front();
+	if (emcErrorBuffer->get_space_available() < msg.size * 2)
 	    break;
-	}
+	if (emcErrorBuffer->write(msg))
+	    retval = -1;
+	pendingMessages.pop_front();
     }
-    if (etime() >= send_errorchan_timout) {
-	log_debug(EMC_DEBUG_TASK_ISSUE, "timeout waiting for error channel to drain, caller=`{}' request={}\n", caller, space);
-	return -1;
-    } else {
-	// printf("--- %d bytes available after %f seconds\n", space, etime() - send_errorchan_timout + DEFAULT_EMC_UI_TIMEOUT);
-    }
-    return 0;
+    return retval;
 }
 
+/* Send a message to the user interface. Task never waits for the reader:
+ * what does not fit in the channel now goes out in a later cycle.
+ */
+static int sendOperatorMessage(std::unique_ptr<NMLmsg> msg)
+{
+    if (emcErrorBuffer == NULL || !emcErrorBuffer->valid())
+	return -1;
+
+    pendingMessages.push_back(std::move(msg));
+    int retval = sendPendingMessages();
+    if (pendingMessages.size() > MAX_PENDING_MESSAGES) {
+	static bool reported = false;
+	if (!reported)
+	    log_info("nobody reads the operator messages, the oldest are dropped\n");
+	reported = true;
+	pendingMessages.pop_front();
+    }
+    return retval;
+}
 
 // implementation of EMC error logger
 static int emcOperatorErrorV(bool echo, const char *fmt, va_list ap)
 {
-    EMC_OPERATOR_ERROR error_msg;
-
-    if ( emcErrorBufferOKtoWrite(sizeof(error_msg) * 2, "emcOperatorError"))
-	return -1;
+    auto msg = std::make_unique<EMC_OPERATOR_ERROR>();
+    EMC_OPERATOR_ERROR &error_msg = *msg;
 
     if (NULL == fmt) {
 	return -1;
@@ -231,7 +239,7 @@ static int emcOperatorErrorV(bool echo, const char *fmt, va_list ap)
     if (echo) {
 	log_info("{}\n", error_msg.error);
     }
-    return emcErrorBuffer->write(error_msg);
+    return sendOperatorMessage(std::move(msg));
 }
 
 int emcOperatorError(const char *fmt, ...)
@@ -258,11 +266,9 @@ int emcOperatorErrorNoEcho(const char *fmt, ...)
 
 int emcOperatorText(const char *fmt, ...)
 {
-    EMC_OPERATOR_TEXT text_msg;
+    auto msg = std::make_unique<EMC_OPERATOR_TEXT>();
+    EMC_OPERATOR_TEXT &text_msg = *msg;
     va_list ap;
-
-    if ( emcErrorBufferOKtoWrite(sizeof(text_msg) * 2, "emcOperatorText"))
-	return -1;
 
     // write args to NML message (ignore int text code)
     va_start(ap, fmt);
@@ -273,16 +279,14 @@ int emcOperatorText(const char *fmt, ...)
     text_msg.text[LINELEN - 1] = 0;
 
     // write it
-    return emcErrorBuffer->write(text_msg);
+    return sendOperatorMessage(std::move(msg));
 }
 
 int emcOperatorDisplay(const char *fmt, ...)
 {
-    EMC_OPERATOR_DISPLAY display_msg;
+    auto msg = std::make_unique<EMC_OPERATOR_DISPLAY>();
+    EMC_OPERATOR_DISPLAY &display_msg = *msg;
     va_list ap;
-
-    if ( emcErrorBufferOKtoWrite(sizeof(display_msg) * 2, "emcOperatorDisplay"))
-	return -1;
 
     // write args to NML message (ignore int display code)
     va_start(ap, fmt);
@@ -293,7 +297,7 @@ int emcOperatorDisplay(const char *fmt, ...)
     display_msg.display[LINELEN - 1] = 0;
 
     // write it
-    return emcErrorBuffer->write(display_msg);
+    return sendOperatorMessage(std::move(msg));
 }
 
 /*
@@ -3008,6 +3012,7 @@ int main(int argc, char *argv[])
         task_beat++;  // Task's heartbeat
 
         check_ini_hal_items(emcStatus->motion.traj.joints);
+        sendPendingMessages();
         // read command
         if (0 != emcCommandBuffer->read()) {
             // got a new command, so clear out errors

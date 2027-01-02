@@ -1,3 +1,6 @@
 
 This test verifies some of Motion's Status variables.
 
+It also sends more operator messages than the error channel holds before it
+reads any: every command must complete and every message must arrive, in
+order.
