@@ -63,11 +63,6 @@ where it can be redirected to a file or piped to some other program.
   The number of times that *sampler* has tried to write data to the HAL
   pins but found no room in the FIFO. It increments whenever *full* is
   true, and can be reset by the *setp* command.
-**sampler.**_N_**.sample-num** sint read/write::
-  This parameter is never set and should not be used. +
-  The asynchronous nature of the RT/non-RT interaction means you cannot tell which exact sample you are at.
-  The sample number must be retrieved by the reader of the stream queue.
-  The sample number can be printed in the first column of the output from *halsampler*(1), using the _-t_ option.
 
 == SEE ALSO
 
