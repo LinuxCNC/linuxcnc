@@ -245,16 +245,16 @@ extern struct emcmot_error_t *emcmotError;
 ************************************************************************/
 
 /* function definitions */
-extern void emcmotCommandHandler(void *arg, long period);
-extern void emcmotController(void *arg, long period);
-extern void emcmotSetCycleTime(unsigned long nsec);
+void emcmotCommandHandler(void *arg, long period);
+void emcmotController(void *arg, long period);
+void emcmotSetCycleTime(unsigned long nsec);
 
 /* these are related to synchronized I/O */
-extern void emcmotDioWrite(int index, char value);
-extern void emcmotAioWrite(int index, double value);
+void emcmotDioWrite(int index, char value);
+void emcmotAioWrite(int index, double value);
 
-extern void emcmotSetRotaryUnlock(int axis, int unlock);
-extern int emcmotGetRotaryIsUnlocked(int axis);
+void emcmotSetRotaryUnlock(int axis, int unlock);
+int emcmotGetRotaryIsUnlocked(int axis);
 
 //
 // Try to change the Motion mode to Teleop.
@@ -267,16 +267,16 @@ extern int emcmotGetRotaryIsUnlocked(int axis);
 void switch_to_teleop_mode(void);
 
 /* recalculates jog limits */
-extern void refresh_jog_limits(emcmot_joint_t *joint,int joint_num);
+void refresh_jog_limits(emcmot_joint_t *joint,int joint_num);
 /* handles 'homed' flags, see command.c for details */
-extern void clearHomes(int joint_num);
+void clearHomes(int joint_num);
 
 void spindle_off(int n);
 
-extern void emcmot_config_change(void);
-extern void emcmotToolOffsetChanged(const EmcPose *from, const EmcPose *to,
-                                    const EmcPose *expected, int have_expected);
-extern void reportError(const char *fmt, ...) __attribute__((format(printf,1,2))); /* Use the rtapi_print call */
+void emcmot_config_change(void);
+void emcmotToolOffsetChanged(const EmcPose *from, const EmcPose *to,
+                             const EmcPose *expected, int have_expected);
+void reportError(const char *fmt, ...) __attribute__((format(printf,1,2))); /* Use the rtapi_print call */
 
 
 int joint_is_lockable(int joint_num);
@@ -324,7 +324,7 @@ int joint_is_lockable(int joint_num);
 
 /* PLANNER_SWITCH_DEFER (reversible): defined in command.c, called each servo cycle
  * from emcmotController() to apply a latched planner-type switch once motion is idle. */
-extern void emcmotApplyPendingPlannerType(void);
+void emcmotApplyPendingPlannerType(void);
 
 /* joint flags */
 
