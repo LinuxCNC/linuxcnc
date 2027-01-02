@@ -955,9 +955,12 @@ int Interp::convert_control_functions(block_pointer block, // pointer to a block
 		settings->skipping_start = settings->sequence_number;
 	    }
 	} else {
-	    // this is the end of a 'do'
+	    // this is the end of a 'do', and of a break or continue in it
+	    bool breaking = settings->doing_break;
+	    settings->doing_break = 0;
+	    settings->doing_continue = 0;
 	    // test the condition
-	    if ((settings->test_value != 0.0) && !settings->doing_break) {
+	    if ((settings->test_value != 0.0) && !breaking) {
 		// true - loop on back
 		logOword("looping back to: [%s] in 'do while'",
 			 block->o_name);
@@ -966,7 +969,6 @@ int Interp::convert_control_functions(block_pointer block, // pointer to a block
 		// false
 		logOword("not looping back to: [%s] in 'do while'",
 			 block->o_name);
-		settings->doing_break = 0;
 	    }
 	}
 	break;
@@ -1165,6 +1167,7 @@ int Interp::convert_control_functions(block_pointer block, // pointer to a block
 	    (0 == strcmp(settings->skipping_o, block->o_name))) {
 	    // we were skipping, so this is the end
 	    settings->skipping_o = NULL;
+	    settings->doing_break = 0;
 
 	    if (settings->doing_continue) {
 		settings->doing_continue = 0;
