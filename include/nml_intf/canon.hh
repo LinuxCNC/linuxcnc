@@ -289,6 +289,10 @@ extern int CANON_MOVE_REFUSED(char *message, size_t messagesize);
    call, because a joint would leave its travel along it, 0 otherwise.
    The refused move and every move after it are dropped until then. */
 
+extern void CANON_SKIPPED_TOOL_OFFSET(void);
+/* Called from emctask where a run from a line starts: hands motion the tool
+   offset the lines stepped over left in force. */
+
 extern void USE_LENGTH_UNITS(CANON_UNITS u);
 
 /* Use the specified units for length. Conceptually, the units must

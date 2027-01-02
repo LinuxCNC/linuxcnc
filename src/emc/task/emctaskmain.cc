@@ -578,6 +578,7 @@ interpret_again:
 						       emcStatus->motion.traj.actualPosition.u,
 						       emcStatus->motion.traj.actualPosition.v,
 						       emcStatus->motion.traj.actualPosition.w);
+				CANON_SKIPPED_TOOL_OFFSET();
 				emcTaskPlanSynch();
 				skip_end();
 			    }
@@ -656,6 +657,7 @@ interpret_again:
 				if ((emcStatus->task.readLine + 1 == programStartLine)  &&
 				    (emcTaskPlanLevel() == 0))  {
 
+				    CANON_SKIPPED_TOOL_OFFSET();
 				    emcTaskPlanSynch();
 
                                     // reset programStartLine so we don't fall into our stepping routines
