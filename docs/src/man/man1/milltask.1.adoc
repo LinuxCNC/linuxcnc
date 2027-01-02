@@ -81,6 +81,84 @@ soon as altered values are propagated to the motion module.
 *ini.traj_arc_blend_ramp_freq*::
   Allows adjustment of \[TRAJ]*ARC_BLEND_RAMP_FREQ*
 
+=== Task pins (task.*)
+
+*milltask* also creates the *task* component. Its pins carry the names
+of the *halui*(1) pins they stand for, under `task.` instead of
+`halui.`, and act the same way. Unlike the `ini.*` pins they exist
+before the `[HAL]HALFILE` files run, so a configuration can net them
+there.
+
+The output pins are updated once per task cycle from task's own status:
+
+*task.machine.units-per-mm* real out::
+  Machine units per mm.
+*task.estop.is-activated* bool out::
+  The machine is in E-stop.
+*task.mode.is-manual*, *task.mode.is-auto*, *task.mode.is-mdi* bool out::
+  The task mode.
+*task.mode.is-joint* bool out::
+  Motion is in joint mode.
+*task.program.is-idle*, *task.program.is-running*, *task.program.is-paused* bool out::
+  What the interpreter does.
+*task.program.optional-stop.is-on*, *task.program.block-delete.is-on* bool out::
+  Optional stop and block delete.
+*task.max-velocity.value*, *task.feed-override.value*, *task.rapid-override.value* real out::
+  The maximum velocity and the overrides.
+*task.spindle.*__N__*.override.value* real out::
+  The spindle override of spindle _N_.
+*task.joint.*__N__*.on-soft-min-limit*, *task.joint.*__N__*.on-soft-max-limit*, *task.joint.*__N__*.override-limits* bool out::
+  The soft limits of joint _N_, and whether its limits are overridden.
+*task.axis.*__L__*.pos-feedback*, *task.axis.*__L__*.pos-relative* real out::
+  The Cartesian feedback position of axis _L_, and its position relative
+  to the current offsets (what a DRO shows).
+*task.tool.number* uint out::
+  The tool in the spindle.
+*task.tool.diameter* real out::
+  Its diameter.
+
+The input pins act on a rising edge, like halui's, and send the same
+command a user interface would. *task.spindle.*__N__*.increase* and
+*.decrease* also act on the falling edge, which ends the change.
+
+*task.machine.on*, *task.machine.off* bool in::
+  Turn the machine on or off.
+*task.estop.reset* bool in::
+  Leave E-stop.
+*task.estop.activate* bool in::
+  Request E-stop. See the note below.
+*task.mode.teleop*, *task.mode.joint* bool in::
+  Switch motion to world or joint mode.
+*task.mist.on*, *task.mist.off*, *task.flood.on*, *task.flood.off* bool in::
+  Coolant.
+*task.program.run*, *task.program.pause*, *task.program.resume*, *task.program.step*, *task.program.stop* bool in::
+  Run, pause, resume, step or stop the open program.
+*task.abort* bool in::
+  Abort.
+*task.program.optional-stop.on*, *.off*, *task.program.block-delete.on*, *.off* bool in::
+  Optional stop and block delete.
+*task.home-all* bool in::
+  Home all joints. Only there when `[JOINT_0]HOME_SEQUENCE` is set.
+*task.joint.*__N__*.home*, *task.joint.*__N__*.unhome* bool in::
+  Home or unhome joint _N_.
+*task.spindle.*__N__*.start*, *.stop*, *.forward*, *.reverse*, *.increase*, *.decrease*, *.brake-on*, *.brake-off* bool in::
+  Spindle _N_.
+
+A command from an input pin has no serial number of its own. The status
+keeps echoing the last command a user interface sent, and an input pin
+command that task refuses does not make that one read as failed. The
+status still shows what task is doing, though: a user interface that
+waits for its last command to be done (*wait_complete()* in Python) also
+waits while a program started from a pin runs. With halui, whose pins
+send NML commands, that wait ended as soon as halui sent one.
+
+IMPORTANT: *task.estop.activate*, like *halui.estop.activate*, is not a
+safety input. It is an edge that task handles in its next cycle, after
+any command already waiting, as it would a user interface's E-stop
+button. It does not hold the machine in E-stop either. An E-stop chain
+belongs on *iocontrol.0.emc-enable-in*, which is a level, and on the
+hardware itself.
+
 == NOTES
 
 The *inihal* pins cannot be linked or set in a HAL file that is
