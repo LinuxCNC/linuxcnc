@@ -797,8 +797,9 @@ proc prompt_copy configname {
             file      {file copy "$f" $copytodir}
             directory { # recursive copy of subdirs
                         if {$is_special } {
-                          # -r recursive
-                          exec cp -r [file join $chosendir $f] $copytodir
+                          # -r recursive, -L dereference:
+                          # relative links would not resolve in the copy
+                          exec cp -rL [file join $chosendir $f] $copytodir
                         }
                       }
             default   {puts stderr \
