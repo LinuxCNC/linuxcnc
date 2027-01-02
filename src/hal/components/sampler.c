@@ -81,7 +81,6 @@ typedef struct {
     hal_bool_t full;		/* pin: overrun flag */
     hal_bool_t enable;		/* pin: enable sampling */
     hal_sint_t overruns;	/* pin: number of overruns */
-    hal_sint_t sample_num;	/* pin: sample ID / timestamp */
     hal_refs_u pins[HAL_STREAM_MAX_PINS];
     int num_pins;
 } sampler_t;
@@ -215,11 +214,6 @@ static int init_sampler(int num, sampler_t *str)
     retval = hal_pin_new_sint(comp_id, HAL_IO, &str->overruns, 0, "%s%d.overruns", strbase, num);
     if (retval != 0 ) {
         rtapi_print_msg(RTAPI_MSG_ERR, "SAMPLER: ERROR: 'overruns' parameter export failed\n");
-        return -EIO;
-    }
-    retval = hal_pin_new_sint(comp_id, HAL_IO, &str->sample_num, 0, "%s%d.sample-num", strbase, num);
-    if (retval != 0 ) {
-        rtapi_print_msg(RTAPI_MSG_ERR, "SAMPLER: ERROR: 'sample-num' parameter export failed\n");
         return -EIO;
     }
 
