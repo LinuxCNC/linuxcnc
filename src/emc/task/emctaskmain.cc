@@ -2725,7 +2725,9 @@ constexpr auto RETRY_TIME = 10s;     // wait for subsystems to come up
         return -1;
     }
 
-    // initialize motion
+    // Initialize motion. It cannot answer before the HAL files are loaded and
+    // the realtime threads run, and only the linuxcnc script knows when that
+    // is, so the script limits this wait.
     end = RETRY_TIME;
     good = 0;
     do {
@@ -2733,8 +2735,10 @@ constexpr auto RETRY_TIME = 10s;     // wait for subsystems to come up
 	    good = 1;
 	    break;
 	}
-	esleep(RETRY_INTERVAL);
-	end -= RETRY_INTERVAL;
+	if (!usrmotWaitingForMotion()) {
+	    esleep(RETRY_INTERVAL);
+	    end -= RETRY_INTERVAL;
+	}
 	if (done) {
 	    emctask_shutdown();
 	    exit(1);

@@ -1824,7 +1824,9 @@ int emcMotionInit()
     r = emcTrajInit(); // we want to check Traj first, the sane defaults for units are there
     // it also determines the number of existing joints, and axes
     if (r != 0) {
-        log_info("{}: emcTrajInit failed\n", __FUNCTION__);
+        if (!usrmotWaitingForMotion()) {
+            log_info("{}: emcTrajInit failed\n", __FUNCTION__);
+        }
         return -1;
     }
 

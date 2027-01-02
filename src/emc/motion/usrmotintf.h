@@ -66,6 +66,10 @@ extern "C" {
    Return values are as per the #defines above */
     extern int usrmotWriteEmcmotCommand(emcmot_command_t * c);
 
+/* usrmotWaitingForMotion() is true while commands have been sent but
+   motion has never answered one, as before the realtime threads run */
+    extern bool usrmotWaitingForMotion(void);
+
 /* usrmotInit() initializes communication with the emcmot process */
     extern int usrmotInit(const char *name);
 
