@@ -863,6 +863,14 @@ int Interp::read_items(block_pointer block,      //!< pointer to a block being f
   for (; counter < length;) {
     CHP(read_one_item(line, &counter, block, parameters));
   }
+
+  // U and W without such an axis are only for G71 and G72
+  int motion = block->g_modes[GM_MOTION];
+  if (motion != G_71 && motion != G_71_1 && motion != G_71_2 &&
+      motion != G_72 && motion != G_72_1 && motion != G_72_2) {
+    CHKS((block->u_flag && !_readers[(int)'u']), _("Bad character '%c' used"), 'u');
+    CHKS((block->w_flag && !_readers[(int)'w']), _("Bad character '%c' used"), 'w');
+  }
   return INTERP_OK;
 }
 
@@ -1213,6 +1221,8 @@ int Interp::read_one_item(
   CHKS(((letter < ' ') || (letter > 'z')),
 	_("Bad character '\\%03o' used"), (unsigned char)letter);
   function_pointer = _readers[(int) letter]; /* Find the function pointer in the array */
+  if (function_pointer == NULL && (letter == 'u' || letter == 'w'))
+    function_pointer = default_readers[(int) letter]; /* read_items() decides */
   CHKS((function_pointer == NULL),
 	(!isprint(letter) || isspace(letter)) ?
 	    _("Bad character '\\%03o' used") : _("Bad character '%c' used"), letter);

@@ -1,0 +1,13 @@
+(G72 on a profile with a slot only 0.0002 wide.  The offset walls of)
+(the slot met 250 mm below the part, and the passes followed them down)
+(there: 1.3 million moves.  Now an error: the slot is narrower than D.)
+G18 G21 G90 G7 F100
+o100 sub
+G1 X0.0000 Z2.5253
+G1 X0.0001 Z2.5249
+G1 X0.0001 Z-2.2587
+G1 X0.0000 Z-4.8642
+o100 endsub
+G0 X0.0001 Z12.1064
+G72 Q100 X0.0001 Z12.1064 D1.1090 I0.0010 R1.2399
+M2

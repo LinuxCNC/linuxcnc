@@ -1,0 +1,60 @@
+(Test U and W on G71/G72: U and W)
+G18 G21 G90 F100
+o100 sub
+G1 X10 Z0
+G1 Z-20
+G1 X15 Z-25
+G1 Z-32
+G1 X20
+G1 X26 Z-35
+G1 Z-45
+o100 endsub
+o200 sub
+G1 X10 Z0
+G1 X20
+G1 Z-5
+G1 X30 Z-10
+o200 endsub
+o300 sub
+G1 X31
+G1 Z-58
+G1 X25
+G1 Z-63
+G1 X23
+G1 Z-70
+o300 endsub
+o400 sub
+G1 X10 Z0
+G1 Z-10
+G1 X20
+G1 Z-15
+G1 X16
+G1 Z-20
+G1 X24
+G1 Z-30
+o400 endsub
+(G71: U is D, W is E, U is a diameter in G7)
+G7 G0 X30 Z2
+G71 Q100 X30 Z2 I1 R0.5 U2 W0.1
+G8 G0 X30 Z2
+G71 Q100 X30 Z2 I1 R0.5 U1 W0.1
+(Only U: W is 0, nothing left on the walls)
+G7 G0 X30 Z2
+G71 Q100 X30 Z2 I1 R0.5 U2
+(Only W: U is 0, E with no D)
+G7 G0 X30 Z2
+G71 Q100 X30 Z2 I1 R0.5 W0.1
+(A bore)
+G7 G0 X22 Z1.8
+G71 Q300 X22 Z1.8 I1 R0.3 U2 W0.1
+(G72: W is D, U is E)
+G7 G0 X32 Z2
+G72 Q200 X32 Z2 I1 R0.5 U0.2 W1
+G8 G0 X32 Z2
+G72 Q200 X32 Z2 I1 R0.5 U0.1 W1
+G7 G0 X32 Z2
+G72 Q200 X32 Z2 I1 R0.5 W1
+(A pocket with negative stock: the floor at X16 is cut at X15.5)
+G8 G0 X30 Z2
+G71 Q400 X30 Z2 I1 R0.5 U-0.5
+M2
