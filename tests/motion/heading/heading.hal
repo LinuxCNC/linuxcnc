@@ -1,6 +1,6 @@
 # HAL file for sampling motion heading data
 
-loadrt sampler depth=400 cfg=ssfffffffbff
+loadrt sampler depth=400 cfg=ssfffffffbfff
 
 # disable sampler before adding the function
 setp sampler.0.enable 0
@@ -18,5 +18,6 @@ net arc-center-z   motion.interp.arc-center-z   => sampler.0.pin.6
 net heading        motion.interp.heading        => sampler.0.pin.7
 net normal-heading motion.interp.normal-heading => sampler.0.pin.8
 net iscircle       motion.interp.iscircle       => sampler.0.pin.9
-net x-pos-fb       joint.0.pos-fb               => sampler.0.pin.10
-net y-pos-fb       joint.1.pos-fb               => sampler.0.pin.11
+net x-pos-cmd      axis.x.pos-cmd               => sampler.0.pin.10
+net y-pos-cmd      axis.y.pos-cmd               => sampler.0.pin.11
+net z-pos-cmd      axis.z.pos-cmd               => sampler.0.pin.12

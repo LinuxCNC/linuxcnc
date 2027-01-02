@@ -184,6 +184,8 @@ typedef struct {
                             // TC_JOINT (coords.joint)
     int active;            // this motion is being executed
     int canon_motion_type;  // this motion is due to which canon function?
+    int full_circle;        // a full turn in the plane, not a helix or a
+                            // spiral, as programmed (before blends trim it)
     int term_cond;          // gcode requests continuous feed at the end of
                             // this segment (g64 mode)
 

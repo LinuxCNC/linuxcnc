@@ -43,6 +43,7 @@ int tcGetStartAccelUnitVector(TC_STRUCT const * const tc, PmCartesian * const ou
 int tcGetEndTangentUnitVector(TC_STRUCT const * const tc, PmCartesian * const out);
 int tcGetStartTangentUnitVector(TC_STRUCT const * const tc, PmCartesian * const out);
 int tcGetCurrentTangentUnitVector(TC_STRUCT const * const tc, PmCartesian * const out);
+void tcGetCurrentCurvature(TC_STRUCT const * const tc, PmCartesian * const center, double * const radius);
 
 double tcGetDistanceToGo(TC_STRUCT const * const tc, int direction);
 double tcGetTarget(TC_STRUCT const * const tc, int direction);

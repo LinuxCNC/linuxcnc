@@ -110,6 +110,27 @@ int arcPoint(SphericalArc const * const arc, double progress, PmCartesian * cons
     return TP_ERR_OK;
 }
 
+/**
+ * Unit tangent of the arc at the given progress, the derivative of arcPoint.
+ */
+int arcTangentAtProgress(SphericalArc const * const arc, double progress, PmCartesian * const out)
+{
+    double net_progress = progress - arc->line_length;
+    if (net_progress <= 0.0 && arc->line_length > 0) {
+        // Still on the straight lead-in
+        *out = arc->uTan;
+    } else {
+        double angle_in = net_progress / arc->radius;
+        // d/d(angle_in) of the SLERP in arcPoint, without the common
+        // 1/Sangle factor, which the normalization removes
+        PmCartesian d0, d1;
+        pmCartScalMult(&arc->rStart, -cos(arc->angle - angle_in), &d0);
+        pmCartScalMult(&arc->rEnd, cos(angle_in), &d1);
+        pmCartCartAdd(&d0, &d1, out);
+    }
+    return pmCartUnitEq(out);
+}
+
 int arcLength(SphericalArc const * const arc, double * const length)
 {
     *length = arc->radius * arc->angle + arc->line_length;

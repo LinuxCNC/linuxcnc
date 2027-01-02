@@ -8,151 +8,164 @@ import time
 import sys
 import os
 import math
+import re
 
 
 INTERPTIMEOUT = 5   # Max 5 seconds to wait for the interpreter
 GCODETIMEOUT  = 120  # Max 60 seconds for the gcode file to run12
 
 #
-# Sample collection routine
+# Sample checks
 #
+# Fields: line-number, motion-type, feedrate, arc-radius, arc-center-x,
+#         arc-center-y, arc-center-z, heading, normal-heading, iscircle,
+#         x-pos-cmd, y-pos-cmd, z-pos-cmd
+#
+# The heading comes from the trajectory planner's tangent and must match the
+# direction of travel on every sample. The chord between two samples has the
+# direction halfway between them, so it is compared with the mean of the two
+# headings; where the heading changes at a stop (it turns to the next segment
+# before that starts moving), the chord is that of the second one. A single
+# sample may miss where the path turns fast.
+#
+# The normal must be 90 degrees from the heading on the side the path turns
+# to, on arcs and in blends, checked like the heading.
+#
+# Radius and centre are the trajectory planner's centre of curvature of the
+# path at the current point, on arcs and on blend arcs, and must match the
+# commanded position on every sample: the distance to the centre is the
+# radius, and the normal points to the centre. is-circle may only be set on
+# a line whose comment calls it a circle, and must be set on each of them.
+HEADING_MAXMISSES = 1
+ARC_MAXMISSES = 1
+RADIUS_TOL = 0.001    # machine units
+ANGLE_TOL = 0.001     # degrees, for values computed from the same position
+TRAVEL_TOL = 0.01     # degrees, heading against the direction of travel
+
 nsamples = 0
 lastsample = None
-lastrecnum = 0
-ctr = 0
+failed = False
+misses = {}
 
-def is_arc_valid(sample, tolerance):
-    """
-    Validates circularity, radius accuracy, and G2/G3 heading consistency.
-    Returns True on pass, False on failure.
-    """
-    global ctr
-    # Extract Fields
-    motion_type = sample[1]      # 20=G2, 30=G3
-    expected_radius = sample[3]
-    cx, cy = sample[4], sample[5]
-    heading = sample[7]
-    normal_heading = sample[8]
-    x = sample[10]
-    y = sample[11]
-    # 2. Radius Check: Distance from tool (x,y) to center (cx,cy)
-    actual_radius = math.hypot(x - cx, y - cy)
-    if abs(actual_radius - expected_radius) > tolerance:
-        ctr = ctr + 1
-        if ctr > 40:
-            print(f"FAIL Radius after 40 times: Expected {expected_radius}, Got {actual_radius:.4f}")
-            ctr = 0
-            return False
-    ctr = 0
-    # 3. Normal Direction Check: Normal must point from tool to center
-    angle_to_center = math.degrees(math.atan2(cy - y, cx - x)) % 360
-    norm_diff = abs(angle_to_center - (normal_heading % 360))
-    if norm_diff > 180: norm_diff = 360 - norm_diff
+def angle_diff(a, b):
+    d = abs(a - b) % 360
+    return 360 - d if d > 180 else d
 
-    if norm_diff > tolerance:
-        print(f"FAIL Normal: Expected {angle_to_center:.4f}, Got {normal_heading:.4f}")
+def check(name, ok, message, maxmisses=ARC_MAXMISSES):
+    """Count a miss of check name; return False once it misses too often."""
+    if ok:
+        misses[name] = 0
+        return True
+    misses[name] = misses.get(name, 0) + 1
+    if misses[name] == maxmisses + 1:
+        print("FAIL {} for more than {} samples: {}".format(name, maxmisses, message))
         return False
-    # 4. Tangency/Direction Check: (Heading vs Normal)
-    #G2 (20): Heading should be Normal + 90
-    #G3 (30): Heading should be Normal - 90 (or + 270)
-    diff = (heading - normal_heading) % 360
-
-    if motion_type == 20:   # G2
-        if abs(diff - 90) > tolerance:
-            print(f"FAIL: G2 normal heading outside of tolerance",diff)
-            return False
-    elif motion_type == 30: # G3
-        if abs(diff - 270) > tolerance:
-            print(f"FAIL: G3 normal heading outside of tolerance",diff)
-            return False
     return True
 
+# The axes of the heading in each plane: (horizontal, vertical) sample index
+PLANE_AXES = {17: (10, 11), 18: (12, 10), 19: (11, 12)}
+planes = {}   # ngc line number -> active plane (17, 18 or 19)
+circle_lines = set()   # ngc lines that program a full circle
+circles_seen = set()   # ... where is-circle was set
 
-def is_heading_valid(sample1, sample2, tolerance=0.1):
-    """
-    Returns True if the travel direction between two samples
-    matches the reported heading within a given tolerance.
-    """
-    global ctr
-    if sample1[0] != sample2[0]:
-        ctr = ctr + 1
-    if ctr < 5:  #allow to settle on change of segment
+def read_planes(ngcfile):
+    """The active plane on each line of the program."""
+    plane = 17
+    with open(ngcfile) as f:
+        for number, line in enumerate(f, 1):
+            for word in re.findall(r"G\s*(1[789])(?![0-9.])", line.split(";")[0].upper()):
+                plane = int(word)
+            planes[number] = plane
+            if "circle" in line.partition(";")[2].lower():
+                circle_lines.add(number)
+
+def check_arc(sample):
+    """Radius, centre and normal against the position, where the path curves."""
+    plane = planes.get(sample[0], 17)
+    ih, iv = PLANE_AXES[plane]
+    radius = sample[3]
+    centre = (sample[4], sample[5], sample[6])
+    position = (sample[10], sample[11], sample[12])
+    if radius == 0.0:
+        return check("centre", centre == (0.0, 0.0, 0.0),
+                     "line {}: radius 0, centre {}".format(sample[0], centre))
+    ok = True
+    distance = math.dist(position, centre)
+    ok &= check("radius", abs(distance - radius) <= RADIUS_TOL,
+                "line {}: radius {:.6f}, distance to the centre {:.6f}".format(
+                    sample[0], radius, distance))
+    # The normal points from the tool to the centre, in the active plane
+    to_centre = math.degrees(math.atan2(centre[iv - 10] - position[iv - 10],
+                                        centre[ih - 10] - position[ih - 10]))
+    ok &= check("normal", angle_diff(to_centre, sample[8]) <= ANGLE_TOL,
+                "line {}: to the centre {:.4f}, normal {:.4f}".format(
+                    sample[0], to_centre, sample[8]))
+    return ok
+
+def check_circle(sample):
+    """is-circle only on the lines that program a full circle."""
+    if not sample[9]:
         return True
-    else:
-        ctr = 0  #Reset
-    # Extract coords and reported heading
-    x1, y1 = sample1[10], sample1[11]
-    x2, y2 = sample2[10], sample2[11]
-    reported_heading = sample2[7]
+    circles_seen.add(sample[0])
+    return check("iscircle", sample[0] in circle_lines and sample[3] > 0.0,
+                 "line {} G{}: is-circle with radius {}".format(
+                     sample[0], sample[1] // 10, sample[3]))
 
-    dx = x2 - x1
-    dy = y2 - y1
+def check_side(sample1, sample2):
+    """The normal is 90 degrees from the heading, on the side the path turns to."""
+    turn = (sample2[7] - sample1[7] + 180) % 360 - 180
+    if abs(turn) < 1e-6 or abs(turn) > 90:
+        return True  # not turning, or a new segment at a stop
+    expected = sample2[7] + (90 if turn > 0 else -90)
+    return check("side", angle_diff(expected, sample2[8]) <= ANGLE_TOL,
+                 "line {} G{}: heading {:.4f}, turn {:.4f}, normal {:.4f}".format(
+                     sample2[0], sample2[1] // 10, sample2[7], turn, sample2[8]),
+                 HEADING_MAXMISSES)
 
-    # Avoid calculation if there is no movement (prevents jitter errors)
-    if math.hypot(dx, dy) < 1e-9:
-        return True
-
-    # Calculate angle: atan2(y, x) -> degrees
-    calculated_heading = math.degrees(math.atan2(dy, dx))
-
-    # Normalize to 0-360 if your system doesn't use negative degrees
-    if calculated_heading < 0:
-        calculated_heading += 360
-
-    # Standardize reported_heading to same 0-360 range if needed
-    if reported_heading < 0:
-        reported_heading += 360
-
-    # Handle the "wrap-around" case (e.g., 359.9 is near 0.1)
-    diff = abs(calculated_heading - reported_heading)
-    if diff > 180:
-        diff = 360 - diff
-    return(diff <= tolerance)
+def check_travel(sample1, sample2):
+    """The heading against the direction between two positions."""
+    ih, iv = PLANE_AXES[planes.get(sample2[0], 17)]
+    dh = sample2[ih] - sample1[ih]
+    dv = sample2[iv] - sample1[iv]
+    if math.hypot(dh, dv) < 1e-9:
+        return True  # no movement in the plane, no direction
+    travel = math.degrees(math.atan2(dv, dh))
+    h1, h2 = math.radians(sample1[7]), math.radians(sample2[7])
+    mean = math.degrees(math.atan2(math.sin(h1) + math.sin(h2),
+                                   math.cos(h1) + math.cos(h2)))
+    error = min(angle_diff(travel, mean), angle_diff(travel, sample2[7]))
+    return check("heading", error <= TRAVEL_TOL,
+                 "line {} G{}: heading {:.4f}, travel {:.4f}".format(
+                     sample2[0], sample2[1] // 10, sample2[7], travel),
+                 HEADING_MAXMISSES)
 
 def parse_sample(sample):
-    """
-    Parses a tuple of sampler data for tests
-    Fields: line-number, motion-type, feedrate, arc-radius, arc-center-x, arc-center-y, arc-center-z,
-            heading, normal-heading, iscircle, x-pos-fb, y-pos-fb
-    """
-    global lastsample
-    global lastrecnum
-
+    """Check one sample against the one before it. Return False on failure."""
     print("{:6d} {}".format(nsamples, sample))
-
-    if None == lastsample or sample[0] != lastsample[0]:
+    if sample[1] not in (0, 10, 20, 30):
         return True
-    if sample[1] not in (00,10,20,30):
-        print("Gcode line is not G0,G1,G2 or G3, nothing to do")
-        return True
-    if (sample[1] == 20 or sample[1] == 30):
-        # gcode is G2 but G3
-        if not is_arc_valid(sample, 0.001):
-            print("G2/G3 tests are invalid at record ", lastrecnum)
-            return False
-    if (lastsample[1] == sample[1] == 10): # we have at least 2 G1 records
-        if not is_heading_valid(lastsample, sample, tolerance=0.001):
-            print("G0 heading or other values does not agree with expected value at record ",lastrecnum)
-            return False
-    if (lastsample[1] == sample[1] == 0): # we have at least 2 G0 records
-        if not is_heading_valid(lastsample, sample, tolerance=0.001):
-            print("G0 heading or other values does not agree with expected value at record ",lastrecnum)
-            return False
-    lastrecnum = lastrecnum + 1
-    lastsample = sample
+    ok = True
+    ok &= check_arc(sample)
+    ok &= check_circle(sample)
+    if lastsample is not None:
+        ok &= check_travel(lastsample, sample)
+        if lastsample[0] == sample[0]:
+            ok &= check_side(lastsample, sample)
+    return ok
 
 #
 # Sample collection routine
 #
 def read_sample():
-    global nsamples, lastsample
+    global nsamples, lastsample, failed
     sample = sampler.read()
     if None == sample:
-        print("Error: read_sample() read None (readable={}, depth={})".format(samples.readable, sampler.depth))
+        print("Error: read_sample() read None (readable={}, depth={})".format(sampler.readable, sampler.depth))
         sys.exit(1)
     if sample != lastsample and 0 != sample[0]: # Don't handle duplicates and non-gcode
         if not parse_sample(sample):
-            print("Test Failed")
+            print("Test Failed at sample", nsamples)
+            failed = True
         nsamples += 1
         lastsample = sample
 
@@ -173,12 +186,13 @@ if not ngcfile:
 if not os.path.exists(ngcfile):
     print("NGC-file '{}' does not exist".format(ngcfile))
     sys.exit(1)
+read_planes(ngcfile)
 
 #
 # Setup a hal component and connect to the sampler stream
 #
 h = hal.component("python-ui")
-sampler = hal.stream(h, hal.sampler_base, "ssfffffffbff")
+sampler = hal.stream(h, hal.sampler_base, "ssfffffffbfff")
 h.ready()
 
 #
@@ -195,9 +209,7 @@ c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 
 # Home all joints
-c.home(-1)
-c.wait_complete()
-l.wait_for_home([1, 1, 1, 0, 0, 0, 0, 0, 0])
+l.home_all()
 
 #
 # Setup to run GCode program
@@ -248,6 +260,12 @@ time.sleep(0.01)
 # Drain any remaining samples
 while sampler.readable:
     read_sample()
-# if we get here it all worked!
+missing = sorted(circle_lines - circles_seen)
+if missing:
+    print("FAIL is-circle never set on the full circles of lines {}".format(missing))
+    failed = True
+if failed:
+    sys.exit(1)
+print("{} samples checked".format(nsamples))
 sys.exit(0)
 

@@ -1095,6 +1095,14 @@ static void set_operating_mode(void)
     if (!emcmotInternal->enabling && GET_MOTION_ENABLE_FLAG()) {
 	/* clear out the motion emcmotInternal->coord_tp and interpolators */
 	tpClear(&emcmotInternal->coord_tp);
+	
+	/* Clear geometric pins */
+	emcmotStatus->current_center.x = 0;
+	emcmotStatus->current_center.y = 0;
+	emcmotStatus->current_center.z = 0;
+	emcmotStatus->current_radius = 0;
+	emcmotStatus->current_is_circle = 0;
+
 	for (joint_num = 0; joint_num < ALL_JOINTS; joint_num++) {
 	    /* point to joint data */
 	    joint = &joints[joint_num];
@@ -2351,13 +2359,6 @@ static void output_to_hal(void)
     hal_set_bool(emcmot_hal_data->coord_error, GET_MOTION_ERROR_FLAG());
     hal_set_bool(emcmot_hal_data->on_soft_limit, emcmotStatus->on_soft_limit);
 
-    /* Performance Metadata */
-    hal_set_real(emcmot_hal_data->interp_feedrate, emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_FEED]);
-
-    /* Line and Motion Type (implicitly casted to integer for sint HAL pins) */
-    hal_set_sint(emcmot_hal_data->interp_line_number, emcmotStatus->tag.fields[GM_FIELD_LINE_NUMBER]);
-    hal_set_sint(emcmot_hal_data->interp_motion_type, emcmotStatus->tag.fields[GM_FIELD_MOTION_MODE]);
-    hal_set_bool(emcmot_hal_data->iscircle, (emcmotStatus->tag.packed_flags & (1UL << GM_FLAG_IS_CIRCLE)) != 0);
     switch (emcmotStatus->motionType) {
         case EMC_MOTION_TYPE_FEED: //fall thru
         case EMC_MOTION_TYPE_ARC:
@@ -2560,6 +2561,89 @@ static void output_to_hal(void)
 
 }
 
+/* The motion.interp.* path pins, from the trajectory planner.
+
+   The pins describe the path at the current point, in machine coordinates
+   and machine units, with offsets, rotation, cutter compensation and blends
+   applied:
+
+   - radius and centre: of the planner's arc or blend arc (0 on a straight
+     move); on a helix the centre is on its axis at the current height
+   - is-circle: the move is a full circle, not a helix
+   - heading: the angle of the direction of travel, emcmotStatus->current_dir,
+     in the active plane: G17 atan2(y, x), G18 atan2(x, z), G19 atan2(z, y).
+     With no motion in the plane (a plunge, a rotary-only move, an empty
+     queue) the last heading is kept.
+   - normal: towards the centre, in the same plane and convention. Where the
+     planner has no centre but the path turns (a parabolic blend), 90 degrees
+     from the heading on the side it turns to. Otherwise it keeps its value. */
+
+/* the horizontal and vertical components of v in the plane */
+static void plane_components(int plane, PmCartesian v, double *h, double *ve)
+{
+    switch (plane) {
+    case 180: *h = v.z; *ve = v.x; break; /* G18 */
+    case 190: *h = v.y; *ve = v.z; break; /* G19 */
+    default:  *h = v.x; *ve = v.y; break; /* G17 */
+    }
+}
+
+static double degrees_0_360(double radians)
+{
+    double d = radians * 180.0 / M_PI;
+    if (d < 0.0) d += 360.0;
+    if (d >= 360.0) d -= 360.0;
+    return d;
+}
+
+static void update_path_pins(int plane)
+{
+    static int have_heading = 0;
+    static double heading;
+    static double normal_heading;
+    double h, v, new_heading;
+
+    hal_set_real(emcmot_hal_data->interp_arc_radius, emcmotStatus->current_radius);
+    hal_set_real(emcmot_hal_data->interp_arc_center_x, emcmotStatus->current_center.x);
+    hal_set_real(emcmot_hal_data->interp_arc_center_y, emcmotStatus->current_center.y);
+    hal_set_real(emcmot_hal_data->interp_arc_center_z, emcmotStatus->current_center.z);
+    hal_set_bool(emcmot_hal_data->iscircle, emcmotStatus->current_is_circle != 0);
+
+    plane_components(plane, emcmotStatus->current_dir, &h, &v);
+    // 1e-6 below is a slope of 1 µm sideways per metre of travel. 
+    // A move that slopes less than that has no in-plane direction worth following.
+    if ((h * h + v * v) <= (1e-6 * 1e-6)){  // avoid computationally expensive sqrt()
+        if (!have_heading) return;
+        new_heading = heading;
+    } else {
+        new_heading = degrees_0_360(atan2(v, h));
+    }
+
+    if (emcmotStatus->current_radius > 0.0) {
+        PmCartesian to_centre;
+        to_centre.x = emcmotStatus->current_center.x + emcmotStatus->eoffset_pose.tran.x - emcmotStatus->carte_pos_cmd.tran.x;
+        to_centre.y = emcmotStatus->current_center.y + emcmotStatus->eoffset_pose.tran.y - emcmotStatus->carte_pos_cmd.tran.y;
+        to_centre.z = emcmotStatus->current_center.z + emcmotStatus->eoffset_pose.tran.z - emcmotStatus->carte_pos_cmd.tran.z;
+        plane_components(plane, to_centre, &h, &v);
+        if ((h * h + v * v) > (1e-9 * 1e-9)) {
+			normal_heading = degrees_0_360(atan2(v, h));
+        }
+    } else if (have_heading && emcmotStatus->current_vel > 0.0) {
+        /* A change of heading while moving is a turn; one at a standstill
+           is the start of the next segment, not a curve */
+        double turn = new_heading - heading;
+        if (turn > 180.0) turn -= 360.0;
+        if (turn < -180.0) turn += 360.0;
+        if (fabs(turn) > 1e-9) {
+			normal_heading = degrees_0_360((new_heading + (turn > 0.0 ? 90.0 : -90.0)) * M_PI / 180.0);
+        } 
+    }
+    heading = new_heading;
+    have_heading = 1;
+    hal_set_real(emcmot_hal_data->interp_straight_heading, heading);
+    hal_set_real(emcmot_hal_data->interp_normal_heading, normal_heading);
+}
+
 static void update_status(void)
 {
     int joint_num, axis_num, dio, aio, misc_error;
@@ -2672,74 +2756,13 @@ static void update_status(void)
       emcmotStatus->stepping = 0;
       emcmotStatus->paused = 1;
     }
-    // State Tags handling
-    // Get the current executing trajectory component (the "Source of Truth")
-    /* Update the HAL Output Pins from the active tag */
-    // Line and Motion Type
+    /* The motion.interp.* pins, all from this cycle's segment: the line
+       number, motion type and feed from its state tag, the path geometry
+       from the trajectory planner */
     hal_set_sint(emcmot_hal_data->interp_line_number, emcmotStatus->tag.fields[GM_FIELD_LINE_NUMBER]);
-
-    // Performance Metadata
+    hal_set_sint(emcmot_hal_data->interp_motion_type, emcmotStatus->tag.fields[GM_FIELD_MOTION_MODE]);
     hal_set_real(emcmot_hal_data->interp_feedrate, emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_FEED]);
-
-    // Geometric Metadata
-    hal_set_real(emcmot_hal_data->interp_arc_radius, emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_ARC_RADIUS]);
-    hal_set_real(emcmot_hal_data->interp_arc_center_x, emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_X]);
-    hal_set_real(emcmot_hal_data->interp_arc_center_y, emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_Y]);
-    hal_set_real(emcmot_hal_data->interp_arc_center_z, emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_Z]);
-
-    // Get the current motion type from the tag (1=G1, 2=G2, 3=G3)
-    int motion_type = (int)emcmotStatus->tag.fields[GM_FIELD_MOTION_MODE];
-    if (motion_type == 10 || motion_type == 0) {
-        /* --- G1/G0 STATIC HEADING --- */
-        // For linear moves, the heading doesn't change during the segment.
-        hal_set_real(emcmot_hal_data->interp_straight_heading, emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_STRAIGHT_HEADING]);
-    }
-    else if (motion_type == 20 || motion_type == 30) {
-        /* --- G2/G3: DYNAMIC ARC HEADING --- */
-
-        // 1. Get Static Center from Tag
-        double cx = emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_X];
-        double cy = emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_Y];
-        double cz = emcmotStatus->tag.fields_float[GM_FIELD_FLOAT_ARC_CENTER_Z];
-
-        // 2. Get Real-Time Feedback Deltas
-        double dx = emcmotStatus->carte_pos_fb.tran.x - cx;
-        double dy = emcmotStatus->carte_pos_fb.tran.y - cy;
-        double dz = emcmotStatus->carte_pos_fb.tran.z - cz;
-
-        // 3. Determine Plane and Radial Angle
-        int plane = emcmotStatus->tag.fields[GM_FIELD_PLANE];
-        double angle_rad = 0.0; // Initialize to prevent "uninitialized" error
-
-        if (plane == 170) {      // XY: X is Horizontal, Y is Verradiustical
-            angle_rad = atan2(dy, dx);
-        }
-        else if (plane == 180) { // XZ: Z is Horizontal, X is Vertical
-            angle_rad = atan2(dx, dz);
-        }
-        else if (plane == 190) { // YZ: Y is Horizontal, Z is Vertical
-            angle_rad = atan2(dz, dy);
-        }
-        // Optional: add an else here for a default plane if 170/180/190 aren't found
-
-        // 4. Calculate Normal Heading (Tool-to-Center)
-        double normal_deg = (angle_rad * (180.0 / M_PI)) + 180.0;
-        while (normal_deg < 0) normal_deg += 360.0;
-        while (normal_deg >= 360.0) normal_deg -= 360.0;
-        hal_set_real(emcmot_hal_data->interp_normal_heading, normal_deg);
-
-        // 5. Calculate Tangent Heading (Direction of Travel)
-        double tangent_rad = (motion_type == 30) ? (angle_rad + (M_PI / 2.0)) : (angle_rad - (M_PI / 2.0));
-        double heading_deg = tangent_rad * (180.0 / M_PI);
-
-        // 6. Final Normalization and Assignment
-        while (heading_deg < 0) heading_deg += 360.0;
-        while (heading_deg >= 360.0) heading_deg -= 360.0;
-
-        if (emcmot_hal_data->interp_straight_heading) {
-        hal_set_real(emcmot_hal_data->interp_straight_heading, heading_deg);
-        }
-    }
+    update_path_pins(emcmotStatus->tag.fields[GM_FIELD_PLANE]);
 #ifdef WATCH_FLAGS
     /*! \todo FIXME - this is for debugging */
     if ( old_motion_flag != emcmotStatus->motionFlag ) {
