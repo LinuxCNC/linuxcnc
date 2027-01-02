@@ -85,6 +85,10 @@ Gate = Callable[["FrameContext"], bool]
 #: current view draws in, and back. ``GridPart`` builds one pair per view.
 Permutation = Callable[[Sequence[float]], tuple[float, float, float]]
 
+#: How far past a soft limit, in inches, the program's extents still count as
+#: on it: a move that ends on the limit can land past it by rounding.
+LIMIT_TOLERANCE = 1e-9
+
 #: The stock outline's colour, and the single source for the ``'workpiece'``
 #: entry of ``rs274.glcanon.GlCanonDraw.colors``. Amber/tan reads as raw
 #: material and is far enough from every other line colour in the preview to
@@ -1221,7 +1225,8 @@ class ExtentsPart(Part):
         dimscale = is_metric and 25.4 or 1.0
         fmt = is_metric and "%.1f" or "%.2f"
 
-        machine_limit_min, machine_limit_max = ctx.limits
+        machine_limit_min = [v - LIMIT_TOLERANCE for v in ctx.limits[0]]
+        machine_limit_max = [v + LIMIT_TOLERANCE for v in ctx.limits[1]]
 
         pullback = max(g.max_extents[X] - g.min_extents[X],
                        g.max_extents[Y] - g.min_extents[Y],

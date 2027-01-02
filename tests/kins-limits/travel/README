@@ -12,5 +12,8 @@ move ending past the travel is refused for its end.  At -0.05 the same
 swing peaks 0.05 inside and runs; at 100 the samples themselves are past.
 With the head upright an arc whose ends are inside the travel and whose
 top is past it is refused, the same arc the other way round runs.  A
-program fails on the line of the swing with no joint past its limit, and
-run from the line after it, which only steps over the swing, it runs.
+move that ends exactly on the travel through a work offset is accepted,
+even when rounding puts the sum just past it; a move that ends 0.001 mm
+past the travel is refused.  A program fails on the line of the swing with
+no joint past its limit, and run from the line after it, which only steps
+over the swing, it runs.

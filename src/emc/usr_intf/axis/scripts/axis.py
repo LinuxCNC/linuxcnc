@@ -61,6 +61,7 @@ sys.setdlopenflags(old_flags)
 from rs274.OpenGLTk import *
 from rs274.interpret import StatMixin
 from rs274.glcanon import GLCanon, GlCanonDraw
+from rs274.glcanon_scene import LIMIT_TOLERANCE
 from rs274.program_time import (MachineLimits, format_seconds,
                                 steady_seconds)
 from hershey import Hershey
@@ -2007,10 +2008,10 @@ def run_warn():
         machine_limit_min, machine_limit_max = soft_limits()
         for i in range(3): # Does not enforce angle limits
             if not(s.axis_mask & (1<<i)): continue
-            if o.canon.min_extents_notool[i] < machine_limit_min[i]:
+            if o.canon.min_extents_notool[i] < machine_limit_min[i] - LIMIT_TOLERANCE:
                 warnings.append(_("Program exceeds machine minimum on axis %s")
                     % "XYZABCUVW"[i])
-            if o.canon.max_extents_notool[i] > machine_limit_max[i]:
+            if o.canon.max_extents_notool[i] > machine_limit_max[i] + LIMIT_TOLERANCE:
                 warnings.append(_("Program exceeds machine maximum on axis %s")
                     % "XYZABCUVW"[i])
         # A truncated preview only checked part of the program; warn rather

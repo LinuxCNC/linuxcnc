@@ -364,13 +364,13 @@ STATIC int inRange(EmcPose pos, int id, char *move_type)
 	    in_range = 0;
 	    continue;
 	}
-	if (joint_pos[joint_num] > joint->max_pos_limit) {
+	if (joint_pos[joint_num] > joint->max_pos_limit + SOFT_LIMIT_TOLERANCE) {
             in_range = 0;
 	    reportError(_("%s move on line %d would exceed joint %d's positive limit max:[%f]"),
 			move_type, id, joint_num, joint->max_pos_limit);
         }
 
-        if (joint_pos[joint_num] < joint->min_pos_limit) {
+        if (joint_pos[joint_num] < joint->min_pos_limit - SOFT_LIMIT_TOLERANCE) {
 	    in_range = 0;
 	    reportError(_("%s move on line %d would exceed joint %d's negative limit min:[%f]"),
 			move_type, id, joint_num, joint->min_pos_limit);

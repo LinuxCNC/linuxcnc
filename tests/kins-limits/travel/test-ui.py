@@ -168,6 +168,17 @@ refused("G2 X100 Y380 I100 J-30 F30000", "joint 1", "MAX_LIMIT")
 accepted("G3 X100 Y380 I100 J-30 F30000", 1, 380)
 accepted("G0 X0 Y0", 1, 0)
 
+# a move that ends on the travel through a work offset goes, though the sum
+# comes out a rounding error past it; a micron further it is refused
+for joint, offset, limit in ((0, -375.919, 1000), (0, 57.457, -1000), (1, 157.486, -1000)):
+    mdi("G10 L2 P1 X0 Y0")
+    mdi("G0 X0 Y0")
+    mdi("G10 L2 P1 %s%.3f" % ("XY"[joint], offset))
+    accepted("G0 %s%.3f" % ("XY"[joint], limit - offset), joint, limit)
+refused("G0 Y%.3f" % (limit - 0.001 - offset), "joint 1")
+mdi("G10 L2 P1 X0 Y0")
+accepted("G0 X0 Y0", 1, 0)
+
 # a program: the line that swings past the travel fails, the moves before
 # it may have run, and no joint has passed its limit
 mdi("G53.7 G0 J0=-400 J1=0 J2=0 J3=90 J4=0 J5=0")
