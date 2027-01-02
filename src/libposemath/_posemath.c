@@ -1869,22 +1869,13 @@ int pmCircleInit(PmCircle * const circle,
 
     /* angle */
     pmCartCartDot(&circle->rTan, &rEnd, &dot);
-    dot = dot / (circle->radius * circle->radius);
-    if (dot > 1.0) {
-        circle->angle = 0.0;
-    } else if (dot < -1.0) {
-        circle->angle = PM_PI;
-    } else {
-        circle->angle = acos(dot);
-    }
-
-    /* now angle is in range 0..PI . Check if cross is antiparallel to
-       normal. If so, true angle is between PI..2PI. Need to subtract from
-       2PI. */
     pmCartCartCross(&circle->rTan, &rEnd, &v);
     pmCartCartDot(&v, &circle->normal, &d);
-    if (d < CART_FUZZ) {
-        circle->angle = PM_2_PI - circle->angle;
+    /* Angle in (0, 2PI]. acos(dot) is off by up to 1e-8 near a half or a
+       full turn, enough to take a full circle after it for a tiny arc. */
+    circle->angle = atan2(d, dot);
+    if (circle->angle <= 0.0) {
+        circle->angle += PM_2_PI;
     }
     /* Issue #1528 24-Jan-2022. Additional test for nearly-straight   *
      * short arcs of very large radius becoming circles               *
