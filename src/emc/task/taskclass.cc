@@ -58,7 +58,7 @@ int Task::iocontrol_hal_init(void)
     CHK(hal_pin_new_sint(comp_id, HAL_OUT, &iocontrol_data->tool_prep_pocket, 0, IOC0".tool-prep-pocket"));
     CHK(hal_pin_new_sint(comp_id, HAL_OUT, &iocontrol_data->tool_from_pocket, 0, IOC0".tool-from-pocket"));
     CHK(hal_pin_new_sint(comp_id, HAL_OUT, &iocontrol_data->tool_prep_number, 0, IOC0".tool-prep-number"));
-    CHK(hal_pin_new_sint(comp_id, HAL_OUT, &iocontrol_data->tool_number,      0, IOC0".tool-number"));
+    CHK(hal_pin_new_sint(comp_id, HAL_OUT, &iocontrol_data->tool_number, emcioStatus.tool.toolInSpindle, IOC0".tool-number"));
     CHK(hal_pin_new_bool(comp_id, HAL_OUT, &iocontrol_data->tool_prepare,     0, IOC0".tool-prepare"));
     CHK(hal_pin_new_bool(comp_id, HAL_IN,  &iocontrol_data->tool_prepared,    0, IOC0".tool-prepared"));
     CHK(hal_pin_new_bool(comp_id, HAL_OUT, &iocontrol_data->tool_change,      0, IOC0".tool-change"));
