@@ -249,7 +249,8 @@ Set this value to 0 to permit homing even if the switch is already closed.
 === HOME_ABSOLUTE_ENCODER
 
 (((HOME ABSOLUTE ENCODER)))
-Use for absolute encoders.  When a request is made to home the joint, the current joint position is set to the '[JOINT_n]HOME_OFFSET' value.
+Use for absolute encoders.  When a request is made to home the joint, the joint position becomes the encoder position ('joint.N.motor-pos-fb') plus the '[JOINT_n]HOME_OFFSET' value.
+HOME_OFFSET is then the joint position at which the encoder reads zero, and no home switch or index pulse is used.
 
 The final move to the '[JOINT_n]HOME' position is optional according to the 'HOME_ABSOLUTE_ENCODER' setting:
 

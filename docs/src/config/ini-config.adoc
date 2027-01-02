@@ -1324,7 +1324,7 @@ These parameters are Homing related, for a better explanation read the <<cha:hom
   If the home input is shared by more than one joint set to true to prevent homing from starting if the one of the shared switches is already closed.
   Set to false (the default) to permit homing if a switch is closed.
 * `HOME_ABSOLUTE_ENCODER = 0` | `1` | `2` - (int) Used to indicate the joint uses an absolute encoder.
-  At a request for homing, the current joint value is set to the `HOME_OFFSET` value.
+  At a request for homing, the joint position becomes the encoder position plus the `HOME_OFFSET` value.
   If the `HOME_ABSOLUTE_ENCODER` setting is 1, the machine makes the usual final move to the `HOME` value.
   If the `HOME_ABSOLUTE_ENCODER` setting is 2, no final move is made.
 * `HOME_SEQUENCE =` _<n>_ - (int) Used to define the "Home All" sequence.
