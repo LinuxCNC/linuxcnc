@@ -636,7 +636,9 @@ int hm2_sserial_parse_md(hostmot2_t *hm2, int md_index){
     HM2_DBG("sserial_num_instances = %i\n", hm2->sserial.num_instances);
 
     // allocate the per-instance HAL shared memory
-    hm2->sserial.instance = hal_malloc(hm2->sserial.num_instances * sizeof(*hm2->sserial.instance));
+    // for every instance: the probe loop below visits them all (to return an
+    // unused port's pins to GPIO, #1747), whatever num_sserials says
+    hm2->sserial.instance = hal_malloc(md->instances * sizeof(*hm2->sserial.instance));
     if (hm2->sserial.instance == NULL) {
         HM2_ERR("hm2_sserial_parse_md: hm2_sserial_instance: out of memory!\n");
         r = -ENOMEM;
