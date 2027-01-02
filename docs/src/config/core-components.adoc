@@ -210,6 +210,7 @@ The __N__ (integer between 0 and 7) substitutes the spindle number.
   pin must be hooked to the index-enable pin of the spindle encoder.
 * 'spindle.__N__.inhibit' - (bool, in) When this input is TRUE, the spindle speed is set to 0.
 * 'spindle.__N__.on' - (bool, out) TRUE when spindle should rotate.
+  It goes FALSE in the same servo period as 'motion.motion-enabled'.
 * 'spindle.__N__.reverse' - (bool, out) TRUE when the spindle should rotate backward
 * 'spindle.__N__.revs' - (real, in) For correct operation of spindle synchronized moves, this
   signal must be hooked to the position pin of the spindle encoder. The

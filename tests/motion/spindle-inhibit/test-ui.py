@@ -177,11 +177,35 @@ def test_tap():
                     wait_for(name + tap + " backs out", lambda: zpos() > 4.9)
 
 
+def test_disable():
+    c.mode(linuxcnc.MODE_MDI)
+    c.wait_complete()
+    mdi("m3 s1200")
+    h["hold"] = True
+    # not by MDI: c.mdi() would wait for the answer of the busy task
+    c.mode(linuxcnc.MODE_AUTO)
+    c.wait_complete()
+    c.program_open("../hold.ngc")
+    c.auto(linuxcnc.AUTO_RUN, 0)
+    if wait_for("the sub runs", lambda: h["holding"] and hal.get_value("spindle.0.on")):
+        hal.set_p("joint.0.pos-lim-sw-in", "1")
+        wait_for("the limit switch stops the machine",
+                 lambda: not hal.get_value("motion.motion-enabled"))
+        if wait_for("the limit switch stops the spindle",
+                    lambda: not hal.get_value("spindle.0.on"), 1):
+            check("the limit switch stops the spindle",
+                  speed() == 0 and hal.get_value("spindle.0.brake"))
+        check("task is still busy", h["holding"])
+    h["hold"] = False
+
+
 c = linuxcnc.command()
 s = linuxcnc.stat()
 e = linuxcnc.error_channel()
 
 h = hal.component("python-ui")
+h.newpin("hold", hal.Type.BOOL, hal.Dir.OUT)
+h.newpin("holding", hal.Type.BOOL, hal.Dir.IN)
 h.ready()
 
 l = linuxcnc_util.LinuxCNC(command=c, status=s, error=e)
@@ -189,6 +213,7 @@ c.state(linuxcnc.STATE_ESTOP_RESET)
 c.state(linuxcnc.STATE_ON)
 l.home_all()
 
-{"move": test_move, "thread": test_thread, "tap": test_tap}[os.path.basename(os.getcwd())]()
+{"move": test_move, "thread": test_thread, "tap": test_tap,
+ "disable": test_disable}[os.path.basename(os.getcwd())]()
 
 sys.exit(1 if failures else 0)

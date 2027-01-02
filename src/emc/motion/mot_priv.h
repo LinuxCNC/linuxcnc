@@ -271,6 +271,8 @@ extern void refresh_jog_limits(emcmot_joint_t *joint,int joint_num);
 /* handles 'homed' flags, see command.c for details */
 extern void clearHomes(int joint_num);
 
+void spindle_off(int n);
+
 extern void emcmot_config_change(void);
 extern void emcmotToolOffsetChanged(const EmcPose *from, const EmcPose *to,
                                     const EmcPose *expected, int have_expected);

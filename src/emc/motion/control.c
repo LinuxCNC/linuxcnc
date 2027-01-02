@@ -1115,6 +1115,11 @@ static void set_operating_mode(void)
 
     axis_jog_abort_all(1);
 
+	/* not left to task, which may be busy and only see this later */
+	for (int spindle_num = 0; spindle_num < emcmotConfig->numSpindles; spindle_num++) {
+	    spindle_off(spindle_num);
+	}
+
 	SET_MOTION_ENABLE_FLAG(0);
 	/* don't clear the motion error flag, since that may signify why we
 	   just went into disabled state */
