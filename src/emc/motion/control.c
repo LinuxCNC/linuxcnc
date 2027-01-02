@@ -2386,17 +2386,16 @@ static void output_to_hal(void)
 		if(emcmotStatus->spindle_status[spindle_num].css_factor) {
 			double denom = fabs(emcmotStatus->spindle_status[spindle_num].xoffset
 								- emcmotStatus->carte_pos_cmd.tran.x);
-			double maxpositive;
+			// G96 D word, or the spindle's own maximum
+			double maxspeed = fabs(emcmotStatus->spindle_status[spindle_num].speed);
 			if(denom > 0) speed = emcmotStatus->spindle_status[spindle_num].css_factor / denom;
 			else speed = emcmotStatus->spindle_status[spindle_num].speed;
 
-			speed = speed * emcmotStatus->spindle_status[spindle_num].net_scale;
-				maxpositive = fabs(emcmotStatus->spindle_status[spindle_num].speed);
-				// cap speed to G96 D...
-				if(speed < -maxpositive)
-					speed = -maxpositive;
-				if(speed > maxpositive)
-					speed = maxpositive;
+			// limit first, so that the override always slows the spindle
+			// down, and again after it, so that it never passes the limit
+			speed = fmax(-maxspeed, fmin(speed, maxspeed));
+			speed *= emcmotStatus->spindle_status[spindle_num].net_scale;
+			speed = fmax(-maxspeed, fmin(speed, maxspeed));
 		} else {
 			speed = emcmotStatus->spindle_status[spindle_num].speed *
 					emcmotStatus->spindle_status[spindle_num].net_scale;

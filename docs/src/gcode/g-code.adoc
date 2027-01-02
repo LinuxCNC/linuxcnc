@@ -3760,6 +3760,10 @@ the current coordinate system (including offsets and tool lengths) is
 the center of rotation or LinuxCNC will not give the desired surface speed.
 G96 is not affected by radius or diameter mode.
 
+The spindle override works on the speed after the 'D' limit: at 50% a spindle
+held at 'D2500' turns at 1250 RPM. Above 100% it does not take the spindle
+past 'D'.
+
 To achieve CSS mode on selected spindles programme successive G96 commands
 for each spindle prior to issuing M3.
 

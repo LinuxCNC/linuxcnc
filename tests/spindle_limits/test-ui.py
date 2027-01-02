@@ -120,6 +120,29 @@ assert s.spindle[1]['speed'] == -2500
 assert hal.get_value('spindle.2.speed-out') == -3000
 assert s.spindle[2]['speed'] == -3000
 
+# Check the spindle override at the G96 D limit: 200 ft/min at a radius of
+# 0.2 inch is 1910 rpm, so D800 holds the speed
+
+def wait_for_speed(speed, timeout=10):
+    start_time = time.time()
+    while time.time() - start_time < timeout:
+        if abs(hal.get_value('spindle.0.speed-out') - speed) < 1e-6:
+            return
+        time.sleep(0.01)
+    print("speed-out is %f, expected %f" % (hal.get_value('spindle.0.speed-out'), speed))
+    sys.exit(1)
+
+c.mdi("G20 G92 X0.2")
+for m, sign in (("M3", 1), ("M4", -1)):
+    c.mdi("G96 D800 S200 %s $0" % m)
+    c.wait_complete()
+    for override, speed in ((1.0, 800), (0.75, 600), (1.2, 800), (1.0, 800)):
+        c.spindleoverride(override, 0)
+        wait_for_speed(sign * speed)
+c.mdi("G97 S0 $0")
+c.mdi("G92.1")
+c.wait_complete()
+
 # Check Python interface commands
 
 c.spindle(linuxcnc.SPINDLE_FORWARD, 10, 0, 0)
