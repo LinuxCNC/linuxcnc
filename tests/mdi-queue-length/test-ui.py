@@ -120,6 +120,28 @@ wait_for_mdi_queue(queue_len=1, timeout=10)
 
 h['digital-poker'] = False
 wait_for_mdi_queue(queue_len=0, timeout=10)
+c.wait_complete()
+
+# More messages than the error channel holds, while nobody reads them: task
+# must neither wait for a reader nor fail the command, nor lose a message.
+sent = ["message %d" % n for n in range(40)]
+for text in sent:
+    c.mdi("(MSG, %s)" % text)
+    if c.wait_complete() != linuxcnc.RCS_DONE:
+        print("the command with %s did not complete while nobody read the messages" % text)
+        sys.exit(1)
+
+got = []
+start_time = time.time()
+while len(got) < len(sent) and time.time() - start_time < 10:
+    err = e.poll()
+    if not err:
+        time.sleep(0.01)
+    elif err[1].strip().startswith("message "):
+        got.append(err[1].strip())
+if got != sent:
+    print("messages read: %s" % got)
+    sys.exit(1)
 
 sys.exit(0)
 
