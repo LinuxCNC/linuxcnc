@@ -1177,6 +1177,7 @@ static PyMemberDef Stat_members[] = {
     { "motion_line", T_INT, O(task.motionLine), READONLY, NULL},
     { "current_line", T_INT, O(task.currentLine), READONLY, NULL},
     { "file", T_STRING_INPLACE, O(task.file), READONLY, NULL},
+    { "motion_file", T_STRING_INPLACE, O(task.motionFile), READONLY, NULL},
     { "command", T_STRING_INPLACE, O(task.command), READONLY, NULL},
     { "program_units", T_INT, O(task.programUnits), READONLY, NULL},
     { "interpreter_errcode", T_INT, O(task.interpreter_errcode), READONLY, NULL},

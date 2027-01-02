@@ -1942,6 +1942,7 @@ static int emcTaskIssueCommand(NMLmsg * cmd)
 
     case EMC_TASK_PLAN_INIT_TYPE:
 	retval = emcTaskPlanInit();
+	emcStatus->task.file[0] = 0;	// init closes the program
 	if (retval > INTERP_MIN_ERROR) {
 	    retval = -1;
 	}

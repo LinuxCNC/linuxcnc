@@ -1410,7 +1410,8 @@ class EMC_TASK_STAT:public EMC_TASK_STAT_MSG {
     bool optional_stop_state;	// state of optional stop (== ON means we stop on M1)
     bool block_delete_state;	// state of block delete (== ON means we ignore lines starting with "/")
     bool input_timeout;		// has a timeout happened on digital input
-    char file[LINELEN];
+    char file[LINELEN];		// the loaded program
+    char motionFile[LINELEN];	// file of the line motion is executing
     char command[LINELEN];
     char ini_filename[LINELEN];
     EmcPose g5x_offset;		// in user units, currently active

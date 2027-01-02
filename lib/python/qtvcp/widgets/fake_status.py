@@ -57,6 +57,7 @@ class fakeStatus():
         self.feed_override_enabled = False
         self.feedrate = 0.0
         self.file = ''
+        self.motion_file = ''
         self.flood = 0
         self.g5x_index = 1
         self.g5x_offset = (0.0, 0.0, -1.61875, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)

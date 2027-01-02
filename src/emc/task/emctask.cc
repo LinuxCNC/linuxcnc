@@ -719,7 +719,8 @@ int emcTaskUpdate(EMC_TASK_STAT * stat)
     // currentLine set in main
     // readLine set in main
 
-    rtapi_strxcpy(stat->file, interp.file().c_str());
+    // stat->file, the loaded program, is set when a program is opened
+    rtapi_strxcpy(stat->motionFile, stat->file);
 
     // Report the subroutine call stack of the move motion is executing, not the
     // one the interpreter has read ahead to -- those are decoupled by up to
@@ -774,7 +775,7 @@ int emcTaskUpdate(EMC_TASK_STAT * stat)
 					&stat->activeSettings[0],
 					emcStatus->motion.traj.tag);
 	if (res_state != INTERP_ERROR) {
-            rtapi_strxcpy(stat->file, emcStatus->motion.traj.tag.filename);
+            rtapi_strxcpy(stat->motionFile, emcStatus->motion.traj.tag.filename);
         //    stat->currentLine = emcStatus->motion.traj.tag.fields[0];
 	}
     } 
