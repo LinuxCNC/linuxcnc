@@ -631,11 +631,11 @@ void axis_check_constraints(double pos[], int failing_axes[])
             continue;
         }
 
-        if (pos[axis_num] < (nl - 0.000000000001)) { // see pull request #1047
+        if (pos[axis_num] < (nl - SOFT_LIMIT_TOLERANCE)) {
             failing_axes[axis_num] = -1;
         }
 
-        if (pos[axis_num] > (pl + 0.000000000001)) { // see pull request #1047
+        if (pos[axis_num] > (pl + SOFT_LIMIT_TOLERANCE)) {
             failing_axes[axis_num] = 1;
         }
     }

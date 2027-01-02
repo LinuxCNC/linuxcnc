@@ -5,6 +5,10 @@
 #include <rtapi_bool.h>
 #include <hal.h>
 
+// how far past a soft limit, axis or joint, still counts as on it: a move that
+// ends on the limit through an offset can land past it by rounding, see PR #1047
+#define SOFT_LIMIT_TOLERANCE 1e-9
+
 #ifdef __cplusplus
 extern "C" {
 #endif
