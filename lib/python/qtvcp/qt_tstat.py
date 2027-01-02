@@ -329,8 +329,8 @@ class _TStat(object):
             LOG.debug("Save line: {}".format(line))
             if not skip:
                 print(line, file=file)
-        # These lines are required to make sure the OS doesn't cache the data
-        # That would make linuxcnc and the widget to be out of synch leading to odd errors
+        # Flush Python's buffer so LinuxCNC can read the updated tool table.
+        # Then request persistence to storage with fsync().
         file.flush()
         os.fsync(file.fileno())
         # tell linuxcnc we changed the tool table entries
