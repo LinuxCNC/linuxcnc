@@ -1988,7 +1988,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
         if self._p.prepare_block or self.recursive_block: return
         if 'mesa' in pinname:
             ptype = '%stype'%pinname
-            if not self.widgets[ptype].get_active_text() == _PD.pintype_gpio[0]: return
+            if not self.widgets[ptype].get_active_text() in (_PD.GPIOI,_PD.INM0): return
         self.recursive_block = True
         SIG = self._p
         exclusive = {
@@ -2074,7 +2074,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                         ptype = "mesa%dc%dpin%dtype"% (boardnum,connector,s)
                         #print(p,self.widgets[ptype].get_active_text(),_PD.pintype_gpio[0])
                         try:
-                            if not self.widgets[ptype].get_active_text() == _PD.pintype_gpio[0]: continue
+                            if not self.widgets[ptype].get_active_text() in (_PD.GPIOI,_PD.INM0): continue
                             if self.widgets[p] == widget:continue
                         except:
                             break
@@ -3690,11 +3690,11 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                                     _PD.PDMD,_PD.PDME,_PD.PWMD,_PD.PWME,_PD.UDMD,_PD.UDME,
                                     _PD.TPPWMB,_PD.TPPWMC,_PD.TPPWMAN,_PD.TPPWMBN,_PD.TPPWMCN,_PD.TPPWME,_PD.TPPWMF,
                                     _PD.RXDATA0,_PD.TXEN0,_PD.RXDATA1,_PD.TXEN1,_PD.RXDATA2,_PD.TXEN2,_PD.RXDATA3,_PD.TXEN3,
-                                    _PD.POTE,_PD.POTD, _PD.SSR0, _PD.OUTM0, _PD.INM0):
+                                    _PD.POTE,_PD.POTD):
                     self.p.set_buttons_sensitive(1,1)
                     return
                 # for GPIO output
-                if widgetptype in (_PD.GPIOO,_PD.GPIOD):
+                if widgetptype in (_PD.GPIOO,_PD.GPIOD,_PD.SSR0,_PD.OUTM0):
                     #print"ptype GPIOO\n"
                     halsignallist = 'hal_output_names'
                     humansignallist = _PD.human_output_names
@@ -3703,7 +3703,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                     relatedending = [""]
                     customindex = len(humansignallist)-1
                 # for GPIO input
-                elif widgetptype == _PD.GPIOI:
+                elif widgetptype in (_PD.GPIOI,_PD.INM0):
                     #print"ptype GPIOI\n"
                     halsignallist =  'hal_input_names'
                     humansignallist = _PD.human_input_names
@@ -3924,12 +3924,16 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                 # pins so we can change them to the related signal name
                 # all signal names have related signal (eg encoders have A and B phase and index and index mask)
                 # except 'unused' signal it is a special case as there is no related signal names with it.
+                if custom and pinchanged.replace(" ","_") in addsignalto:
+                    # custom name that already exists - select it instead of adding it again
+                    piter = self.find_sig_name_iter(signaltree, pinchanged.replace(" ","_"))
+                    custom = False
                 if piter == None or custom:
                     #print("*** INFO ",boardtype,"-pin-changed: PITER:",piter," length:",len(signaltree))
-                    if pinchanged in (addsignalto):return
                     for i in (humansignallist):
-                        if pinchanged == i[0]:return
-                        if pinchanged in i[1]:return
+                        if pinchanged == i[0] or pinchanged in i[1]:
+                            self.p.set_buttons_sensitive(1,1)
+                            return
                     length = len(signaltree)
                     index = len(_PD[halsignallist]) - len(relatedsearch)
                     customiter = signaltree.get_iter((length-1,))
@@ -5273,7 +5277,8 @@ Clicking 'existing custom program' will avoid this warning. "),False):
             load_cmnds.append("loadrt hostmot2")
             if '7i43' in board0 or '7i90' in board0:
                 mesa0_ioaddr = ' ioaddr=%s ioaddr_hi=0 epp_wide=0'% self.d.mesa0_parportaddrs
-            if '7i43' in board1 or '7i90' in board1:
+            # card 1 data can be left over from an earlier two card setup
+            if self.d.number_mesa == 2 and ('7i43' in board1 or '7i90' in board1):
                 if mesa0_ioaddr:
                     mesa0_ioaddr = ' ioaddr=%s,%s ioaddr_hi=0,0 epp_wide=0,0'% (self.d.mesa0_parportaddrs, self.d.mesa1_parportaddrs)
                 else:
@@ -5284,7 +5289,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                     board0_ip = ''' board_ip="%s"''' % self.d.mesa0_card_addrs
             elif not "5i25" in board0 and not '7i90' in board0:
                 firmstring0 = "firmware=hm2/%s/%s.BIT " % (directory0, firm0)
-            if 'eth' in driver1:
+            if self.d.number_mesa == 2 and 'eth' in driver1:
                 firmstring1 =''
                 if self.d.mesa1_card_addrs:
                     if board0_ip:
@@ -5311,7 +5316,8 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                 ssport0 += " sserial_port_{}={}".format(p, temp)
 
             if self.d.number_mesa == 2:
-                for p in range(0, self.d.mesa01numof_sserialports):
+                for p in range(0, self.d.mesa1_numof_sserialports):
+                    temp = ""
                     for i in range(1,_PD._NUM_CHANNELS+1):
                         if i <= self.d.mesa1_numof_sserialchannels:
                             # m number in the name signifies the required sserial mode
@@ -5322,7 +5328,7 @@ Clicking 'existing custom program' will avoid this warning. "),False):
                             else: temp = temp + "0" # default case
                         else:
                             temp = temp + "x"
-                ssport1 += " sserial_port_{}={}".format(p, temp)
+                    ssport1 += " sserial_port_{}={}".format(p, temp)
 
             if self.d.mesa0_numof_resolvers:
                 resolver0 = " num_resolvers=%d"% self.d.mesa0_numof_resolvers
