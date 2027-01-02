@@ -3513,7 +3513,7 @@ int Interp::convert_m(block_pointer block,       //!< pointer to a block of RS27
             settings->spindle_turning[block->dollar_number] = CANON_STOPPED;
             enqueue_STOP_SPINDLE_TURNING(block->dollar_number);
         }
-    } else { // the default spindle
+    } else { // no $: all spindles
       for (int i = 0; i < settings->num_spindles; i++){
         settings->spindle_turning[i] = CANON_STOPPED;
         enqueue_STOP_SPINDLE_TURNING(i);
