@@ -123,6 +123,7 @@ def swing(cmd, n0):
     last = max((k for k in range(len(samples)) if any(abs(v) > 0 for v in samples[k][1])), default=-1)
     samples = samples[:last + 1]
     print("%d samples through %s" % (len(samples), cmd))
+    shares = []
     for j in range(JOINTS):
         vpeak = max(abs(v[j]) for p, v in samples) if samples else 0.0
         apeak = 0.0
@@ -130,11 +131,12 @@ def swing(cmd, n0):
             apeak = max(apeak, abs(samples[k][1][j] - samples[k - 1][1][j]) / SERVO)
         print("joint %d: velocity peak %8.3f of %8.3f (%.2fx), acceleration peak %9.2f of %9.2f (%.2fx)"
               % (j, vpeak, VEL[j], vpeak / VEL[j], apeak, ACC[j], apeak / ACC[j]))
+        shares.append(apeak / ACC[j])
         if vpeak > VEL[j] * 1.001:
             error("joint %d was commanded at %.3f, over its limit of %.3f" % (j, vpeak, VEL[j]))
         if apeak > ACC[j] * 1.01:
             error("joint %d was commanded at %.2f, over its acceleration limit of %.2f" % (j, apeak, ACC[j]))
-    return end
+    return end, shares
 
 def tip_held(what):
     s.poll()
@@ -144,7 +146,7 @@ def tip_held(what):
 
 # the swing: the tip holds, C turns half a revolution, the carriage follows
 # a half circle of radius 400 to keep the tip where it is
-end = swing("G0 C180", catch_up(start))
+end, shares = swing("G0 C180", catch_up(start))
 if abs(end[4] - 180) > 1e-3:
     error("C ended at %.4f, not 180" % end[4])
 tip_held("G0 C180")
@@ -152,10 +154,18 @@ tip_held("G0 C180")
 # the same on an arc: the tip draws a full circle of radius 100 at a feed
 # it could keep on its own while C turns another revolution, so the
 # carriage rides the small circle and the big swing together
-end = swing("G17 G2 X0 Y0 I100 J0 C540 F40000", catch_up(end))
+end, shares = swing("G17 G2 X0 Y0 I100 J0 C540 F40000", catch_up(end))
 if abs(end[4] - 540) > 1e-3:
     error("C ended at %.4f, not 540" % end[4])
 tip_held("the arc")
+
+# a small circle with the head standing still: the carriage draws the same
+# circle, so it goes round as fast as the slides on their own would, on 0.87
+# of their acceleration
+end, shares = swing("G61 G17 G2 X0 Y0 I10 J0 P3 F90000", catch_up(end))
+tip_held("the small circle")
+if min(shares[:2]) < 0.8:
+    error("the small circle used only %.2f and %.2f of the acceleration of the slides" % tuple(shares[:2]))
 
 overruns = int(hal.get_value("sampler.0.overruns"))
 if overruns:

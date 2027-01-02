@@ -12,4 +12,5 @@ error.  The test asserts that the move ends on its endpoint with no
 following error, and that no joint's commanded velocity or acceleration
 went over the joint's INI limit, sampled every servo cycle.  The slowest
 joint has to set the pace of the move; how slow the tip goes is not
-asserted.
+asserted.  Last, a small circle with the head standing still, where the
+carriage has to go round as fast as the slides can.

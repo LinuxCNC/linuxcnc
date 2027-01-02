@@ -69,6 +69,12 @@ typedef void (*SegmentPoseFn)(double fraction, EmcPose *pose, void *arg);
    aside: at most half the joint's budget goes to it, and the velocity is
    lowered where it would take more.
 
+   arc says the planner runs the segment as a circle in XYZ: it then holds
+   the acceleration of the turn and the one along the path together inside
+   the acceleration it is given.  So only what the Jacobian changes is set
+   aside here, not the turn a second time, and the acceleration cap holds
+   for the two in any mix.
+
    The joints are followed against their travel along the same samples: a
    sample past a limit, or, between two samples, the peak of the cubic
    through their positions and rates, read again through the inverse at
@@ -88,7 +94,7 @@ typedef void (*SegmentPoseFn)(double fraction, EmcPose *pose, void *arg);
    solution branch.  Returns 0, or -1 where no sample could be evaluated,
    the caps then NONE and no joint found leaving its travel. */
 int segmentCap(KinematicsUserContext *ctx, const SegmentCapLimits *lim,
-               double length, int samples, SegmentPoseFn pose_at, void *arg,
+               double length, int samples, bool arc, SegmentPoseFn pose_at, void *arg,
                double *joints, SegmentCap *out);
 
 } // namespace motion_planning

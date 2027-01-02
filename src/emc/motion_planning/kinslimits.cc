@@ -288,7 +288,7 @@ int main(int argc, char **argv)
                 set_pose_axis(p, ax, pose_axis(se[0], ax) + f * (pose_axis(se[1], ax) - pose_axis(se[0], ax)));
             }
         };
-        if (segmentCap(ctx, &lim, target, samples, pose_at, &line, joints, &cap) == 0) {
+        if (segmentCap(ctx, &lim, target, samples, false, pose_at, &line, joints, &cap) == 0) {
             printf("canon's cap   : vel %.3f (joint %d at s=%.3f), acc %.1f (joint %d), %d of %d samples unanswered\n",
                    cap.vel, cap.vel_joint, cap.vel_at, cap.acc, cap.acc_joint, cap.unanswered, cap.samples);
             if (cap.travel_joint >= 0) {

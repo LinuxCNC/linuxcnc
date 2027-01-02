@@ -1146,7 +1146,7 @@ static void kins_travel_limits(void)
 // of the path parameter canon plans it with, false where nothing binds,
 // and where along it a joint would leave its travel
 static bool kins_cap(KinematicsUserContext *ctx, const EmcPose *start, const EmcPose *end,
-                     double length, int samples, motion_planning::SegmentPoseFn pose_at, void *arg,
+                     double length, int samples, bool arc, motion_planning::SegmentPoseFn pose_at, void *arg,
                      double *vel, double *acc, KinsTravel *travel)
 {
     motion_planning::SegmentCap cap;
@@ -1154,7 +1154,7 @@ static bool kins_cap(KinematicsUserContext *ctx, const EmcPose *start, const Emc
     travel->joint = -1;
     kins_seed(ctx, start);
     kins_travel_limits();
-    if (motion_planning::segmentCap(ctx, &kins.limits, length, samples, pose_at, arg, kins.joints, &cap) != 0) {
+    if (motion_planning::segmentCap(ctx, &kins.limits, length, samples, arc, pose_at, arg, kins.joints, &cap) != 0) {
         CANON_ERROR(fmt::format("the kinematics cannot reach the move to X{:.3f} Y{:.3f} Z{:.3f} A{:.3f} B{:.3f} C{:.3f}, the joints are not checked along it",
                     end->tran.x, end->tran.y, end->tran.z, end->a, end->b, end->c));
         return false;
@@ -1254,7 +1254,7 @@ static bool kins_straight_cap(double x, double y, double z,
     kins.memo.start = line.start;
     kins.memo.end = line.end;
     kins.memo.capped = kins_cap(ctx, &line.start, &line.end, length,
-                                kins_samples(&line.start, &line.end, 0.0),
+                                kins_samples(&line.start, &line.end, 0.0), false,
                                 kins_line_pose, &line, &kins.memo.vel, &kins.memo.acc,
                                 &kins.memo.travel);
     kins_refuse(&kins.memo.travel);
@@ -1308,7 +1308,7 @@ static bool kins_arc_cap(const PM_CARTESIAN &center, const PM_CARTESIAN &normal,
         }
     }
     capped = kins_cap(ctx, &arc.start, &arc.end, TO_EXT_LEN(length),
-                      kins_samples(&arc.start, &arc.end, fabs(full_angle) * 180.0 / M_PI),
+                      kins_samples(&arc.start, &arc.end, fabs(full_angle) * 180.0 / M_PI), !arc.line,
                       kins_arc_pose, &arc, vel, acc, &travel);
     kins_refuse(&travel);
     return capped;
