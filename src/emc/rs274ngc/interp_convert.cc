@@ -3915,6 +3915,10 @@ int Interp::restore_from_tag(StateTag const &tag)
     _setup.toolchange_flag = false;
     _setup.probe_flag = false;
 
+    // the read ahead may have changed the tool; G43 below must apply the
+    // length of the one still in the spindle
+    load_tool_state();
+
     // linearize state
     write_g_codes((block_pointer) NULL, &_setup);
     write_m_codes((block_pointer) NULL, &_setup);

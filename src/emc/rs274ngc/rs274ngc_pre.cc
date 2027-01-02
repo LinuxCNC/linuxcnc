@@ -2346,13 +2346,13 @@ void Interp::print_state_tag(StateTag const &tag)
 {
     // Extract as-is field values directly into appropriate array
     // position
-    logStateTags("State tag (%s @ %p):  fields LINE_NUMBER %ld, MOTION_MODE %ld "
+    logStateTags("State tag (%s @ %p):  fields LINE_NUMBER %lld, MOTION_MODE %lld "
 		 "ORIGIN G%0.1f; flags UNITS %s, DISTANCE_MODE %s, "
 		 "SPINDLE_ON %s",
 		 tag.is_valid() ? "valid" : "invalid",
 		 &tag,
-		 tag.fields[GM_FIELD_LINE_NUMBER],
-		 tag.fields[GM_FIELD_MOTION_MODE],
+		 (long long)tag.fields[GM_FIELD_LINE_NUMBER],
+		 (long long)tag.fields[GM_FIELD_MOTION_MODE],
 		 tag.fields[GM_FIELD_ORIGIN]/10.0,
 		 tag.flags[GM_FLAG_UNITS] ? "G20" : "G21",
 		 tag.flags[GM_FLAG_DISTANCE_MODE] ? "G90" : "G91",

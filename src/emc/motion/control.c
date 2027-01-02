@@ -1039,8 +1039,8 @@ static int same_carte_pos(const EmcPose *a, const EmcPose *b)
    works out the same point ahead of motion and sends it along when it
    can evaluate the kinematics; where the two disagree, or where it could
    not say and the point moved, the program is not let go on from a point
-   the interpreter does not have.  Nothing to do outside coordinated mode:
-   the point follows the joints there anyway. */
+   the interpreter does not have.  Nothing to do outside coordinated mode
+   or with motion disabled: the point follows the joints there anyway. */
 void emcmotToolOffsetChanged(const EmcPose *from, const EmcPose *to,
                              const EmcPose *expected, int have_expected)
 {
@@ -1050,7 +1050,8 @@ void emcmotToolOffsetChanged(const EmcPose *from, const EmcPose *to,
     EmcPose now;
     int joint_num;
 
-    if (same_carte_pos(from, to) || !GET_MOTION_COORD_FLAG()) { return; }
+    if (same_carte_pos(from, to) || !GET_MOTION_COORD_FLAG()
+        || !GET_MOTION_ENABLE_FLAG()) { return; }
     for (joint_num = 0; joint_num < emcmotConfig->numJoints; joint_num++) {
         joint_pos[joint_num] = joints[joint_num].coarse_pos;
     }

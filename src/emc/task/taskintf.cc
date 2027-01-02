@@ -1682,9 +1682,13 @@ int emcTrajUpdate(EMC_TRAJ_STAT * stat)
     stat->activeQueue = emcmotStatus.activeDepth;
     stat->queueFull = emcmotStatus.queueFull;
     stat->id = emcmotStatus.id;
-    StateTag newtag(emcmotStatus.tag);
-    //TODO assignment operator
-    stat->tag = newtag;
+    // motion clears its tag when it disables; keep the last one, the abort
+    // that follows needs it
+    if (stat->enabled) {
+	StateTag newtag(emcmotStatus.tag);
+	//TODO assignment operator
+	stat->tag = newtag;
+    }
     stat->motion_type = emcmotStatus.motionType;
     stat->distance_to_go = emcmotStatus.distance_to_go;
     stat->dtg = emcmotStatus.dtg;

@@ -218,11 +218,17 @@ int emcTaskHalt()
     return 0;
 }
 
-int emcTaskStateRestore()
+// The running program has moved the machine, so motion's state tag is from
+// this program; before its first move the tag is a leftover of an older one.
+static bool programMoved = false;
+
+static int emcTaskStateRestore()
 {
     int res = 0;
-    // Do NOT restore on MDI command
-    if (emcStatus->task.mode == EMC_TASK_MODE::AUTO) {
+    // Do NOT restore on MDI command, nor while the program goes on
+    if (programMoved && emcStatus->task.mode == EMC_TASK_MODE::AUTO &&
+	emcStatus->task.interpState == EMC_TASK_INTERP::IDLE) {
+	programMoved = false;  // once per abort
         // Validity of state tag checked within restore function
         res = pinterp->restore_from_tag(emcStatus->motion.traj.tag);
     }
@@ -711,6 +717,12 @@ int emcTaskUpdate(EMC_TASK_STAT * stat)
         emcAbortCleanup(EMC_ABORT::TASK_STATE_NOT_ON);
     }
 
+    if (stat->interpState == EMC_TASK_INTERP::IDLE) {
+	programMoved = false;
+    } else if (emcStatus->motion.traj.queue > 0) {
+	programMoved = true;
+    }
+
     // execState set in main
     // interpState set in main
     if (emcStatus->motion.traj.id > 0) {
@@ -815,7 +827,13 @@ bool interp_error_pending = false;
 int emcAbortCleanup(EMC_ABORT reason, const char *message)
 {
     interp_error_pending = false;
-    abortCleanupFirst = interp_list.next_number();
+    // keep what a cleanup just before this one still has queued
+    if (!abortCleanupQueued) {
+	abortCleanupFirst = interp_list.next_number();
+    }
+    // The interpreter has read ahead of the machine: bring back the modes of
+    // the last executed move, before the ON_ABORT_COMMAND routine runs
+    emcTaskStateRestore();
     int status = interp.on_abort((int)reason,message);
     abortCleanupEnd = interp_list.next_number();
     abortCleanupQueued = true;
