@@ -1,0 +1,10 @@
+Create the parameter file and preserve an existing backup
+Save a changed parameter and back up the original
+Leave an unchanged file alone
+Leave a value that rounds to the same six decimals alone
+Restore a missing parameter between records
+Restore a missing parameter at the end
+Restore the final newline
+Keep both files when .new is a directory
+Keep both files when the directory prevents creating .new
+Keep the completed .new when the directory prevents renaming it
