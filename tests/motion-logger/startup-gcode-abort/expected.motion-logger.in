@@ -85,23 +85,10 @@ SET_AXIS_LOCKING_JOINT axis=2, locking_joint=-1
 SET_AXIS_JERK_LIMIT axis=2, jerk=0
 
 SET_SPINDLE_PARAMS, 1.00e+99, 0.00e+00, -1.00e+99, 0.00e+00
+ABORT
 JOG_ABORT joint=0
 JOG_ABORT joint=1
 JOG_ABORT joint=2
-JOG_ABORT joint=3
-JOG_ABORT joint=4
-JOG_ABORT joint=5
-JOG_ABORT joint=6
-JOG_ABORT joint=7
-JOG_ABORT joint=8
-JOG_ABORT joint=9
-JOG_ABORT joint=10
-JOG_ABORT joint=11
-JOG_ABORT joint=12
-JOG_ABORT joint=13
-JOG_ABORT joint=14
-JOG_ABORT joint=15
-ABORT
 SPINDLE_OFF
 DISABLE
 JOINT_UNHOME joint=-2
@@ -125,40 +112,14 @@ SET_LINE x=-1, y=-2, z=-3, a=0, b=0, c=0, u=0, v=0, w=0, id=2, motion_type=1, ve
 # The test UI sent an Abort during the dwell.
 #
 
-JOG_ABORT joint=0
-JOG_ABORT joint=1
-JOG_ABORT joint=2
-JOG_ABORT joint=3
-JOG_ABORT joint=4
-JOG_ABORT joint=5
-JOG_ABORT joint=6
-JOG_ABORT joint=7
-JOG_ABORT joint=8
-JOG_ABORT joint=9
-JOG_ABORT joint=10
-JOG_ABORT joint=11
-JOG_ABORT joint=12
-JOG_ABORT joint=13
-JOG_ABORT joint=14
-JOG_ABORT joint=15
 ABORT
 JOG_ABORT joint=0
 JOG_ABORT joint=1
 JOG_ABORT joint=2
-JOG_ABORT joint=3
-JOG_ABORT joint=4
-JOG_ABORT joint=5
-JOG_ABORT joint=6
-JOG_ABORT joint=7
-JOG_ABORT joint=8
-JOG_ABORT joint=9
-JOG_ABORT joint=10
-JOG_ABORT joint=11
-JOG_ABORT joint=12
-JOG_ABORT joint=13
-JOG_ABORT joint=14
-JOG_ABORT joint=15
 ABORT
+JOG_ABORT joint=0
+JOG_ABORT joint=1
+JOG_ABORT joint=2
 SPINDLE_OFF
 SS_ENABLE
 DISABLE

@@ -16,7 +16,6 @@
 #include <stdio.h>
 #include <cmath>
 #include <float.h>		// DBL_MAX
-#include <string.h>		// memcpy() strncpy()
 #include <unistd.h>             // unlink()
 
 #include "motion/usrmotintf.h"	// usrmotInit(), usrmotReadEmcmotStatus(),
@@ -64,11 +63,13 @@ static emcmot_status_t emcmotStatus;
 /*
   Implementation notes:
 
-  Initing:  the emcmot interface needs to be inited once, but nml_traj_init()
-  and nml_servo_init() can be called in any order. Similarly, the emcmot
-  interface needs to be exited once, but nml_traj_exit() and nml_servo_exit()
-  can be called in any order. They can also be called multiple times. Flags
-  are used to signify if initing has been done, or if the final exit has
+  Initing: The emcmot interface needs to be inited once. emcMotionInit()
+  calls emcTrajInit(), emcJointInit(), emcAxisInit() and emcSpindleInit().
+  emcTrajInit() must be first, as it sets the units and joints/axis/spindles.
+  The others can be called in any order.
+  Exiting: The interface needs to be exited once. emcMotionHalt() calls
+  emcJointHalt(), emcTrajDisable(), emcTrajHalt().
+  Flags are used to signify if initing has been done, or if the final exit has
   been called.
   */
 
@@ -118,12 +119,7 @@ int emcJointSetUnits(int joint, double units)
 
 int emcJointSetBacklash(int joint, double backlash)
 {
-#ifdef ISNAN_TRAP
-    if (std::isnan(backlash)) {
-	printf("std::isnan error in emcJointSetBacklash()\n");
-	return -1;
-    }
-#endif
+    CATCH_NAN(std::isnan(backlash));
 
     if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
 	return 0;
@@ -141,12 +137,7 @@ int emcJointSetBacklash(int joint, double backlash)
 
 int emcJointSetMinPositionLimit(int joint, double limit)
 {
-#ifdef ISNAN_TRAP
-    if (std::isnan(limit)) {
-	printf("isnan error in emcJointSetMinPosition()\n");
-	return -1;
-    }
-#endif
+    CATCH_NAN(std::isnan(limit));
 
     if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
 	return 0;
@@ -167,12 +158,7 @@ int emcJointSetMinPositionLimit(int joint, double limit)
 
 int emcJointSetMaxPositionLimit(int joint, double limit)
 {
-#ifdef ISNAN_TRAP
-    if (std::isnan(limit)) {
-	printf("std::isnan error in emcJointSetMaxPosition()\n");
-	return -1;
-    }
-#endif
+    CATCH_NAN(std::isnan(limit));
 
     if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
 	return 0;
@@ -191,14 +177,9 @@ int emcJointSetMaxPositionLimit(int joint, double limit)
     return retval;
 }
 
-int emcJointSetMotorOffset(int joint, double offset) 
+int emcJointSetMotorOffset(int joint, double offset)
 {
-#ifdef ISNAN_TRAP
-    if (std::isnan(offset)) {
-	printf("isnan error in emcJointSetMotorOffset()\n");
-	return -1;
-    }
-#endif
+    CATCH_NAN(std::isnan(offset));
 
     if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
 	return 0;
@@ -206,7 +187,7 @@ int emcJointSetMotorOffset(int joint, double offset)
     emcmotCommand.command = EMCMOT_SET_JOINT_MOTOR_OFFSET;
     emcmotCommand.joint = joint;
     emcmotCommand.motor_offset = offset;
-    
+
     int retval = usrmotWriteEmcmotCommand(&emcmotCommand);
 
     log_debug(EMC_DEBUG_CONFIG, "{}({}, {:.4f}) returned {}\n", __FUNCTION__, joint, offset, retval);
@@ -215,12 +196,7 @@ int emcJointSetMotorOffset(int joint, double offset)
 
 int emcJointSetFerror(int joint, double ferror)
 {
-#ifdef ISNAN_TRAP
-    if (std::isnan(ferror)) {
-	printf("isnan error in emcJointSetFerror()\n");
-	return -1;
-    }
-#endif
+    CATCH_NAN(std::isnan(ferror));
 
     if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
 	return 0;
@@ -238,12 +214,7 @@ int emcJointSetFerror(int joint, double ferror)
 
 int emcJointSetMinFerror(int joint, double ferror)
 {
-#ifdef ISNAN_TRAP
-    if (std::isnan(ferror)) {
-	printf("isnan error in emcJointSetMinFerror()\n");
-	return -1;
-    }
-#endif
+    CATCH_NAN(std::isnan(ferror));
 
     if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
 	return 0;
@@ -265,14 +236,9 @@ int emcJointSetHomingParams(int joint, double home, double offset, double home_f
 			   int ignore_limits, int is_shared,
 			   int sequence,int volatile_home, int locking_indexer,int absolute_encoder)
 {
-#ifdef ISNAN_TRAP
-    if (std::isnan(home) || std::isnan(offset) || std::isnan(home_final_vel) ||
+    CATCH_NAN(std::isnan(home) || std::isnan(offset) || std::isnan(home_final_vel) ||
 	std::isnan(search_vel) || std::isnan(latch_vel) ||
-	std::isnan(search_dist) || std::isnan(latch_dist)) {
-	printf("isnan error in emcJointSetHomingParams()\n");
-	return -1;
-    }
-#endif
+	std::isnan(search_dist) || std::isnan(latch_dist));
 
     if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
 	return 0;
@@ -307,7 +273,6 @@ int emcJointSetHomingParams(int joint, double home, double offset, double home_f
     }
     if (absolute_encoder) {
         switch (absolute_encoder) {
-          case 0: break;
           case 1: emcmotCommand.flags |= HOME_ABSOLUTE_ENCODER;
                   emcmotCommand.flags |= HOME_NO_REHOME;
                   break;
@@ -390,13 +355,13 @@ int emcJointSetMaxAcceleration(int joint, double acc)
     emcmotCommand.command = EMCMOT_SET_JOINT_ACC_LIMIT;
     emcmotCommand.joint = joint;
     emcmotCommand.acc = acc;
-    
+
     int retval = usrmotWriteEmcmotCommand(&emcmotCommand);
 
     log_debug(EMC_DEBUG_CONFIG, "{}({}, {:.4g}) returned {}\n", __FUNCTION__, joint, acc, retval);
     return retval;
 }
- 
+
 int emcJointSetMaxJerk(int joint, double jerk)
 {
     CATCH_NAN(isnan(jerk));
@@ -419,7 +384,6 @@ int emcJointSetMaxJerk(int joint, double jerk)
 }
 
 /*! functions involving cartesian Axes (X,Y,Z,A,B,C,U,V,W) */
-    
 int emcAxisSetMinPositionLimit(int axis, double limit)
 {
     CATCH_NAN(std::isnan(limit));
@@ -498,7 +462,7 @@ int emcAxisSetMaxAcceleration(int axis, double acc,double ext_offset_acc)
 	acc = 0.0;
     }
     
-    AxisConfig[axis].MaxAccel = acc;    
+    AxisConfig[axis].MaxAccel = acc;
 
     emcmotCommand.command = EMCMOT_SET_AXIS_ACC_LIMIT;
     emcmotCommand.axis = axis;
@@ -526,10 +490,10 @@ int emcAxisSetMaxJerk(int axis, double jerk)
     emcmotCommand.command = EMCMOT_SET_AXIS_JERK_LIMIT;
     emcmotCommand.axis = axis;
     emcmotCommand.jerk = jerk;
-    return usrmotWriteEmcmotCommand(&emcmotCommand);
+    int retval = usrmotWriteEmcmotCommand(&emcmotCommand);
 
-    log_debug(EMC_DEBUG_CONFIG, "{}({}, {:.4f})\n", __FUNCTION__, axis, jerk);
-    return 0;
+    log_debug(EMC_DEBUG_CONFIG, "{}({}, {:.4f}) returned {}\n", __FUNCTION__, axis, jerk, retval);
+    return retval;
 }
 
 int emcAxisSetLockingJoint(int axis, int joint)
@@ -667,7 +631,7 @@ int emcJointInit(int joint)
     return retval;
 }
 
-int emcAxisInit(int axis)
+static int emcAxisInit(int axis)
 {
     int retval = 0;
 
@@ -689,7 +653,7 @@ int emcAxisInit(int axis)
     return retval;
 }
 
-int emcSpindleInit(int spindle)
+static int emcSpindleInit(int spindle)
 {
     int retval = 0;
 
@@ -715,7 +679,7 @@ int emcJointHalt(int joint)
     if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
 	return 0;
     }
-    /*! \todo FIXME-- refs global emcStatus; should make EMC_JOINT_STAT an arg here */
+
     JointConfig[joint].Inited = 0;
 
     if (!JointOrTrajInited()) {
@@ -725,7 +689,7 @@ int emcJointHalt(int joint)
     return 0;
 }
 
-int emcJogAbort(int joint)
+static int emcJogAbort(int joint)
 {
     if (joint < 0 || joint >= EMCMOT_MAX_JOINTS) {
 	return 0;
@@ -1449,13 +1413,6 @@ int emcTrajResume()
     return usrmotWriteEmcmotCommand(&emcmotCommand);
 }
 
-int emcTrajDelay(double /*delay*/)
-{
-    /* nothing need be done here - it's done in task controller */
-
-    return 0;
-}
-
 double emcTrajGetLinearUnits()
 {
     return TrajConfig.LinearUnits;
@@ -1647,7 +1604,7 @@ static double last_id_time;
 
 int emcTrajUpdate(EMC_TRAJ_STAT * stat)
 {
-    int joint, enables;
+    int enables;
 
     stat->joints = TrajConfig.Joints;
     stat->spindles = TrajConfig.Spindles;
@@ -1662,20 +1619,7 @@ int emcTrajUpdate(EMC_TRAJ_STAT * stat)
 	   motionFlag & EMCMOT_MOTION_COORD_BIT ? EMC_TRAJ_MODE::COORD :
 	   EMC_TRAJ_MODE::FREE);
 
-    /* enabled if motion enabled and all joints enabled */
-    stat->enabled = 0;		/* start at disabled */
-    if (emcmotStatus.motionFlag & EMCMOT_MOTION_ENABLE_BIT) {
-	for (joint = 0; joint < TrajConfig.Joints; joint++) {
-/*! \todo Another #if 0 */
-#if 0				/*! \todo FIXME - the axis flag has been moved to the joint struct */
-	    if (!emcmotStatus.axisFlag[axis] & EMCMOT_JOINT_ENABLE_BIT) {
-		break;
-	    }
-#endif
-	    /* got here, then all are enabled */
-	    stat->enabled = 1;
-	}
-    }
+    stat->enabled = emcmotStatus.motionFlag & EMCMOT_MOTION_ENABLE_BIT;
 
     stat->inpos = emcmotStatus.motionFlag & EMCMOT_MOTION_INPOS_BIT;
     stat->queue = emcmotStatus.depth;
@@ -1738,12 +1682,12 @@ int emcTrajUpdate(EMC_TRAJ_STAT * stat)
     stat->probeval = emcmotStatus.probeVal;
     stat->probing = emcmotStatus.probing;
     stat->probe_tripped = emcmotStatus.probeTripped;
-    
+
     if (emcmotStatus.motionFlag & EMCMOT_MOTION_COORD_BIT)
         enables = emcmotStatus.enables_queued;
     else
         enables = emcmotStatus.enables_new;
-    
+
     stat->feed_override_enabled = enables & FS_ENABLED;
     stat->adaptive_feed_enabled = enables & AF_ENABLED;
     stat->feed_hold_enabled = enables & FH_ENABLED;
@@ -1757,7 +1701,7 @@ int emcTrajUpdate(EMC_TRAJ_STAT * stat)
     return 0;
 }
 
-int emcPositionLoad() {
+static int emcPositionLoad() {
     double positions[EMCMOT_MAX_JOINTS];
     IniFile ini(emc_inifile);
     if(!ini) {
@@ -1787,7 +1731,7 @@ int emcPositionLoad() {
 }
 
 
-int emcPositionSave() {
+static int emcPositionSave() {
     IniFile ini(emc_inifile);
     if(!ini) {
         return -1;
@@ -1875,21 +1819,17 @@ int emcMotionHalt()
 
 int emcMotionAbort()
 {
-    int r1;
-    int r2;
-    int r3 = 0;
-    int t;
+    int r1 = -1;
+    // stop the program move first as each command takes a servo period
+    int r2 = emcTrajAbort();
 
-    r1 = -1;
-    for (t = 0; t < EMCMOT_MAX_JOINTS; t++) {
-	if (0 == emcJogAbort(t)) {
-	    r1 = 0;		// at least one is okay
-	}
+    for (int t = 0; t < TrajConfig.Joints; t++) {
+        if (0 == emcJogAbort(t)) {
+            r1 = 0;		// at least one is okay
+        }
     }
 
-    r2 = emcTrajAbort();
-
-    return (r1 == 0 && r2 == 0 && r3 == 0) ? 0 : -1;
+    return (r1 == 0 && r2 == 0) ? 0 : -1;
 }
 
 int emcMotionSetDebug(int debug)
@@ -2143,7 +2083,6 @@ int emcMotionUpdate(EMC_MOTION_STAT * stat)
     r3 = emcTrajUpdate(&stat->traj);
     r1 = emcJointUpdate(&stat->joint[0], stat->traj.joints);
     r2 = emcAxisUpdate(&stat->axis[0], stat->traj.axis_mask);
-    r3 = emcTrajUpdate(&stat->traj);
     if(stat->traj.switchkins_seq != emcmotStatus.switchkins_seq)
     {
         stat->traj.switchkins_seq = emcmotStatus.switchkins_seq;
@@ -2184,7 +2123,6 @@ int emcMotionUpdate(EMC_MOTION_STAT * stat)
     error = 0;
     exec = 0;
 
-    // FIXME-AJ: joints not axes
     for (joint = 0; joint < stat->traj.joints; joint++) {
 	if (stat->joint[joint].status == RCS_STATUS::ERROR) {
 	    error = 1;
