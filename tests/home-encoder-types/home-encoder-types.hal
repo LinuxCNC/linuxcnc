@@ -1,0 +1,125 @@
+loadrt [KINS]KINEMATICS
+loadrt [EMCMOT]EMCMOT servo_period_nsec=[EMCMOT]SERVO_PERIOD num_joints=[KINS]JOINTS
+
+# One simulated machine per joint. machine-pos-N is where joint N really
+# is; it starts where the encoder reads zero, and homing cannot change it.
+# The encoder feedback is made from it, different for each encoder type.
+loadrt sum2 names=err0,err1,err2,err3,err4,err5,err6,machine0,machine1,machine2,machine3,machine4,machine5,machine6,encoder0,encoder1,encoder2,encoder3,encoder4,encoder5,encoder6
+loadrt sim_home_switch names=switch1,switch2,switch3,switch4
+loadrt edge names=index2,index3,index4
+loadrt mux2 names=latch2,latch3,latch4
+
+addf switch1 servo-thread
+addf switch2 servo-thread
+addf switch3 servo-thread
+addf switch4 servo-thread
+addf index2 servo-thread
+addf latch2 servo-thread
+addf index3 servo-thread
+addf latch3 servo-thread
+addf index4 servo-thread
+addf latch4 servo-thread
+addf encoder0 servo-thread
+addf encoder1 servo-thread
+addf encoder2 servo-thread
+addf encoder3 servo-thread
+addf encoder4 servo-thread
+addf encoder5 servo-thread
+addf encoder6 servo-thread
+addf motion-command-handler servo-thread
+addf motion-controller servo-thread
+addf err0 servo-thread
+addf machine0 servo-thread
+addf err1 servo-thread
+addf machine1 servo-thread
+addf err2 servo-thread
+addf machine2 servo-thread
+addf err3 servo-thread
+addf machine3 servo-thread
+addf err4 servo-thread
+addf machine4 servo-thread
+addf err5 servo-thread
+addf machine5 servo-thread
+addf err6 servo-thread
+addf machine6 servo-thread
+
+# the motor closes the error between command and feedback every cycle
+net cmd-0 joint.0.motor-pos-cmd => err0.in0
+net fb-0 encoder0.out => joint.0.motor-pos-fb err0.in1
+setp err0.gain1 -1
+net err-0 err0.out => machine0.in1
+net machine-pos-0 machine0.out => machine0.in0 encoder0.in0
+
+net cmd-1 joint.1.motor-pos-cmd => err1.in0
+net fb-1 encoder1.out => joint.1.motor-pos-fb err1.in1
+setp err1.gain1 -1
+net err-1 err1.out => machine1.in1
+net machine-pos-1 machine1.out => machine1.in0 encoder1.in0 switch1.cur-pos
+
+net cmd-2 joint.2.motor-pos-cmd => err2.in0
+net fb-2 encoder2.out => joint.2.motor-pos-fb err2.in1
+setp err2.gain1 -1
+net err-2 err2.out => machine2.in1
+net machine-pos-2 machine2.out => machine2.in0 encoder2.in0 switch2.cur-pos latch2.in1
+
+net cmd-3 joint.3.motor-pos-cmd => err3.in0
+net fb-3 encoder3.out => joint.3.motor-pos-fb err3.in1
+setp err3.gain1 -1
+net err-3 err3.out => machine3.in1
+net machine-pos-3 machine3.out => machine3.in0 encoder3.in0 switch3.cur-pos latch3.in1
+
+net cmd-4 joint.4.motor-pos-cmd => err4.in0
+net fb-4 encoder4.out => joint.4.motor-pos-fb err4.in1
+setp err4.gain1 -1
+net err-4 err4.out => machine4.in1
+net machine-pos-4 machine4.out => machine4.in0 encoder4.in0 switch4.cur-pos latch4.in1
+
+net cmd-5 joint.5.motor-pos-cmd => err5.in0
+net fb-5 encoder5.out => joint.5.motor-pos-fb err5.in1
+setp err5.gain1 -1
+net err-5 err5.out => machine5.in1
+net machine-pos-5 machine5.out => machine5.in0 encoder5.in0
+
+net cmd-6 joint.6.motor-pos-cmd => err6.in0
+net fb-6 encoder6.out => joint.6.motor-pos-fb err6.in1
+setp err6.gain1 -1
+net err-6 err6.out => machine6.in1
+net machine-pos-6 machine6.out => machine6.in0 encoder6.in0
+
+# home switches at machine position 5
+setp switch1.home-pos 5
+net home-sw-1 switch1.home-sw => joint.1.home-sw-in
+setp switch2.home-pos 5
+net home-sw-2 switch2.home-sw => joint.2.home-sw-in
+setp switch3.home-pos 5
+net home-sw-3 switch3.home-sw => joint.3.home-sw-in
+
+# The index pulse: index-enable drops some time after motion sets it, and
+# index-pos-N keeps the machine position of that moment.
+setp switch2.index-delay-ms 50
+net index-enable-2 joint.2.index-enable <=> switch2.index-enable => index2.in
+net index-pulse-2 index2.out => latch2.sel
+net index-pos-2 latch2.out => latch2.in0
+
+setp switch3.index-delay-ms 50
+net index-enable-3 joint.3.index-enable <=> switch3.index-enable => index3.in
+net index-pulse-3 index3.out => latch3.sel
+net index-pos-3 latch3.out => latch3.in0
+
+setp switch4.index-delay-ms 50
+net index-enable-4 joint.4.index-enable <=> switch4.index-enable => index4.in
+net index-pulse-4 index4.out => latch4.sel
+net index-pos-4 latch4.out => latch4.in0
+
+# these two encoders count from their index
+net index-pos-2 => encoder2.in1
+setp encoder2.gain1 -1
+net index-pos-4 => encoder4.in1
+setp encoder4.gain1 -1
+
+# absolute encoders: the machine position where the encoder reads zero
+# is -offset
+setp encoder5.offset 40
+setp encoder6.offset 12
+
+net estop iocontrol.0.user-enable-out => iocontrol.0.emc-enable-in
