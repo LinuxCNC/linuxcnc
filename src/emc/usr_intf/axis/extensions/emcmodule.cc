@@ -2205,14 +2205,14 @@ static PyObject *program_open(pyCommandChannel *s, PyObject *o) {
                 fclose(fd);
                 return NULL;
             }
-            remaining -= count;
-            // Task handles OPEN before echoing its serial. Stop before sending
-            // another chunk if task discarded the partial file.
+            // Task handles OPEN before echoing its serial. The final chunk
+            // can still fail when task closes or opens the temporary file.
             const auto *stat = static_cast<EMC_STAT *>(s->s->get_address());
-            if (remaining > 0 && stat->task.failedSerial == s->serial) {
+            if (stat->task.failedSerial == s->serial) {
                 fclose(fd);
-                return PyErr_Format(PyExc_OSError, "Remote task rejected a chunk of %s", file);
+                return PyErr_Format(PyExc_OSError, "Remote task reported an error while opening %s", file);
             }
+            remaining -= count;
         } while (remaining > 0);
         fclose(fd);
         Py_INCREF(Py_None);

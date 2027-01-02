@@ -815,6 +815,12 @@ int sendProgramOpen(const char *program)
             const size_t count = std::min(remaining, sizeof(msg.remote_buffer));
             if (fread(msg.remote_buffer, 1, count, fd) != count) {
                 log_error("fread({}) error: {}\n", program, strerror(ferror(fd) ? errno : EIO));
+                // Discard any chunks already accepted by task before a retry.
+                if (remaining < msg.remote_filesize) {
+                    EMC_TASK_PLAN_CLOSE close_msg;
+                    if (emcCommandSend(close_msg) != 0 || emcCommandWaitDone() != 0)
+                        log_error("Failed to discard partial upload of {}\n", program);
+                }
                 res = -1;
                 break;
             }
