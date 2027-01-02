@@ -202,6 +202,18 @@ test_and_remove_shmem() {
     return $ret
 }
 
+timed_run_test() {
+    if [ -f "$2" ]; then
+        # Set time format to seconds and order: real user sys.
+        local TIMEFORMAT="%3R %3U %3S "
+	# Redirect time's output so we can catch it and leave
+	# run_test's output alone.
+        { time run_test "$1" 2>&3; } 3>&2 2> "$2"
+    else
+        run_test "$1"
+    fi
+}
+
 run_one_test() {
     if [ "$#" -ne 1 ]; then
         echo "ERROR: run_one_test testfile"
@@ -231,16 +243,25 @@ run_one_test() {
     NUM=$((NUM + 1))
     TEST_DIR=$(readlink -f "$testdir")
     export TEST_DIR
-    echo "Running test: $testdir" 1>&2
+    local timefile
+    if [ "$TIMETEST" -eq 1 ];then
+        timefile=$(mktemp "$TMPDIR/time.XXXXXX")
+    else
+        echo "Running test: $testdir" 1>&2
+    fi
     if test -n "$SYSTEM_BUILD"; then
         # Tell `halcompile` where to install comps
         USER_MODULE_DIR=$(readlink -f "$testdir") \
             PATH=$(readlink -f "$testdir"):$PATH \
-            run_test "$testname"
+            timed_run_test "$testname" "$timefile"
     else
-        run_test "$testname"
+        timed_run_test "$testname" "$timefile"
     fi
     exitcode=$?
+    if [ "$TIMETEST" -eq 1 ]; then
+        echo "Ran test in $(< "$timefile"): $testdir" 1>&2
+        rm -f "$timefile"
+    fi
     if [ "$exitcode" -ne 0 ]; then
         reason="test run exited with $exitcode"
     else
@@ -467,6 +488,9 @@ Usage:
     $P -w test-script
         Worker mode, used to run parallel jobs. The test result is returned on file descriptor 4.
         Do not use this mode except to test the worker mode. 4>&1 can be used to show the result.
+
+    $P -t
+        Time individual tests and output the resulting time it took for the test.
 EOF
 }
 
@@ -485,17 +509,19 @@ CLEAN_ONLY=0
 NOCLEAN=0
 STOP=0
 PRINT=0
+TIMETEST=0
 PARALLEL=0
 PARALLEL_OUTDIR=""
 WORKER=0
 WORKER_OPT=()
-while getopts cnvsphdJj:o:w opt; do
+while getopts cnvspthdJj:o:w opt; do
     case "$opt" in
     c) CLEAN_ONLY=1;;
     n) NOCLEAN=1 ; WORKER_OPT+=(-n) ;;
     v) VERBOSE=1; WORKER_OPT+=(-v) ;;
     s) STOP=1;;
     p) PRINT=1; WORKER_OPT+=(-p) ;;
+    t) TIMETEST=1; WORKER_OPT+=(-t) ;;
     d) export ENABLE_CRASHDUMPS=1; WORKER_OPT+=(-d) ;;
     j) PARALLEL="$OPTARG" ;;
     J) PARALLEL="$(($(nproc) * 4))" ;;
