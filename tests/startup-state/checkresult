@@ -1,2 +1,4 @@
 #!/bin/sh
-exit 0 # test failure is indicated by test.sh exit value
+# test failure is indicated by test.sh exit value, but a slow HAL load must
+# not make Task report a timeout either
+! grep -E "command [0-9]+ timeout|emcTrajInit failed" "$(dirname "$1")"/stderr "$1"

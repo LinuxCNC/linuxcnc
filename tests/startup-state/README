@@ -1,2 +1,5 @@
 This test starts LinuxCNC and verifies that it comes up in the expected
 state by validating the statbuffer contents.
+
+Loading HAL takes longer than COMM_TIMEOUT here. Task starts before that and
+must wait for motion without reporting a timeout.

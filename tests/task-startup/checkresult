@@ -1,0 +1,2 @@
+#!/bin/sh
+grep -q "Motion did not answer" "$1"

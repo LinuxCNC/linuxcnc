@@ -1,0 +1,3 @@
+motion-command-handler is not in any thread, so motion never answers Task.
+LinuxCNC must stop with a message that says so, and must leave POSITION_FILE
+alone.

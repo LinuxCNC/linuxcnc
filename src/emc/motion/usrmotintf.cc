@@ -40,6 +40,8 @@ using namespace linuxcnc;
 using namespace std::chrono_literals;
 
 static int inited = 0;		/* flag if inited */
+static bool answered = false;	/* motion has echoed a command */
+static bool unanswered = false;	/* a command timed out before any echo */
 
 static emcmot_command_t *emcmotCommand = NULL;
 static emcmot_status_t *emcmotStatus = NULL;
@@ -107,6 +109,7 @@ int usrmotWriteEmcmotCommand(emcmot_command_t * c)
     while (etime() < end) {
 	/* update status */
 	if (( usrmotReadEmcmotStatus(&s) == 0 ) && ( s.commandNumEcho == commandNum )) {
+	    answered = true;
 	    /* now check emcmot status flag */
 	    if (s.commandStatus == EMCMOT_COMMAND_OK) {
 		return EMCMOT_COMM_OK;
@@ -117,9 +120,19 @@ int usrmotWriteEmcmotCommand(emcmot_command_t * c)
 	}
 	esleep(25us);
     }
+    if (!answered) {
+	/* not a fault yet: the realtime threads may not be running */
+	unanswered = true;
+	return EMCMOT_COMM_ERROR_TIMEOUT;
+    }
     log_error("USRMOT: ERROR: command {} timeout (seq: {})\n",
         static_cast<unsigned>(c->command), commandNum);
     return EMCMOT_COMM_ERROR_TIMEOUT;
+}
+
+bool usrmotWaitingForMotion(void)
+{
+    return unanswered && !answered;
 }
 
 /* copies status to s */
@@ -566,6 +579,10 @@ static int shmem_id;
 int usrmotInit(const char *modname)
 {
     int retval;
+
+    if (inited) {
+	return 0;
+    }
 
     module_id = rtapi_init(modname);
     if (module_id < 0) {

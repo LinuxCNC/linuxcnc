@@ -982,16 +982,34 @@ $HALCMD start
 # 4.3.10. run other applications
 run_applications
 
-# wait for traj to process for up to 10s before screen loading do to race condition
-RACE_TIMEOUT=$((SECONDS + 10))
-chk=$(halcmd getp ini.traj_max_velocity)
-while (( $("$AWK" 'BEGIN {print ('"$chk"' == 0)}') )); do
-    if [ $SECONDS -ge $RACE_TIMEOUT ]; then
-        echo "ini.traj_max_velocity still 0.0 after $SECONDS seconds" | tee -a "$PRINT_FILE" "$DEBUG_FILE"
+# Wait for Task to set up motion before the screen loads. Task waits for motion
+# without a limit of its own, so the limit is here, where realtime was started.
+# Task sets the ini.* pins once motion has answered, and they are gone if Task
+# has exited. Two pins, as one of the limits may be 0 in the INI file.
+MOTION_TIMEOUT=10
+MOTION_END=$((SECONDS + MOTION_TIMEOUT))
+while true; do
+    VEL=$(halcmd getp ini.traj_max_velocity 2>> "$DEBUG_FILE")
+    ACC=$(halcmd getp ini.traj_max_acceleration 2>> "$DEBUG_FILE")
+    MOTION_ERROR=
+    if [ -z "$VEL" ] || [ -z "$ACC" ]; then
+        MOTION_ERROR="Task has exited during startup."
         break
     fi
-    chk=$(halcmd getp ini.traj_max_velocity)
+    if "$AWK" "BEGIN {exit !($VEL != 0 || $ACC != 0)}"; then break; fi
+    if [ $SECONDS -ge $MOTION_END ]; then
+        MOTION_ERROR="Motion did not answer within $MOTION_TIMEOUT s of starting realtime. Check that the HAL files load the motion module and add motion-command-handler and motion-controller to a thread."
+        break
+    fi
+    sleep 0.05
 done
+if [ -n "$MOTION_ERROR" ]; then
+    echo "$MOTION_ERROR" | tee -a "$PRINT_FILE" "$DEBUG_FILE"
+    if [ -z "$DASHK" ]; then
+        Cleanup
+        exit 1
+    fi
+fi
 
 # 4.3.11. Run display in foreground
 echo "Starting DISPLAY program: $EMCDISPLAY" >> "$PRINT_FILE"

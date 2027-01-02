@@ -1788,6 +1788,10 @@ int emcPositionLoad() {
 
 
 int emcPositionSave() {
+    // The joint positions are not known until the motion controller has run.
+    // Keep the saved ones.
+    if(emcmotStatus.heartbeat == 0) return 0;
+
     IniFile ini(emc_inifile);
     if(!ini) {
         return -1;
@@ -1820,7 +1824,9 @@ int emcMotionInit()
     r = emcTrajInit(); // we want to check Traj first, the sane defaults for units are there
     // it also determines the number of existing joints, and axes
     if (r != 0) {
-        log_info("{}: emcTrajInit failed\n", __FUNCTION__);
+        if (!usrmotWaitingForMotion()) {
+            log_info("{}: emcTrajInit failed\n", __FUNCTION__);
+        }
         return -1;
     }
 
