@@ -271,6 +271,29 @@ void apply_spindle_limits(spindle_status_t *s){
     }
 }
 
+/* stop spindle n, engage its brake and give up an orient */
+void spindle_off(int n)
+{
+    if (n < 0 || n >= emcmotConfig->numSpindles) {
+        return;
+    }
+
+    spindle_status_t *s = &emcmotStatus->spindle_status[n];
+    s->state = 0;
+    s->speed = 0;
+    s->direction = 0;
+    s->brake = 1;
+    if (hal_get_bool(emcmot_hal_data->spindle[n].spindle_orient)) {
+        rtapi_print_msg(RTAPI_MSG_DBG, "SPINDLE_ORIENT cancelled by spindle off");
+    }
+    if (hal_get_bool(emcmot_hal_data->spindle[n].spindle_locked)) {
+        rtapi_print_msg(RTAPI_MSG_DBG, "spindle-locked cleared by spindle off");
+        hal_set_bool(emcmot_hal_data->spindle[n].spindle_locked, 0);
+    }
+    hal_set_bool(emcmot_hal_data->spindle[n].spindle_orient, 0);
+    s->orient_state = EMCMOT_ORIENT_NONE;
+}
+
 
 /* The [AXIS_L] box is the machine frame envelope: the carriage, or the
    flange, in machine coordinates, the frame that does not move when the
@@ -1993,19 +2016,7 @@ void emcmotCommandHandler_locked(void *arg, long servo_period)
             s1 = motion_num_spindles - 1;
         }
         for (n = s0; n<=s1; n++){
-
-	        emcmotStatus->spindle_status[n].state = 0;
-	        emcmotStatus->spindle_status[n].speed = 0;
-	        emcmotStatus->spindle_status[n].direction = 0;
-	        emcmotStatus->spindle_status[n].brake = 1; // engage brake
-	        if (hal_get_bool(emcmot_hal_data->spindle[n].spindle_orient))
-		    rtapi_print_msg(RTAPI_MSG_DBG, "SPINDLE_ORIENT cancelled by SPINDLE_OFF");
-	        if (hal_get_bool(emcmot_hal_data->spindle[n].spindle_locked)){
-		    rtapi_print_msg(RTAPI_MSG_DBG, "spindle-locked cleared by SPINDLE_OFF");
-	            hal_set_bool(emcmot_hal_data->spindle[n].spindle_locked, 0);
-            }
-	        hal_set_bool(emcmot_hal_data->spindle[n].spindle_orient, 0);
-	        emcmotStatus->spindle_status[n].orient_state = EMCMOT_ORIENT_NONE;
+            spindle_off(n);
         }
         /* Optionally make the spindle stop an at-speed barrier: the next feed
            move waits until at-speed reflects the stopped state. Safe when

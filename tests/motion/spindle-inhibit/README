@@ -11,3 +11,5 @@ can run in parallel:
 move    a feed move, a G95 move and a jog are stopped
 thread  G33 and G76 are finished once started, and held when not started
 tap     G33.1 and G84 are finished once started
+disable the spindle stops with the machine when a limit switch trips while a
+        Python sub keeps task busy
