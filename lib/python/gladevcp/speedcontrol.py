@@ -35,6 +35,9 @@ if __name__ == "__main__":
 else:
     from .hal_widgets import _HalSpeedControlBase
 
+# ms a button must be held before the value starts to repeat
+REPEAT_DELAY = 300
+
 class SpeedControl(Gtk.Box, _HalSpeedControlBase):
     '''
     The SpeedControl Widget serves as a slider with button to increment od decrease
@@ -123,6 +126,7 @@ class SpeedControl(Gtk.Box, _HalSpeedControlBase):
         self._increment = (self._max - self._min) / 100.0
         self._template = template
         self._speed = inc_speed
+        self._timer_id = None
 
         self.adjustment = Gtk.Adjustment(value = self._value, lower = self._min, upper = self._max, step_increment = self._increment, page_increment = 0)
         self.adjustment.connect("value_changed", self._on_value_changed)
@@ -280,19 +284,36 @@ class SpeedControl(Gtk.Box, _HalSpeedControlBase):
         self.emit("scale_changed", new_scale)
         self.set_value(self._value)
 
-    # we create a timer and repeat the increment command as long as the button is pressed
+    # step once right away, so a quick tap counts, then repeat while the button is held
+    def _start_repeat(self, step):
+        self._stop_repeat()
+        # armed before the step, as reaching a limit disables the button and releases it
+        self._timer_id = GLib.timeout_add(max(REPEAT_DELAY, self._speed), self._first_repeat, step)
+        if not step():
+            self._stop_repeat()
+
+    # the hold delay is over, go on with the increment speed
+    def _first_repeat(self, step):
+        self._timer_id = GLib.timeout_add(self._speed, self._repeat, step)
+        self._repeat(step)
+        return False
+
+    def _repeat(self, step):
+        if not step():
+            self._stop_repeat()
+        return self._timer_id is not None
+
+    def _stop_repeat(self):
+        if self._timer_id is not None:
+            GLib.source_remove(self._timer_id)
+            self._timer_id = None
+
     def on_btn_plus_pressed(self, widget):
-        self.timer_id = GLib.timeout_add(self._speed, self.increase)
+        self._start_repeat(self.increase)
 
     # destroy the timer to finish increasing the value
     def on_btn_plus_released(self, widget):
-        # we have to put this in a try, as the hal pin changed signal will be emitted
-        # also on creation of the hal pin, but the default is False, but we do not have
-        # a self.timer_id at this state.
-        try:
-            GLib.source_remove(self.timer_id)
-        except:
-            pass
+        self._stop_repeat()
 
     # increase the value
     def increase(self):
@@ -308,19 +329,12 @@ class SpeedControl(Gtk.Box, _HalSpeedControlBase):
         self.set_value(value)
         return True
 
-    # we create a timer and repeat the decrease command as long as the button is pressed
     def on_btn_minus_pressed(self, widget):
-        self.timer_id = GLib.timeout_add(self._speed, self.decrease)
+        self._start_repeat(self.decrease)
 
     # destroy the timer to finish increasing the value
     def on_btn_minus_released(self, widget):
-        # we have to put this in a try, as the hal pin changed signal will be emitted
-        # also on creation of the hal pin, but the default is False, but we do not have
-        # a self.timer_id at this state.
-        try:
-            GLib.source_remove(self.timer_id)
-        except:
-            pass
+        self._stop_repeat()
 
     # decrease the value
     def decrease(self):

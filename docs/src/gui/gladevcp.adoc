@@ -776,7 +776,7 @@ image::images/JogWheel.png[align="center"]
 It is a replacement to the normal scale widget which is difficult to slide on a touch screen.
 
 The value is controlled with two button to increase or decrease the value.
-The increment will change as long a button is pressed.
+A short press changes the value by one increment, holding the button for 300 ms or longer repeats the change until it is released.
 The value of each increment as well as the time between two changes can be set using the widget properties.
 
 ==== Pins
