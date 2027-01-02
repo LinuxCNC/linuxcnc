@@ -369,6 +369,7 @@ Suggestion: Split this in to an Error and a Status flag register..
 #define EMCMOT_JOINT_MIN_HARD_LIMIT_BIT 0x0020
 #define EMCMOT_JOINT_FERROR_BIT         0x0040
 #define EMCMOT_JOINT_FAULT_BIT          0x0080
+#define EMCMOT_JOINT_RELEASED_BIT       0x0100
 
 /*! \todo FIXME - the terms "teleop", "coord", and "free" are poorly
    documented.  This is my feeble attempt to understand exactly
@@ -703,6 +704,9 @@ Suggestion: Split this in to an Error and a Status flag register..
     unsigned int homing_runs; /* counts homing_active going true, so a run
 			   that starts and ends between two status reads
 			   still shows */
+    unsigned int release_takebacks; /* counts released joints taken back,
+			   so that task synchs the interpreter */
+    int release_takeback_joint; /* the first joint of the latest take-back */
 
 	int    switchkins_seq;  /* echoes the config counter once acted on */
 	int    switchkins_type; /* switchkins type now in force */
@@ -817,6 +821,7 @@ typedef struct emcmot_internal_t {
 
 #define GET_JOINT_ACTIVE_FLAG(joint) ((joint)->flag & EMCMOT_JOINT_ACTIVE_BIT ? 1 : 0)
 #define GET_JOINT_INPOS_FLAG(joint) ((joint)->flag & EMCMOT_JOINT_INPOS_BIT ? 1 : 0)
+#define GET_JOINT_RELEASED_FLAG(joint) ((joint)->flag & EMCMOT_JOINT_RELEASED_BIT ? 1 : 0)
 
 #ifdef __cplusplus
 }

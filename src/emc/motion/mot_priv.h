@@ -106,6 +106,9 @@ typedef struct {
     hal_bool_t amp_fault;	/* RPI: amp fault input */
     hal_bool_t amp_enable;	/* WPI: amp enable output */
 
+    hal_bool_t release;         /* RPI: request: motion releases the joint */
+    hal_bool_t released;        /* WPI: the joint is released (until taken back) */
+
     hal_bool_t unlock;          /* WPI: command that axis should unlock for rotation */
     hal_bool_t is_unlocked;     /* RPI: axis is currently unlocked */
 
@@ -275,6 +278,7 @@ extern void emcmot_config_change(void);
 extern void emcmotToolOffsetChanged(const EmcPose *from, const EmcPose *to,
                                     const EmcPose *expected, int have_expected);
 extern void reportError(const char *fmt, ...) __attribute__((format(printf,1,2))); /* Use the rtapi_print call */
+extern int reanchor_pose(const double *joint_pos, EmcPose *at);
 
 
 int joint_is_lockable(int joint_num);
@@ -354,5 +358,7 @@ extern void emcmotApplyPendingPlannerType(void);
 #define GET_JOINT_FAULT_FLAG(joint) ((joint)->flag & EMCMOT_JOINT_FAULT_BIT ? 1 : 0)
 
 #define SET_JOINT_FAULT_FLAG(joint,fl) if (fl) (joint)->flag |= EMCMOT_JOINT_FAULT_BIT; else (joint)->flag &= ~EMCMOT_JOINT_FAULT_BIT;
+
+#define SET_JOINT_RELEASED_FLAG(joint,fl) if (fl) (joint)->flag |= EMCMOT_JOINT_RELEASED_BIT; else (joint)->flag &= ~EMCMOT_JOINT_RELEASED_BIT;
 
 #endif /* MOT_PRIV_H */

@@ -1,0 +1,33 @@
+# motion with simulated drives: the feedback is the command, or while a
+# joint is released the test's "hand" position for it (xyzac-trt-kins:
+# joint 4 = C; the test switches between its two kinematics)
+loadrt [KINS]KINEMATICS
+loadrt [EMCMOT]EMCMOT base_period_nsec=[EMCMOT]BASE_PERIOD servo_period_nsec=[EMCMOT]SERVO_PERIOD num_joints=[KINS]JOINTS
+loadrt mux2 count=5
+
+addf motion-command-handler servo-thread
+addf motion-controller servo-thread
+addf mux2.0 servo-thread
+addf mux2.1 servo-thread
+addf mux2.2 servo-thread
+addf mux2.3 servo-thread
+addf mux2.4 servo-thread
+
+net j0cmd joint.0.motor-pos-cmd => mux2.0.in0
+net j1cmd joint.1.motor-pos-cmd => mux2.1.in0
+net j2cmd joint.2.motor-pos-cmd => mux2.2.in0
+net j3cmd joint.3.motor-pos-cmd => mux2.3.in0
+net j4cmd joint.4.motor-pos-cmd => mux2.4.in0
+net j0fb mux2.0.out => joint.0.motor-pos-fb
+net j1fb mux2.1.out => joint.1.motor-pos-fb
+net j2fb mux2.2.out => joint.2.motor-pos-fb
+net j3fb mux2.3.out => joint.3.motor-pos-fb
+net j4fb mux2.4.out => joint.4.motor-pos-fb
+net j0rel joint.0.released => mux2.0.sel
+net j1rel joint.1.released => mux2.1.sel
+net j2rel joint.2.released => mux2.2.sel
+net j3rel joint.3.released => mux2.3.sel
+net j4rel joint.4.released => mux2.4.sel
+net estop-loop iocontrol.0.user-enable-out iocontrol.0.emc-enable-in
+net tool-prep-loop iocontrol.0.tool-prepare iocontrol.0.tool-prepared
+net tool-change-loop iocontrol.0.tool-change iocontrol.0.tool-changed

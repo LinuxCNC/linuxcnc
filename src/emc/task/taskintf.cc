@@ -2101,6 +2101,26 @@ static int emcMotionUpdateFailed(EMC_MOTION_STAT * stat)
     return -1;
 }
 
+/* Once after motion has taken a released joint back (joint.N.release):
+   the joint (the first one, if several), whose point the interpreter must
+   read again; -1 otherwise */
+static unsigned int release_takebacks_seen;
+static int release_takebacks_known;
+
+int emcMotionTakenBack()
+{
+    if (!release_takebacks_known) {
+	release_takebacks_seen = emcmotStatus.release_takebacks;
+	release_takebacks_known = 1;
+	return -1;
+    }
+    if (emcmotStatus.release_takebacks == release_takebacks_seen) {
+	return -1;
+    }
+    release_takebacks_seen = emcmotStatus.release_takebacks;
+    return emcmotStatus.release_takeback_joint;
+}
+
 int emcMotionUpdate(EMC_MOTION_STAT * stat)
 {
     int r1, r2, r3, r4;

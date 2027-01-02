@@ -1,0 +1,10 @@
+net hand0 test-ui.hand-0 => mux2.0.in1
+net hand1 test-ui.hand-1 => mux2.1.in1
+net hand2 test-ui.hand-2 => mux2.2.in1
+net hand3 test-ui.hand-3 => mux2.3.in1
+net rel0 test-ui.release-0 => joint.0.release
+net rel1 test-ui.release-1 => or2.0.in0
+net rel2 test-ui.release-2 => or2.1.in0
+net relpair test-ui.release-pair => or2.0.in1 or2.1.in1
+net rel3 test-ui.release-3 => joint.3.release
+net go test-ui.go => motion.digital-in-00

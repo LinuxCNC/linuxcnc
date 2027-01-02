@@ -1,0 +1,2 @@
+net hand4 test-switch.hand-4 => mux2.4.in1
+net rel4 test-switch.release-4 => joint.4.release

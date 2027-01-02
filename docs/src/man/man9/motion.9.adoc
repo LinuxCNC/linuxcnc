@@ -472,6 +472,10 @@ Note: Pins marked *(DEBUG)* serve as debugging aids and are subject to change or
   The positive hard limit for the joint.
 **joint.**_N_**.pos-lim-sw-in** IN BOOL::
   Should be driven TRUE if the positive limit switch for this joint is tripped.
+**joint.**_N_**.release** IN BOOL::
+  Request that motion releases the joint (see JOINT RELEASE).
+**joint.**_N_**.released** OUT BOOL::
+  TRUE while the joint is released, until motion has taken it back (see JOINT RELEASE).
 **joint.**_N_**.unlock** OUT BOOL::
   TRUE if the axis is a locked joint (typically a rotary) and a move is
   commanded (see JOINT UNLOCK PINS).
@@ -499,6 +503,27 @@ These pins may be required for locking indexers (typically a rotary joint).
 The jointmask bits are: (lsb)0:joint0, 1:joint1, 2:joint2, ...
 
 Example: loadrt motmod ... **unlock_joints_mask=**0x38 creates unlock pins for joints 3, 4, 5.
+
+== JOINT release
+
+While **joint.**_N_**.release** is TRUE, motion does not command the joint.
+Something else moves it: a drive in a mode of its own (velocity, torque, its own positioning), or a hand with the amplifier off.
+
+* The joint's commanded position is its feedback in every cycle.
+  There is no following error; the display, the kinematics and the soft limit check use the real position.
+* A planner that moves an axis of the joint stops motion with an error.
+  Jogging the joint or its axes, and homing the joint, are refused.
+* When the request drops, motion takes the joint back where it stands, once the planners are at rest.
+  Task then reads the interpreter's position again.
+  In a program, wait for the take-back with a queue buster, such as M66: commands read before it are not run, and the program stops with an error.
+* **joint.**_N_**.released** is TRUE from the release until the joint is taken back.
+
+The kinematics module says which axes belong to the joint: the axes that move it, and the axes it moves.
+Motion reads them again in every cycle, because they can depend on the position.
+An axis can therefore become blocked while a planner moves it; motion then stops with the error above.
+Joints that move the same axes in proportion, such as a gantry's two sides, are released only together.
+
+A joint can only be released if the kinematics module exports `kinematicsJacobian()`.
 
 == SPINDLE PINS
 

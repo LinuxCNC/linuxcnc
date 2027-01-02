@@ -2896,6 +2896,46 @@ static int iniLoad(const char *filename)
 }
 
 /*
+  Motion has taken a released joint back (joint.N.release) where it stands:
+  the interpreter reads the point again.  At a queue buster the synch
+  already queued behind it does it.  Commands read ahead before the
+  take-back were made from the old point: they are not run.
+*/
+static void release_synch(int joint)
+{
+    if (emcStatus->task.state != EMC_TASK_STATE::ON
+	|| !emcStatus->motion.traj.enabled) {
+	// nothing runs: motion goes off in the cycle of its error, task
+	// follows a little later
+	emcTaskPlanSynch();
+	return;
+    }
+    if (emcStatus->task.mode == EMC_TASK_MODE::MANUAL) {
+	return;			// MDI and AUTO synch when they are entered
+    }
+    if (emcTaskPlanIsWait()) {
+	return;			// the queued synch runs after the wait
+    }
+    if (interp_list.len() == 0) {
+	emcTaskPlanSynch();
+	return;
+    }
+    emcOperatorError(_("Program stopped: joint %d was taken back while the program ran. "
+		       "Put M66 before the take-back."), joint);
+    /*! \todo FIXME-- duplicate code for abort: a copy of the
+      EMC_TASK_ABORT_TYPE case in emcTaskIssueCommand(); see the FIXMEs there,
+      in emcTaskExecute() and near the end of main */
+    skip_reset();
+    emcTaskAbort();
+    emcMotionAbort();
+    emcTaskStateRestore();
+    emcIoAbort(EMC_ABORT::TASK_ABORT);
+    for (int s = 0; s < emcStatus->motion.traj.spindles; s++) emcSpindleAbort(s);
+    mdi_execute_abort();
+    emcAbortCleanup(EMC_ABORT::TASK_ABORT, "joint taken back");
+}
+
+/*
   syntax: a.out {-d -ini <INI file>} {-nml <nml file>} {-shm <key>}
   */
 int main(int argc, char *argv[])
@@ -3036,6 +3076,10 @@ int main(int argc, char *argv[])
 	// update subordinate status
 
 	emcMotionUpdate(&emcStatus->motion);
+	int taken_back = emcMotionTakenBack();
+	if (taken_back >= 0) {
+	    release_synch(taken_back);
+	}
 	// On a motion enabled -> disabled edge (limit switch, amp fault,
 	// following error, etc.) unhome joints marked VOLATILE_HOME. The estop
 	// and machine-off paths already do their own unhome; this catches the
