@@ -5,6 +5,7 @@ import subprocess
 
 from qtpy import QtGui, QtCore, QtWidgets, uic
 import traceback
+from qtvcp.core import Action
 from qtvcp.widgets.widget_baseclass import _HalWidgetBase
 # Set up logging
 from . import logger
@@ -71,6 +72,19 @@ class MyEventFilter(QtCore.QObject):
         self.has_key_p_handler = 'keypress_event__' in dir(self.w.handler_instance)
         self.has_key_r_handler = 'keyrelease_event__' in dir(self.w.handler_instance)
         self.has_process_key_handler = 'processed_key_event__' in dir(self.w.handler_instance)
+        QtWidgets.QApplication.instance().applicationStateChanged.connect(self.app_state_changed)
+
+    # releasing a key must stop the jog it started, whatever has the focus now.
+    # use the scan code, as Alt or AltGr change the name of the key
+    def stop_key_jog(self, key):
+        if key in Action.KEY_JOGS:
+            Action().STOP_KEY_JOG(key)
+
+    # another program gets the key releases now, so stop jogging
+    def app_state_changed(self, state):
+        if state != QtCore.Qt.ApplicationActive:
+            for key in tuple(Action.KEY_JOGS):
+                self.stop_key_jog(key)
 
     def process_event(self, event, pressed):
         shift = ctrl = False
@@ -96,15 +110,24 @@ class MyEventFilter(QtCore.QObject):
         try:
             if (event.type() == QtCore.QEvent.KeyPress):
                 handled = False
-                handled = self.w.keyPressTrap(event)
-                if (self.has_key_p_handler):
-                    handled = self.w.handler_instance.keypress_event__(receiver, event)
-                elif self.has_process_key_handler:
-                    p, k, c, s, ctrl = self.process_event(event, True)
-                    handled = self.w.handler_instance.processed_key_event__(receiver, event, p, k, c, s, ctrl)
+                # ACTION.JOG() needs to know which key it was called for
+                last_key = Action.JOG_KEY
+                Action.JOG_KEY = event.nativeScanCode()
+                try:
+                    handled = self.w.keyPressTrap(event)
+                    if (self.has_key_p_handler):
+                        handled = self.w.handler_instance.keypress_event__(receiver, event)
+                    elif self.has_process_key_handler:
+                        p, k, c, s, ctrl = self.process_event(event, True)
+                        handled = self.w.handler_instance.processed_key_event__(receiver, event, p, k, c, s, ctrl)
+                finally:
+                    Action.JOG_KEY = last_key
                 if handled: return True
             elif (event.type() == QtCore.QEvent.KeyRelease):
                 handled = False
+                # before the handler, which may drop the release (dialog, MDI line)
+                if not event.isAutoRepeat():
+                    self.stop_key_jog(event.nativeScanCode())
                 handled = self.w.keyReleaseTrap(event)
                 if (self.has_key_r_handler):
                     handled = self.w.handler_instance.keyrelease_event__(event)

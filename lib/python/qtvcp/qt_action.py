@@ -28,6 +28,12 @@ _translate = QCoreApplication.translate
 class _Lcnc_Action(object):
     TOUCHOFF_SUBPROGRAM = PATH.TOUCHOFF_SUBPROGRAM
 
+    # used by the key event filter in qt_makegui.py
+    # class attributes, so the filter doesn't have to create an Action:
+    # a panel can run without linuxcnc
+    JOG_KEY = None # scan code of the key press being handled
+    KEY_JOGS = {} # held keys that started a continuous jog, scan code: joints
+
     def __init__(self):
         # only initialize once for all instances
         if self.__class__._instanceNum >= 1:
@@ -664,9 +670,19 @@ class _Lcnc_Action(object):
             self.cmd.jog(linuxcnc.JOG_STOP, jjogmode, j_or_a)
         else:
             if distance == 0:
+                # no scan code: not a real key, only the handler can stop it
+                if self.JOG_KEY:
+                    self.KEY_JOGS.setdefault(self.JOG_KEY, set()).add(jointnum)
                 self.cmd.jog(linuxcnc.JOG_CONTINUOUS, jjogmode, j_or_a, direction * rate)
             else:
                 self.cmd.jog(linuxcnc.JOG_INCREMENT, jjogmode, j_or_a, direction * rate, distance)
+
+    # stop the continuous jogs that were started by this key
+    def STOP_KEY_JOG(self, key):
+        for jointnum in self.KEY_JOGS.get(key, ()):
+            if STATUS.machine_is_on():
+                self.JOG(jointnum, 0, 0)
+        self.KEY_JOGS.pop(key, None)
 
     def STOP_JOG(self, jointnum):
         if STATUS.machine_is_on() and STATUS.is_man_mode():
