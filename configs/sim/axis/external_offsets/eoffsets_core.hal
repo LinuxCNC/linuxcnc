@@ -89,7 +89,7 @@ setp near_speed.scale               1.1
 setp sim_spindle.scale              0.01666667
 setp spindle_mass.gain              0.07
 setp limit_speed.maxv               5000
-setp rpm_rps.gain                   0.0167
+setp rpm_rps.gain                   0.01666667
 net spindle-at-speed near_speed.out => spindle.0.at-speed
 net spindle-index-enable sim_spindle.index-enable <=> spindle.0.index-enable
 net spindle-orient spindle.0.orient => spindle.0.is-oriented

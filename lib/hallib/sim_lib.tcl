@@ -360,7 +360,7 @@ proc sim_spindle {} {
   loadrt near    names=near_speed
   loadrt scale names=rpm_rps
 
-  setp rpm_rps.gain .0167
+  setp rpm_rps.gain .01666667
 
   # this limit doesn't make any sense to me:
   do_setp limit_speed.maxv 5000.0 ;# rpm/second
