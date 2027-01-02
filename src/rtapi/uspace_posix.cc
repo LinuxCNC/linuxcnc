@@ -165,8 +165,10 @@ struct PosixApp : RtapiApp {
         struct timespec now;
         clock_gettime(CLOCK_MONOTONIC, &now);
         if (rtapi_timespec_less(task->nextstart, now)) {
-            if (policy == SCHED_FIFO)
-                unexpected_realtime_delay(task);
+            if (policy == SCHED_FIFO) {
+                long long now_ns = rtapi_timespec_ns(now);
+                unexpected_realtime_delay(task, now_ns, now_ns - rtapi_timespec_ns(task->nextstart));
+            }
         } else {
             int res = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &task->nextstart, nullptr);
             if (res < 0)

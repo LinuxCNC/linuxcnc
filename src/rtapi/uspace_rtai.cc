@@ -154,7 +154,7 @@ struct RtaiApp : RtapiApp {
             pthread_exit(nullptr);
         }
         if (rt_task_wait_period() < 0)
-            unexpected_realtime_delay(task);
+            unexpected_realtime_delay(task, do_get_time(), 0);
     }
 
     unsigned char do_inb(unsigned int port) {

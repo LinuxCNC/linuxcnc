@@ -192,8 +192,10 @@ struct EvlApp : RtapiApp {
         struct timespec now;
         evl_read_clock(EVL_CLOCK_MONOTONIC, &now);
         if (rtapi_timespec_less(task->nextstart, now)) {
-            if (policy == SCHED_FIFO)
-                unexpected_realtime_delay(task);
+            if (policy == SCHED_FIFO) {
+                long long now_ns = rtapi_timespec_ns(now);
+                unexpected_realtime_delay(task, now_ns, now_ns - rtapi_timespec_ns(task->nextstart));
+            }
         } else {
             int res = evl_sleep_until(EVL_CLOCK_MONOTONIC, &task->nextstart);
             if (res < 0)

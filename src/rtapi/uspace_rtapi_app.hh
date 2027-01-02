@@ -42,6 +42,10 @@ static inline bool rtapi_timespec_less(const struct timespec &ta, const struct t
     return ta.tv_nsec < tb.tv_nsec;
 }
 
+static inline long long rtapi_timespec_ns(const struct timespec &t) {
+    return t.tv_sec * 1000000000LL + t.tv_nsec;
+}
+
 void rtapi_timespec_advance(struct timespec &result, const struct timespec &src, unsigned long nsec);
 
 struct WithRoot {
@@ -72,6 +76,8 @@ struct RtapiTask {
     struct timespec nextstart;
     long pll_correction;
     long pll_correction_limit;
+    long late_cycles;             /* since the last realtime delay message */
+    long long next_delay_message; /* ns, no realtime delay message before this */
     void *arg;
     void (*taskcode)(void *); /* pointer to task function */
 };
@@ -97,7 +103,8 @@ struct RtapiApp {
     virtual RtapiTask *do_task_new() = 0;
     static int allocate_task_id();
     static RtapiTask *get_task(int task_id);
-    void unexpected_realtime_delay(RtapiTask *task, int nperiod = 1);
+    // now and late in ns, late is 0 if not known
+    void unexpected_realtime_delay(RtapiTask *task, long long now, long long late);
     virtual int task_delete(int id) = 0;
     virtual int task_start(int task_id, unsigned long period_nsec) = 0;
     virtual int task_pause(int task_id) = 0;
