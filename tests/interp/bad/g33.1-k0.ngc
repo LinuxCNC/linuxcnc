@@ -1,0 +1,6 @@
+;Zero thread pitch used
+G18
+S100 M3
+G0 X0.2 Z0.2
+G33.1 Z-0.5 K0
+M2

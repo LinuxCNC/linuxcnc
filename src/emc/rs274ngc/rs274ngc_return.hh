@@ -176,6 +176,7 @@
 #define NCE_Z_VALUE_UNSPECIFIED_IN_XY_PLANE_CANNED_CYCLE _("Z value unspecified in xy plane canned cycle")
 #define NCE_ZERO_OR_NEGATIVE_ARGUMENT_TO_LN _("Zero or negative argument to ln")
 #define NCE_ZERO_RADIUS_ARC _("Zero radius arc")
+#define NCE_ZERO_THREAD_PITCH_USED _("Zero thread pitch used")
 #define NCE_K_WORD_MISSING_WITH_G33 _("K word missing with g33/g33.1")
 #define NCE_F_WORD_USED_WITH_G33 _("F word used with a g33/g33.1")
 #define NCE_UNKNOWN_OPERATION_NAME_STARTING_WITH_E _("Unknown operation name starting with e")

@@ -1362,6 +1362,7 @@ It is an error if:
 
 * All axis words are omitted.
 * No K word is given.
+* The K number is 0.
 * An F word is given (the feed follows from K and the spindle speed).
 * The selected spindle is not commanded to turn (M3 or M4 active) when
   this command is executed.
@@ -1445,6 +1446,7 @@ It is an error if:
 
 * All axis words are omitted.
 * No K word is given.
+* The K number is 0.
 * An F word is given (the feed follows from K and the spindle speed).
 * The selected spindle is not commanded to turn (M3 or M4 active) when
   this command is executed.
@@ -2999,6 +3001,7 @@ It is an error if:
 * The 'R-' degression value is less than 1.0.
 * All the required words are not specified.
 * 'P-', 'J-', 'K-' or 'H-' is negative.
+* 'P-' is 0.
 * 'E-' is greater than half the drive line length.
 * The pitch and the spindle speed together ask an axis to move faster than
   its maximum velocity. See <<gcode:g33,G33>> for how the speed is determined
