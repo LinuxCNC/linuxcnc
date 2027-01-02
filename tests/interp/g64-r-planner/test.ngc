@@ -5,4 +5,17 @@ G64 P1 R2.5
 G64 P1 R0.05
 G64 P1 R0
 G64 P1
+(G64 E: without E the INI default 0.3 applies)
+G21
+G64 P0.01 E0.5
+G64 P0.02
+G64 E0
+o100 sub
+  M73
+  G64 P0.3 E2
+o100 endsub
+G64 P0.01 E0.7
+o100 call
+G61
+G64 P0.01 E0.4
 M2
